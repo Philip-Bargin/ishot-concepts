@@ -27,6 +27,29 @@ export const COMPONENTS = [
     wpRoot: 'main .ish-strip',
     landmarks: 'component',
   },
+  // Task 2.1b block styles (inc/BlockStyles.php): check C only, on the one element carrying the design-system class.
+  // The prototype root is an element of / or /journal with that class; the WordPress root is the styled block on the
+  // block-styles fixture page. Geometry is not gated (the fixture is not a prototype section).
+  ...[
+    ['style-eyebrow', '/', 'main section:has(#statement-title) .fo-eyebrow', 'main p.is-style-eyebrow'],
+    ['style-statement', '/', 'main .fo-statement', 'main h2.is-style-statement'],
+    ['style-button-text', '/', 'main section:has(#statement-title) .fo-btn--text', 'main .is-style-text > .wp-block-button__link'],
+    ['style-band', '/', 'main section.fo-band', 'main section.is-style-band'],
+    ['style-mist', '/', 'main section.fo-mist', 'main section.is-style-mist'],
+    ['style-image-portrait', '/', 'main section:has(#why-title) .fo-img', 'main figure.is-style-portrait'],
+    ['style-image-landscape', '/', 'main section:has(#categories-title) .fo-img', 'main figure.is-style-landscape'],
+    ['style-image-square', '/', 'main section:has(#recent-title) li:nth-child(3) .fo-img', 'main figure.is-style-square'],
+    ['style-post-terms-eyebrow', '/journal', 'main .fo-card__meta .fo-eyebrow', 'main .wp-block-post-terms.is-style-eyebrow'],
+  ].map(([name, prototypePath, prototypeRoot, wpRoot]) => ({
+    name,
+    task: '2.1b',
+    prototypePath,
+    prototypeRoot,
+    wpPath: '/ishot-fixtures/block-styles/',
+    wpRoot,
+    landmarks: 'root',
+    checks: ['C'],
+  })),
 ];
 
 export const ROOT = 'component-root';

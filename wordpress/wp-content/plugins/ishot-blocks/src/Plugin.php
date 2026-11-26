@@ -36,6 +36,7 @@ final class Plugin {
 		add_action( 'init', array( self::class, 'registerBuiltBlocks' ) );
 		add_action( 'admin_notices', array( self::class, 'maybeShowBookingNotice' ) );
 		add_action( 'admin_notices', array( self::class, 'renderSkippedNotice' ) );
+		Reveal::boot();
 	}
 
 	/** Absolute path of the compiled blocks folder, always inside this plugin (never a theme). */

@@ -68,12 +68,16 @@ add_action(
 	1
 );
 
+require_once __DIR__ . '/inc/BlockStyles.php';
+require_once __DIR__ . '/inc/buttons.php';
 require_once __DIR__ . '/inc/footer.php';
 require_once __DIR__ . '/inc/groups.php';
 require_once __DIR__ . '/inc/logo.php';
 require_once __DIR__ . '/inc/navigation.php';
 require_once __DIR__ . '/inc/skip-link.php';
 require_once __DIR__ . '/inc/templates.php';
+
+IShot\Theme\BlockStyles::boot();
 
 /** Absolute path of the theme's compiled frame blocks (built by `npm run build:blocks`). */
 function ishot_theme_blocks_directory(): string {

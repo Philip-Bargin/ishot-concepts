@@ -155,6 +155,35 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '{{', $content, 'every token resolved' );
 	}
 
+	public function test_the_block_styles_page_uses_every_theme_block_style_with_prototype_copy_and_photos(): void {
+		self::exec( 'development', true, self::LOCAL );
+		$content = self::page( ComponentFixtures::PARENT . '/block-styles' )->post_content;
+		$this->assertStringNotContainsString( '{{', $content, 'every token resolved' );
+
+		$styles  = array();
+		$flatten = static function ( array $blocks ) use ( &$flatten, &$styles ): void {
+			foreach ( $blocks as $b ) {
+				if ( null !== $b['blockName'] && 1 === preg_match( '/(?:^|\s)is-style-([a-z0-9-]+)/', (string) ( $b['attrs']['className'] ?? '' ), $m ) ) {
+					$styles[] = $b['blockName'] . ':' . $m[1];
+				}
+				$flatten( $b['innerBlocks'] );
+			}
+		};
+		$flatten( parse_blocks( $content ) );
+		$expected = array( 'core/paragraph:eyebrow', 'core/heading:statement', 'core/button:text', 'core/group:band', 'core/group:mist', 'core/image:portrait', 'core/image:landscape', 'core/image:square', 'core/post-terms:eyebrow' );
+		$this->assertEqualsCanonicalizing( $expected, $styles );
+
+		// Prototype copy (Home.jsx:59-68, 85-86, 123-124) and photos by importer key, each image block saved as the editor does.
+		foreach ( array( 'Who we are', 'Your moments, made timeless', 'Read our story', 'What we do', 'Our services', 'Recent work', 'Selected frames' ) as $copy ) {
+			$this->assertStringContainsString( $copy, $content );
+		}
+		foreach ( array( 'redFurSofa' => 'portrait', 'burgundyLounge' => 'landscape', 'graduate' => 'square' ) as $key => $style ) {
+			$id = $this->photos[ $key ];
+			$this->assertStringContainsString( '<!-- wp:image {"id":' . $id . ',"sizeSlug":"large","linkDestination":"none","className":"is-style-' . $style . '"} -->', $content );
+			$this->assertStringContainsString( '<figure class="wp-block-image size-large is-style-' . $style . '"><img src="', $content );
+		}
+	}
+
 	public function test_a_second_run_creates_nothing_and_changes_nothing(): void {
 		self::exec( 'development', true, self::LOCAL );
 		$before = self::snapshot();

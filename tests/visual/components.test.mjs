@@ -162,3 +162,24 @@ test('actions: open-first-tile clicks the first tile and waits for the lightbox'
   await ACTIONS['open-first-tile']({ locator, evaluate: async () => calls.push(['evaluate']) });
   assert.deepEqual(calls.slice(0, 2), [['click', 'main .ish-tile'], ['waitFor', '.fo-lightbox', 'visible']]);
 });
+
+test("landmarks: the 'root' set probes the root only (style checks on a single element)", () => {
+  assert.deepEqual(componentLandmarksFor('root'), []);
+});
+
+test('components: the block-style rows (Task 2.1b) are C-only root checks on the block-styles fixture', () => {
+  const styles = COMPONENTS.filter((c) => c.name.startsWith('style-'));
+  assert.deepEqual(
+    styles.map((c) => c.name),
+    ['style-eyebrow', 'style-statement', 'style-button-text', 'style-band', 'style-mist', 'style-image-portrait', 'style-image-landscape', 'style-image-square', 'style-post-terms-eyebrow']
+  );
+  for (const c of styles) {
+    assert.equal(c.task, '2.1b', c.name);
+    assert.deepEqual(c.checks, ['C'], c.name);
+    assert.equal(c.landmarks, 'root', c.name);
+    assert.equal(c.wpPath, '/ishot-fixtures/block-styles/', c.name);
+    assert.ok(['/', '/journal'].includes(c.prototypePath), c.name);
+    assert.match(c.wpRoot, /^main .*\.is-style-/, `${c.name}: the WordPress root is the styled block`);
+  }
+  assert.equal(styles.find((c) => c.name === 'style-post-terms-eyebrow').prototypePath, '/journal');
+});

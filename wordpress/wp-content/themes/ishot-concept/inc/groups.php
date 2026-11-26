@@ -18,6 +18,8 @@ defined( 'ABSPATH' ) || exit;
  *   child is its `.fo-eyebrow`, or a social wrapper with no child, is not printed (no empty wrapper
  *   or landmark when a plugin block prints nothing); a `nav.fo-footer__col` is labelled by its
  *   eyebrow (`aria-labelledby` = the eyebrow's id). A value already set is kept.
+ * - A group with the hook class `ish-reveal` gets the scroll-reveal directives (ishot_theme_reveal_directives(),
+ *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible.
  *
  * @param string               $content Rendered group markup.
  * @param array<string, mixed> $block   Parsed block (its inner blocks), when called as the filter.
@@ -36,6 +38,9 @@ function ishot_theme_render_group( string $content, array $block = array() ): st
 		}
 		$tags->set_attribute( 'tabindex', '-1' );
 		return $tags->get_updated_html();
+	}
+	if ( true === $tags->has_class( 'ish-reveal' ) ) {
+		return ishot_theme_reveal_directives( $content, ishot_theme_reveal_module() );
 	}
 	$is_column = true === $tags->has_class( 'fo-footer__col' );
 	$is_social = true === $tags->has_class( 'ish-social' );
@@ -108,4 +113,34 @@ function ishot_theme_holds_only_notice( array $block ): bool {
 		return true;
 	}
 	return 'core/group' === ( $child['blockName'] ?? null ) && ishot_theme_holds_only_notice( $child );
+}
+
+/**
+ * Whether the scroll-reveal module (ishot-blocks `@ishot/reveal`) is registered; if so it is enqueued for this page.
+ * The theme never calls a plugin class it has not checked for.
+ */
+function ishot_theme_reveal_module(): bool {
+	return class_exists( '\IShot\Blocks\Reveal' ) && \IShot\Blocks\Reveal::enqueue();
+}
+
+/**
+ * Hands an `ish-reveal` element to the reveal module (src/components/Reveal.jsx; ruling R-2-3): the outer element of
+ * $content gets `data-wp-interactive="ishot/reveal"` and `data-wp-init="callbacks.observe"`. Without the module
+ * nothing is added. Never prints `fo-reveal` (opacity 0 in the design system): the module adds it in the browser, so
+ * without JavaScript the content stays visible. Values already set are kept.
+ *
+ * @param string $content Rendered markup whose first element may carry `ish-reveal`.
+ * @param bool   $module  Whether the module is registered and enqueued.
+ */
+function ishot_theme_reveal_directives( string $content, bool $module ): string {
+	if ( ! $module ) {
+		return $content;
+	}
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag() || true !== $tags->has_class( 'ish-reveal' ) || null !== $tags->get_attribute( 'data-wp-interactive' ) ) {
+		return $content;
+	}
+	$tags->set_attribute( 'data-wp-interactive', 'ishot/reveal' );
+	$tags->set_attribute( 'data-wp-init', 'callbacks.observe' );
+	return $tags->get_updated_html();
 }

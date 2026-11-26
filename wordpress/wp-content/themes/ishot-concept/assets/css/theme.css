@@ -100,3 +100,39 @@ body { margin: 0; }
 /* Action rows (404): each button is an editable paragraph holding one link; the paragraph generates
    no box, so the links are the .ish-actions flex items, as in the prototype. */
 .ish-actions > p:not([class]) { display: contents; }
+
+/* Text button style (inc/BlockStyles.php) matches fo-btn--text (bundle.css), as the outline rule above matches
+   fo-btn--outline: the button rules above (min-height, padding, border) and theme.json's button element would
+   otherwise outrank or follow .fo-btn--text. Same declarations, tokens only. */
+.wp-block-button.is-style-text > .wp-block-button__link {
+	min-height: auto;
+	padding: 0 0 var(--space-0-5);
+	background: none;
+	color: var(--ink);
+	border: 0;
+	border-bottom: var(--border-hairline) solid currentColor;
+}
+
+.wp-block-button.is-style-text > .wp-block-button__link:hover { background: none; color: var(--accent); }
+
+/* Band style (fo-band): theme.json gives headings the ink colour, which would beat inheritance inside a band
+   (navy on navy). In the prototype a band's headings inherit .fo-band's on-band colour (bundle.css .fo-band). */
+.fo-band :where(h1, h2, h3, h4, h5, h6) { color: inherit; }
+
+/* Gallery strip style (inc/BlockStyles.php; app.css .ish-strip, Home.jsx:71-75): the gallery figure is the
+   .ish-strip grid and each image figure a .fo-img cell. Core's gallery is a flex row with fixed-width items
+   (body .is-layout-flex, and widths behind :not(#individual-image)), which outrank the app layer, so its flex
+   sizing is neutralised here and the app/design-system rules apply as written. */
+.wp-block-gallery.has-nested-images.ish-strip { display: grid; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
+
+/* Core also prints a per-gallery `.wp-block-gallery.wp-block-gallery-N { gap }`; the gaps restate app.css .ish-strip. */
+@media (min-width: 768px) {
+	.wp-block-gallery.has-nested-images.ish-strip { gap: var(--grid-gap); }
+}
+
+.wp-block-gallery.has-nested-images.ish-strip figure.wp-block-image:not(#individual-image) {
+	display: block;
+	width: 100%;
+	margin: 0;
+	flex-grow: 0;
+}

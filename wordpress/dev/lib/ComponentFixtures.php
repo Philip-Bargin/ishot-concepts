@@ -35,16 +35,72 @@ final class ComponentFixtures {
 
 	/**
 	 * Slug => block markup. `{{image:KEY}}` becomes a core/image block of the attachment imported as photo:KEY
-	 * (alt "", the prototype's decorative use). Each Stage 2 task adds its own entries (tests/visual/components.mjs
+	 * (alt "", the prototype's decorative use); `{{image:KEY|STYLE}}` adds the block style `is-style-STYLE`. Each Stage 2 task adds its own entries (tests/visual/components.mjs
 	 * holds the matching rows).
 	 */
 	public const PAGES = array(
 		// Home.jsx:17-23, 71-75 (the About strip). Task 2.1b's gallery `strip` style prints the prototype markup.
-		'strip' => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'strip'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:gallery {"linkTo":"none","className":"is-style-strip"} -->
 <figure class="wp-block-gallery has-nested-images columns-default is-cropped is-style-strip">{{image:denimSmile}}{{image:burgundyLounge}}{{image:graduate}}{{image:redFurSofa}}{{image:gownStair}}</figure>
 <!-- /wp:gallery --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Task 2.1b block styles, each on prototype copy (Home.jsx:59-68 statement, 85-86 band, 123-124 mist) and photos;
+		// compared with the elements carrying the same design-system class on / and /journal (check C only). The query
+		// shows the newest post so `post-terms` has a post to render (pages have no categories).
+		'block-styles' => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:group {"className":"ish-stack ish-center ish-measure","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack ish-center ish-measure"><!-- wp:paragraph {"className":"is-style-eyebrow"} -->
+<p class="is-style-eyebrow">Who we are</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"is-style-statement"} -->
+<h2 class="wp-block-heading is-style-statement">Your moments, made timeless</h2>
+<!-- /wp:heading -->
+
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text"} -->
+<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"section","className":"fo-section is-style-band","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section is-style-band"><!-- wp:group {"className":"fo-container ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">What we do</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2"} -->
+<h2 class="wp-block-heading fo-h2">Our services</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"section","className":"fo-section is-style-mist","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section is-style-mist"><!-- wp:group {"className":"fo-container ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">Recent work</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2"} -->
+<h2 class="wp-block-heading fo-h2">Selected frames</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container ish-stack">{{image:redFurSofa|portrait}}{{image:burgundyLounge|landscape}}{{image:graduate|square}}<!-- wp:query {"queryId":1,"query":{"perPage":1,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"","inherit":false}} -->
+<div class="wp-block-query"><!-- wp:post-template -->
+<!-- wp:post-terms {"term":"category","className":"is-style-eyebrow"} /-->
+<!-- /wp:post-template --></div>
+<!-- /wp:query --></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 	);
@@ -103,7 +159,7 @@ final class ComponentFixtures {
 	public static function photoKeys(): array {
 		$keys = array();
 		foreach ( self::PAGES as $markup ) {
-			preg_match_all( '/\{\{image:([A-Za-z0-9_-]+)\}\}/', $markup, $m );
+			preg_match_all( '/\{\{image:([A-Za-z0-9_-]+)(?:\|[a-z0-9-]+)?\}\}/', $markup, $m );
 			$keys = array_merge( $keys, $m[1] );
 		}
 		return array_values( array_unique( $keys ) );
@@ -325,14 +381,14 @@ final class ComponentFixtures {
 	private static function resolve( string $template ): string|array {
 		$missing = '';
 		$markup  = preg_replace_callback(
-			'/\{\{image:([A-Za-z0-9_-]+)\}\}/',
+			'/\{\{image:([A-Za-z0-9_-]+)(?:\|([a-z0-9-]+))?\}\}/',
 			static function ( array $m ) use ( &$missing ): string {
 				$id = self::photo( $m[1] );
 				if ( 0 === $id ) {
 					$missing = '' === $missing ? $m[1] : $missing;
 					return '';
 				}
-				return self::imageBlock( $id );
+				return self::imageBlock( $id, $m[2] ?? '' );
 			},
 			$template
 		);
@@ -357,15 +413,17 @@ final class ComponentFixtures {
 		return array() === $ids ? 0 : (int) $ids[0];
 	}
 
-	/** A core/image block as the block editor saves it (WordPress 6.7), decorative (alt ""). */
-	private static function imageBlock( int $id ): string {
+	/** A core/image block as the block editor saves it (WordPress 6.7), decorative (alt ""), optionally with a block style. */
+	private static function imageBlock( int $id, string $style = '' ): string {
 		$url = (string) wp_get_attachment_image_url( $id, 'large' );
 		return sprintf(
-			'<!-- wp:image {"id":%1$d,"sizeSlug":"large","linkDestination":"none"} -->' . "\n"
-			. '<figure class="wp-block-image size-large"><img src="%2$s" alt="" class="wp-image-%1$d"/></figure>' . "\n"
+			'<!-- wp:image {"id":%1$d,"sizeSlug":"large","linkDestination":"none"%3$s} -->' . "\n"
+			. '<figure class="wp-block-image size-large%4$s"><img src="%2$s" alt="" class="wp-image-%1$d"/></figure>' . "\n"
 			. '<!-- /wp:image -->',
 			$id,
-			esc_url( $url )
+			esc_url( $url ),
+			'' === $style ? '' : ',"className":"is-style-' . $style . '"',
+			'' === $style ? '' : ' is-style-' . $style
 		);
 	}
 }

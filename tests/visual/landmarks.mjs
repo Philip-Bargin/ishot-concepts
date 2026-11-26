@@ -100,7 +100,12 @@ export const COMPONENT_EXTRAS = {
   component: [],
 };
 
+// 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare
+// one element carrying a design-system class; its children differ between the prototype and WordPress by design).
+export const ROOT_ONLY = 'root';
+
 export function componentLandmarksFor(key) {
+  if (key === ROOT_ONLY) return [];
   if (!Object.hasOwn(COMPONENT_EXTRAS, key)) throw new Error(`Unknown component landmark set "${key}". Known: ${Object.keys(COMPONENT_EXTRAS).join(', ')}`);
   return [...COMPONENT_LANDMARKS, ...COMPONENT_EXTRAS[key]];
 }
