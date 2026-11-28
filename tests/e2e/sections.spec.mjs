@@ -45,6 +45,11 @@ const invalidBlocks = (page) =>
     return be.getClientIdsWithDescendants().map((id) => be.getBlock(id)).filter((b) => b && !b.isValid).map((b) => b.name);
   });
 
+/** The block inspector, whatever sidebar state an earlier spec left in the user's preferences. */
+async function openBlockSettings(page) {
+  await page.evaluate(() => window.wp.data.dispatch('core/edit-post').openGeneralSidebar('edit-post/block'));
+}
+
 async function openNewPost(page) {
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
@@ -134,6 +139,7 @@ test('the contact variant of contact details renders in the editor with its note
 
   // Notes are edited in the inspector; an emptied note disappears from the server render.
   await canvas.locator('[data-type="ishot/contact-details"]').click();
+  await openBlockSettings(page);
   const phoneNote = page.getByLabel('Note under the phone number');
   await expect(phoneNote).toHaveValue('Call or WhatsApp');
   await phoneNote.fill('');
@@ -157,6 +163,7 @@ test('the marquee is offered in the inserter and renders paused in the editor', 
   await expect(marquee.locator('.fo-sr')).toHaveText('Portraits, Weddings, Corporate, Creative concepts, Studio, Outdoor, Reels & films');
   expect(await invalidBlocks(page)).toEqual([]);
   await canvas.locator('[data-type="ishot/marquee"]').click();
+  await openBlockSettings(page);
   await expect(page.getByLabel('Section label (read by screen readers)')).toHaveValue('Categories we shoot');
   await saveShot(page, testInfo, 'task-2.1c-post-editor-marquee.png');
 });
