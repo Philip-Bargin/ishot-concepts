@@ -7,7 +7,7 @@ import { STYLE_PROPS } from './landmarks.mjs';
  * With `root` (a selector; component gate), specs are resolved inside the first match only and the result also
  * has `root`: its page box and styles, or null when nothing matches (components.mjs relativeToRoot fails then).
  */
-export async function probeLandmarks(page, landmarks, { root } = {}) {
+export async function probeLandmarks(page, landmarks, { root, extraProps = [] } = {}) {
   return page.evaluate(
     ({ specs, props, rootSelector }) => {
       const r2 = (n) => Math.round(n * 100) / 100;
@@ -54,6 +54,6 @@ export async function probeLandmarks(page, landmarks, { root } = {}) {
       if (!rootSelector) return { geometry, styles, counts };
       return { root: { ...box(scopeEl), styles: styleOf(scopeEl) }, geometry, styles, counts };
     },
-    { specs: landmarks, props: STYLE_PROPS, rootSelector: root ?? null }
+    { specs: landmarks, props: [...STYLE_PROPS, ...extraProps], rootSelector: root ?? null }
   );
 }

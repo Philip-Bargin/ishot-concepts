@@ -115,15 +115,32 @@ body { margin: 0; }
 
 .wp-block-button.is-style-text > .wp-block-button__link:hover { background: none; color: var(--accent); }
 
-/* Band style (fo-band): theme.json gives headings the ink colour, which would beat inheritance inside a band
-   (navy on navy). In the prototype a band's headings inherit .fo-band's on-band colour (bundle.css .fo-band). */
-.fo-band :where(h1, h2, h3, h4, h5, h6) { color: inherit; }
+/* A text button in a band mirrors app.css `.fo-band .fo-btn--text { color: var(--on-band) }`. In the prototype that
+   rule also wins over `.fo-btn--text:hover` (same specificity, later), so the link stays on-band on hover. The alias
+   above (0,3,0 / 0,4,0) would otherwise beat it on the front end, and in the editor canvas, where the link has no
+   fo-btn--text class, it is the only rule. */
+.fo-band .wp-block-button.is-style-text > .wp-block-button__link,
+.fo-band .wp-block-button.is-style-text > .wp-block-button__link:hover { color: var(--on-band); }
+
+/* Band style (fo-band): theme.json prints `h1, h2, …, h6 { color: ink }` (0,0,1), which would beat inheritance inside
+   a band (navy on navy). In the prototype a band's headings inherit .fo-band's on-band colour (bundle.css .fo-band).
+   Specificity 0,0,2 (`:where()` adds nothing; `:not(svg)` adds one type selector): it beats theme.json's rule
+   wherever either stylesheet is printed, and still yields to any class colour rule (0,1,0: .ish-placeholder,
+   .fo-band .fo-numeral, has-*-color), so a heading's intended colour is kept. */
+:where(.fo-band) :is(h1, h2, h3, h4, h5, h6):not(svg) { color: inherit; }
+
+/* Post-terms eyebrow style (inc/BlockStyles.php): the wrapper is .fo-eyebrow; its term links take the eyebrow's
+   muted colour and no underline, as the prototype's plain `<span class="fo-eyebrow">` (Journal.jsx:64-65,
+   ui.jsx:293), instead of theme.json's ink, underlined link (and its accent hover). The focus outline is kept. */
+.wp-block-post-terms.fo-eyebrow a,
+.wp-block-post-terms.fo-eyebrow a:hover,
+.wp-block-post-terms.fo-eyebrow a:focus { color: inherit; text-decoration: none; }
 
 /* Gallery strip style (inc/BlockStyles.php; app.css .ish-strip, Home.jsx:71-75): the gallery figure is the
    .ish-strip grid and each image figure a .fo-img cell. Core's gallery is a flex row with fixed-width items
    (body .is-layout-flex, and widths behind :not(#individual-image)), which outrank the app layer, so its flex
    sizing is neutralised here and the app/design-system rules apply as written. */
-.wp-block-gallery.has-nested-images.ish-strip { display: grid; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
+.wp-block-gallery.has-nested-images.ish-strip { display: grid; align-items: center; gap: var(--space-1); }
 
 /* Core also prints a per-gallery `.wp-block-gallery.wp-block-gallery-N { gap }`; the gaps restate app.css .ish-strip. */
 @media (min-width: 768px) {

@@ -19,3 +19,25 @@
 .fo-spectrum > span > i:nth-child(2) { background: var(--brand-green); }
 .fo-spectrum > span > i:nth-child(3) { background: var(--brand-teal); }
 .fo-spectrum > span > i:nth-child(4) { background: var(--brand-blue); }
+
+/*
+ * Focal point (assets/js/block-styles-editor.js): a styled or strip image's wrapper carries its attachment's focus
+ * as --ishot-focus; the image takes it as object-position, as the front end's inline style does (ui.jsx Photo).
+ */
+.fo-img[style*="--ishot-focus"] img { object-position: var(--ishot-focus); }
+
+/*
+ * Ratio frames (fo-img, from the image block styles and the strip): core's image editor wraps the img in a div
+ * (a resizable box with inline width/height/max sizes from the photo's own ratio, or, in a gallery, a plain flex
+ * div of automatic height), so `.fo-img img { height: 100% }` (bundle.css) would size against that div and
+ * overflow or underfill the frame. The div fills the frame instead, so the canvas shows the same crop as the front
+ * end, where the img is the frame's direct child. !important only outranks the resizable box's inline sizes.
+ * Only with ishot-fill (block-styles-editor.js): an image the owner resized or gave an aspect ratio keeps its own
+ * size, as on the front end, where core's inline img size wins over the frame.
+ */
+.fo-img.ishot-fill > div:has(> img) {
+	width: 100% !important;
+	height: 100% !important;
+	max-width: none !important;
+	max-height: none !important;
+}

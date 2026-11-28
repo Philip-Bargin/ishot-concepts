@@ -1,6 +1,6 @@
 // Controlled rendering (plan §5.1). One capture = one page state at one width and theme.
 //   captureState(page, { url, width, theme, landmarks?, masks? }) -> { png, geometry, styles }
-//   captureComponent(page, { url, width, theme, root, landmarks?, action? }) -> { png, geometry, styles, counts }
+//   captureComponent(page, { url, width, theme, root, landmarks?, action?, styleProps? }) -> { png, geometry, styles, counts }
 import { probeLandmarks } from './geometry.mjs';
 import { componentLandmarksFor, findMissingRequired, landmarksFor } from './landmarks.mjs';
 import { ACTIONS, relativeToRoot } from './components.mjs';
@@ -153,7 +153,7 @@ export async function captureState(page, { url, width, theme, landmarks = 'commo
  * to the root (relativeToRoot); the screenshot is clipped to the root's box. A missing root throws with
  * code ROOT_MISSING (the caller decides whether that is a capture error or a reported failure).
  */
-export async function captureComponent(page, { url, width, theme, root, landmarks = 'component', action, masks = MASKS }) {
+export async function captureComponent(page, { url, width, theme, root, landmarks = 'component', action, styleProps = [], masks = MASKS }) {
   const viewport = await openState(page, { url, width, theme });
   await settle(page, viewport.height);
   if (action) {
@@ -161,7 +161,7 @@ export async function captureComponent(page, { url, width, theme, root, landmark
     await ACTIONS[action](page);
   }
   await waitForAnimations(page);
-  const raw = await probeLandmarks(page, componentLandmarksFor(landmarks), { root });
+  const raw = await probeLandmarks(page, componentLandmarksFor(landmarks), { root, extraProps: styleProps });
   const state = relativeToRoot(raw, { root, url });
   await applyMasks(page, masks);
   await page.mouse.move(0, 0);

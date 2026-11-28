@@ -51,8 +51,8 @@ final class Media {
 		if ( null !== $alt ) {
 			$attr['alt'] = $alt;
 		}
-		$focus = get_post_meta( $attachment_id, 'focus', true );
-		if ( is_string( $focus ) && 1 === preg_match( '/^\d{1,3}(\.\d+)?% \d{1,3}(\.\d+)?%$/', $focus ) ) {
+		$focus = self::focus( $attachment_id );
+		if ( null !== $focus ) {
 			$attr['style'] = 'object-position:' . $focus;
 		}
 
@@ -74,6 +74,18 @@ final class Media {
 			return self::placeholder( $ratio );
 		}
 		return '<span class="fo-img ish-r-' . $ratio . '">' . $img . '</span>';
+	}
+
+	/**
+	 * The attachment's `focus` meta (a CSS object-position such as "30% 20%"), or null when it is missing or not two
+	 * percentages. The one validation for every caller (this class and the theme's block styles); anchored with \z so
+	 * a trailing newline is rejected too.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function focus( int $attachment_id ): ?string {
+		$focus = $attachment_id > 0 ? get_post_meta( $attachment_id, 'focus', true ) : '';
+		return is_string( $focus ) && 1 === preg_match( '/^\d{1,3}(\.\d+)?% \d{1,3}(\.\d+)?%\z/', $focus ) ? $focus : null;
 	}
 
 	/** The design system's placeholder slot, shown where real photography is still to come. */

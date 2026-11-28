@@ -19,8 +19,13 @@ defined( 'ABSPATH' ) || exit;
  * aliases `.wp-block-button.is-style-text > .wp-block-button__link` to the fo-btn--text declarations (as the core
  * outline rule does) and the front end also adds fo-btn--text to the link (for the text-link arrow, inc/buttons.php).
  *
- * Gallery `strip` (Home.jsx:17-23, 71-75; index.css:169-175) is designed for five photos: 1:2, 1:2, 2:3 (the
- * middle one), 1:2, 1:2. With another count every photo is 1:2 and the row still scrolls sideways on mobile.
+ * Gallery `strip` (Home.jsx:17-23, 71-75; index.css:169-175):
+ * - It is designed for five photos: 1:2, 1:2, 2:3 (the middle one), 1:2, 1:2. With another count every photo is 1:2
+ *   and the row still scrolls sideways on mobile.
+ * - Its photos are decorative, as in the prototype (Home.jsx:16, 73: `alt=""`): every image is printed with
+ *   `alt=""`, so alt text typed in the editor is not used. Do not use the strip for photos that carry meaning.
+ * - Both rules are shown to the owner: the label says "5 photos", and the editor script shows stripEditorConfig()'s
+ *   help text in the gallery's inspector while the style is applied (register_block_style has no description field).
  */
 final class BlockStyles {
 
@@ -52,6 +57,12 @@ final class BlockStyles {
 	/** The strip's accessible name and image sizes (Home.jsx:72-74). */
 	private const STRIP_LABEL = 'Studio photographs, scroll sideways';
 	private const STRIP_SIZES = '(min-width: 768px) 20vw, 42vw';
+
+	/** The strip's image figure classes, and which image of how many is the tall one (Home.jsx:17-23). */
+	private const STRIP_ITEM       = 'fo-img ish-r-strip';
+	private const STRIP_TALL       = 'fo-img ish-r-tall';
+	private const STRIP_COUNT      = 5;
+	private const STRIP_TALL_INDEX = 3;
 
 	public static function boot(): void {
 		add_action( 'init', array( self::class, 'register' ) );
@@ -103,17 +114,38 @@ final class BlockStyles {
 		return $map;
 	}
 
+	/**
+	 * What the editor script needs to show the strip as the front end does: the image figure classes, the tall
+	 * image's position, and the help text shown in the gallery inspector (the five-photo design, decorative photos).
+	 *
+	 * @return array{item: string, tall: string, count: int, tallIndex: int, title: string, help: string}
+	 */
+	public static function stripEditorConfig(): array {
+		return array(
+			'item'      => self::STRIP_ITEM,
+			'tall'      => self::STRIP_TALL,
+			'count'     => self::STRIP_COUNT,
+			'tallIndex' => self::STRIP_TALL_INDEX,
+			'title'     => __( 'Photo strip', 'ishot-concept' ),
+			'help'      => __( 'Designed for five photos, the middle one taller. With another number every photo has the same narrow crop. The photos are decorative: alt text is not used, so do not rely on it to describe them.', 'ishot-concept' ),
+		);
+	}
+
 	/** `enqueue_block_editor_assets` callback. */
 	public static function enqueueEditor(): void {
 		$path = 'assets/js/block-styles-editor.js';
 		wp_enqueue_script(
 			self::EDITOR_HANDLE,
 			get_theme_file_uri( $path ),
-			array( 'wp-hooks', 'wp-compose', 'wp-element' ),
+			array( 'wp-hooks', 'wp-compose', 'wp-element', 'wp-data', 'wp-core-data', 'wp-block-editor', 'wp-components' ),
 			(string) filemtime( get_theme_file_path( $path ) ),
 			true
 		);
-		wp_add_inline_script( self::EDITOR_HANDLE, 'window.ishotBlockStyles = ' . wp_json_encode( self::editorClasses() ) . ';', 'before' );
+		wp_add_inline_script(
+			self::EDITOR_HANDLE,
+			'window.ishotBlockStyles = ' . wp_json_encode( self::editorClasses() ) . ";\nwindow.ishotStrip = " . wp_json_encode( self::stripEditorConfig() ) . ';',
+			'before'
+		);
 	}
 
 	/**
@@ -190,8 +222,9 @@ final class BlockStyles {
 		while ( $tags->next_tag() ) {
 			if ( 'FIGURE' === $tags->get_tag() && true === $tags->has_class( 'wp-block-image' ) ) {
 				++$index;
-				$tags->add_class( 'fo-img' );
-				$tags->add_class( 5 === $count && 3 === $index ? 'ish-r-tall' : 'ish-r-strip' );
+				foreach ( explode( ' ', self::STRIP_COUNT === $count && self::STRIP_TALL_INDEX === $index ? self::STRIP_TALL : self::STRIP_ITEM ) as $class ) {
+					$tags->add_class( $class );
+				}
 				continue;
 			}
 			if ( 'IMG' === $tags->get_tag() ) {
@@ -204,11 +237,13 @@ final class BlockStyles {
 	}
 
 	/**
-	 * With the processor on an image: when its attachment has a valid `focus` (the content model's attachment meta),
-	 * the image gets the prototype's `object-position` (ui.jsx Photo). An existing inline style is kept.
+	 * With the processor on an image: when its attachment has a valid `focus` (the content model's attachment meta,
+	 * validated by IShot\Blocks\Media::focus(), the one validation), the image gets the prototype's `object-position`
+	 * (ui.jsx Photo). An existing inline style is kept. Without the ishot-blocks plugin the image keeps core's centred
+	 * crop (the theme never calls a plugin class it has not checked for).
 	 */
 	private static function focus( \WP_HTML_Tag_Processor $tags ): void {
-		if ( null !== $tags->get_attribute( 'style' ) ) {
+		if ( null !== $tags->get_attribute( 'style' ) || ! class_exists( '\IShot\Blocks\Media' ) ) {
 			return;
 		}
 		$id = 0;
@@ -217,8 +252,8 @@ final class BlockStyles {
 				$id = (int) $m[1];
 			}
 		}
-		$focus = $id > 0 ? get_post_meta( $id, 'focus', true ) : '';
-		if ( is_string( $focus ) && 1 === preg_match( '/^\d{1,3}(\.\d+)?% \d{1,3}(\.\d+)?%$/', $focus ) ) {
+		$focus = \IShot\Blocks\Media::focus( $id );
+		if ( null !== $focus ) {
 			$tags->set_attribute( 'style', 'object-position:' . $focus );
 		}
 	}

@@ -2172,7 +2172,8 @@
       "color": "rgb(170, 179, 199)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]
@@ -2202,7 +2203,8 @@
       "color": "rgb(74, 86, 117)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]
@@ -2232,7 +2234,8 @@
       "color": "rgb(170, 179, 199)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]
@@ -2262,7 +2265,8 @@
       "color": "rgb(74, 86, 117)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]
@@ -2292,7 +2296,8 @@
       "color": "rgb(170, 179, 199)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199) | 0px none rgb(170, 179, 199)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]
@@ -2322,7 +2327,8 @@
       "color": "rgb(74, 86, 117)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117) | 0px none rgb(74, 86, 117)",
-      "padding": "0px 0px 0px 0px"
+      "padding": "0px 0px 0px 0px",
+      "text-decoration-line": "none"
      }
     }
    ]

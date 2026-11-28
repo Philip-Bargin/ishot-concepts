@@ -13,11 +13,17 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** The new-tab marker, exactly as the prototype prints it after the link text. */
-const ISHOT_THEME_NEW_TAB_MARKER = '<span aria-hidden="true">↗</span><span class="fo-sr"> (opens in a new tab)</span>';
+/**
+ * The new-tab marker, exactly as the prototype prints it after the link text. The screen-reader text is translatable
+ * (text domain ishot-concept); in English it is the prototype's " (opens in a new tab)".
+ */
+function ishot_theme_new_tab_marker(): string {
+	return '<span aria-hidden="true">↗</span><span class="fo-sr"> ' . esc_html__( '(opens in a new tab)', 'ishot-concept' ) . '</span>';
+}
 
 /**
- * Appends the markers to every `a.fo-btn--text` in $html. Pure: the arrow SVG is passed in ('' adds no arrow).
+ * Appends the markers to every `a.fo-btn--text` in $html. Pure apart from the locale (the marker's screen-reader text
+ * is translated): the arrow SVG is passed in ('' adds no arrow).
  *
  * @param string $html  Rendered block markup.
  * @param string $arrow The arrow-right SVG, or '' when the icon set is unavailable.
@@ -41,12 +47,13 @@ function ishot_theme_text_link_markers( string $html, string $arrow ): string {
 	if ( ! $marked ) {
 		return $html;
 	}
-	$out = preg_replace_callback(
+	$marker = ishot_theme_new_tab_marker();
+	$out    = preg_replace_callback(
 		'#(<a\b[^>]*?)\s+data-ishot-marker="(new-tab|arrow)"([^>]*>)(.*?)(</a>)#is',
-		static function ( array $m ) use ( $arrow ): string {
+		static function ( array $m ) use ( $arrow, $marker ): string {
 			$inner = $m[4];
 			if ( 'new-tab' === $m[2] ) {
-				$add = str_contains( $inner, 'fo-sr' ) || str_contains( $inner, '↗' ) ? '' : ' ' . ISHOT_THEME_NEW_TAB_MARKER;
+				$add = str_contains( $inner, 'fo-sr' ) || str_contains( $inner, '↗' ) ? '' : ' ' . $marker;
 			} else {
 				$add = '' === $arrow || str_contains( $inner, '<svg' ) ? '' : ' ' . $arrow;
 			}

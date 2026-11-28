@@ -12,7 +12,8 @@ export default defineConfig({
   testMatch: '**/*.spec.mjs',
   outputDir: 'tests/visual/.output/results',
   timeout: 120_000,
-  workers: 4,
+  // VISUAL_WORKERS=1 on a low-memory host (the npm visual scripts do not forward --workers).
+  workers: Number(process.env.VISUAL_WORKERS) || 4,
   retries: 0,
   reporter: [['list'], ['html', { outputFolder: 'tests/visual/.output/report', open: 'never' }]],
   use: { baseURL: process.env.VISUAL_BASE_URL || (isWp ? 'http://localhost:8888' : `http://localhost:${port}`), channel },

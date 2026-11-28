@@ -78,7 +78,13 @@ final class ComponentFixtures {
 
 <!-- wp:heading {"className":"fo-h2"} -->
 <h2 class="wp-block-heading fo-h2">Our services</h2>
-<!-- /wp:heading --></div>
+<!-- /wp:heading -->
+
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text"} -->
+<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/">Back to home</a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons --></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->
 

@@ -329,6 +329,93 @@ final class BlockStylesTest extends WP_UnitTestCase {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
 		$this->assertStringContainsString( '.wp-block-button.is-style-text > .wp-block-button__link', $css );
 		$this->assertStringContainsString( '.wp-block-gallery.has-nested-images.ish-strip figure.wp-block-image:not(#individual-image)', $css );
-		$this->assertStringContainsString( '.fo-band :where(h1, h2, h3, h4, h5, h6) { color: inherit; }', $css, 'band headings take the on-band colour, not theme.json ink' );
+	}
+
+	/** Theme.css with comments removed, so a rule named only in a comment does not count. */
+	private static function themeCss(): string {
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		return (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+	}
+
+	/** Fix round 1, I1: app.css `.fo-band .fo-btn--text { color: var(--on-band) }` must survive the alias, at rest and on hover. */
+	public function test_theme_css_keeps_a_text_button_in_a_band_on_band(): void {
+		$css = self::themeCss();
+		$this->assertMatchesRegularExpression( '#\.fo-band \.wp-block-button\.is-style-text > \.wp-block-button__link,\s*\.fo-band \.wp-block-button\.is-style-text > \.wp-block-button__link:hover \{ color: var\(--on-band\); \}#', $css );
+	}
+
+	/** Fix round 1, I2: post-terms links read as the eyebrow itself (muted, no underline), at rest, on hover and on focus. */
+	public function test_theme_css_shows_post_terms_eyebrow_links_as_the_eyebrow(): void {
+		$css = self::themeCss();
+		$this->assertMatchesRegularExpression( '#\.wp-block-post-terms\.fo-eyebrow a,\s*\.wp-block-post-terms\.fo-eyebrow a:hover,\s*\.wp-block-post-terms\.fo-eyebrow a:focus \{ color: inherit; text-decoration: none; \}#', $css );
+		$this->assertStringNotContainsString( 'outline: none', $css, 'the focus outline is kept' );
+	}
+
+	/**
+	 * Fix round 1, M6: the band heading rule beats theme.json's `h1…h6 { color }` (0,0,1) wherever it is printed (0,0,2)
+	 * and yields to any single-class colour rule (0,1,0), so it no longer depends on stylesheet order.
+	 */
+	public function test_theme_css_band_heading_rule_does_not_depend_on_stylesheet_order(): void {
+		$css = self::themeCss();
+		$this->assertStringContainsString( ':where(.fo-band) :is(h1, h2, h3, h4, h5, h6):not(svg) { color: inherit; }', $css );
+		$this->assertStringNotContainsString( '.fo-band :where(h1', $css );
+	}
+
+	/** Fix round 1, M7: no inert declarations in the strip grid. */
+	public function test_theme_css_strip_rule_has_no_flex_wrap(): void {
+		$this->assertStringNotContainsString( 'flex-wrap', self::themeCss() );
+	}
+
+	/** Fix round 1, M4: the screen-reader text of the new-tab marker is translatable (text domain ishot-concept). */
+	public function test_the_new_tab_marker_is_translatable(): void {
+		$translate = static fn( string $translation, string $text, string $domain ): string => ( 'ishot-concept' === $domain && '(opens in a new tab)' === $text ) ? "(s'ouvre dans un nouvel onglet)" : $translation;
+		add_filter( 'gettext', $translate, 10, 3 );
+		try {
+			$html = self::render( '<!-- wp:paragraph --><p><a class="fo-btn fo-btn--text" href="https://x.test/" target="_blank">X</a></p><!-- /wp:paragraph -->' );
+		} finally {
+			remove_filter( 'gettext', $translate, 10 );
+		}
+		$this->assertStringContainsString( '<span class="fo-sr"> (s&#039;ouvre dans un nouvel onglet)</span>', $html );
+	}
+
+	/** Fix round 1, M5: the focus is validated by IShot\Blocks\Media (one source, anchored with \z), not a theme copy. */
+	public function test_the_focus_comes_from_the_shared_media_validation(): void {
+		$id = self::factory()->attachment->create( array( 'post_mime_type' => 'image/jpeg' ) );
+		$image = '<!-- wp:image {"id":' . $id . ',"className":"is-style-portrait"} --><figure class="wp-block-image is-style-portrait"><img src="/a.jpg" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+		update_post_meta( $id, 'focus', "30% 20%\n" );
+		$this->assertStringNotContainsString( 'style=', self::render( $image ), 'a trailing newline is rejected, as Media::focus() does' );
+		update_post_meta( $id, 'focus', '30% 20%' );
+		$this->assertSame( '30% 20%', \IShot\Blocks\Media::focus( $id ) );
+		$this->assertStringContainsString( 'style="object-position:30% 20%"', self::render( $image ) );
+	}
+
+	/** Fix round 1, M11: an `ish-reveal` footer column still gets the column handling, and the directives. */
+	public function test_a_reveal_group_also_gets_the_footer_column_handling(): void {
+		$empty = '<div class="wp-block-group fo-footer__col ish-reveal"><p class="fo-eyebrow">Explore</p></div>';
+		$this->assertSame( '', ishot_theme_render_group( $empty ), 'an empty column is not printed' );
+		$nav = ishot_theme_render_group( '<nav class="wp-block-group fo-footer__col ish-reveal"><p id="explore" class="fo-eyebrow">Explore</p><a href="/about/">About</a></nav>' );
+		$p   = new WP_HTML_Tag_Processor( $nav );
+		$p->next_tag();
+		$this->assertSame( 'explore', $p->get_attribute( 'aria-labelledby' ) );
+		$this->assertSame( 'ishot/reveal', $p->get_attribute( 'data-wp-interactive' ) );
+		wp_dequeue_script_module( '@ishot/reveal' );
+	}
+
+	/** Fix round 1, M1/M2/M3: the editor gets the strip's figure classes, the five-photo rule and the owner help text. */
+	public function test_the_editor_gets_the_strip_configuration_and_help(): void {
+		$config = BlockStyles::stripEditorConfig();
+		$this->assertSame( 'fo-img ish-r-strip', $config['item'] );
+		$this->assertSame( 'fo-img ish-r-tall', $config['tall'] );
+		$this->assertSame( 5, $config['count'] );
+		$this->assertSame( 3, $config['tallIndex'] );
+		$this->assertStringContainsString( 'five photos', $config['help'] );
+		$this->assertStringContainsString( 'alt text', $config['help'] );
+		do_action( 'enqueue_block_editor_assets' );
+		$script = wp_scripts()->registered[ BlockStyles::EDITOR_HANDLE ];
+		foreach ( array( 'wp-data', 'wp-core-data', 'wp-block-editor', 'wp-components' ) as $dep ) {
+			$this->assertContains( $dep, $script->deps );
+		}
+		$inline = implode( "
+", (array) wp_scripts()->get_data( BlockStyles::EDITOR_HANDLE, 'before' ) );
+		$this->assertStringContainsString( 'window.ishotStrip = ' . wp_json_encode( $config ), $inline );
 	}
 }

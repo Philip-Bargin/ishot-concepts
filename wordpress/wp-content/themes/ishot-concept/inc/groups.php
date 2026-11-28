@@ -19,12 +19,30 @@ defined( 'ABSPATH' ) || exit;
  *   or landmark when a plugin block prints nothing); a `nav.fo-footer__col` is labelled by its
  *   eyebrow (`aria-labelledby` = the eyebrow's id). A value already set is kept.
  * - A group with the hook class `ish-reveal` gets the scroll-reveal directives (ishot_theme_reveal_directives(),
- *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible.
+ *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible. This is the
+ *   last step, so a reveal group that is also a footer column or social wrapper gets that handling too.
  *
  * @param string               $content Rendered group markup.
  * @param array<string, mixed> $block   Parsed block (its inner blocks), when called as the filter.
  */
 function ishot_theme_render_group( string $content, array $block = array() ): string {
+	$content = ishot_theme_render_group_structure( $content, $block );
+	$tags    = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag() || true !== $tags->has_class( 'ish-reveal' ) ) {
+		return $content;
+	}
+	return ishot_theme_reveal_directives( $content, ishot_theme_reveal_module() );
+}
+add_filter( 'render_block_core/group', 'ishot_theme_render_group', 10, 2 );
+
+/**
+ * Everything ishot_theme_render_group() does except the reveal directives: the notice-only group, `main#main`, and
+ * the footer column / social wrapper handling.
+ *
+ * @param string               $content Rendered group markup.
+ * @param array<string, mixed> $block   Parsed block (its inner blocks).
+ */
+function ishot_theme_render_group_structure( string $content, array $block ): string {
 	if ( ishot_theme_holds_only_notice( $block ) && '' === trim( wp_strip_all_tags( $content ) ) ) {
 		return '';
 	}
@@ -38,9 +56,6 @@ function ishot_theme_render_group( string $content, array $block = array() ): st
 		}
 		$tags->set_attribute( 'tabindex', '-1' );
 		return $tags->get_updated_html();
-	}
-	if ( true === $tags->has_class( 'ish-reveal' ) ) {
-		return ishot_theme_reveal_directives( $content, ishot_theme_reveal_module() );
 	}
 	$is_column = true === $tags->has_class( 'fo-footer__col' );
 	$is_social = true === $tags->has_class( 'ish-social' );
@@ -95,7 +110,6 @@ function ishot_theme_render_group( string $content, array $block = array() ): st
 	}
 	return $content;
 }
-add_filter( 'render_block_core/group', 'ishot_theme_render_group', 10, 2 );
 
 /**
  * Whether a parsed Group block holds nothing but one `ishot/notice`, directly or through nested

@@ -10,6 +10,8 @@
 //   landmarks      key into COMPONENT_EXTRAS (landmarks.mjs); 'component' = the generic COMPONENT_LANDMARKS
 //   action         optional interaction run before the probe (ACTIONS below), e.g. the lightbox state
 //   checks         optional, default ['A', 'C']; ['C'] = style gate only (count mismatches still fail)
+//   styleProps     optional extra computed properties read for check C, after landmarks.mjs STYLE_PROPS
+//                  (the reference must be regenerated for the component when they change)
 //   exceptions     optional { skip?: landmark names, styles?: { landmark: [properties] }, reason } — each one
 //                  needs the owner's agreement in the Stage 2 review pack
 // Geometry is measured relative to the root (components.mjs relativeToRoot): the root keeps its absolute x and
@@ -39,7 +41,8 @@ export const COMPONENTS = [
     ['style-image-portrait', '/', 'main section:has(#why-title) .fo-img', 'main figure.is-style-portrait'],
     ['style-image-landscape', '/', 'main section:has(#categories-title) .fo-img', 'main figure.is-style-landscape'],
     ['style-image-square', '/', 'main section:has(#recent-title) li:nth-child(3) .fo-img', 'main figure.is-style-square'],
-    ['style-post-terms-eyebrow', '/journal', 'main .fo-card__meta .fo-eyebrow', 'main .wp-block-post-terms.is-style-eyebrow'],
+    // The WordPress root is the term link inside the styled wrapper: it is the text visitors read (fix round 1, I2).
+    ['style-post-terms-eyebrow', '/journal', 'main .fo-card__meta .fo-eyebrow', 'main .wp-block-post-terms.is-style-eyebrow a'],
   ].map(([name, prototypePath, prototypeRoot, wpRoot]) => ({
     name,
     task: '2.1b',
@@ -49,6 +52,8 @@ export const COMPONENTS = [
     wpRoot,
     landmarks: 'root',
     checks: ['C'],
+    // The term link's underline (theme.json link element) is what made it differ from the prototype's eyebrow.
+    ...(name === 'style-post-terms-eyebrow' ? { styleProps: ['text-decoration-line'] } : {}),
   })),
 ];
 

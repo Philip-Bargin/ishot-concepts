@@ -39,6 +39,16 @@ final class MediaTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'object-position', Media::photo( $this->attachment ) );
 	}
 
+	/** Fix round 1 (Task 2.1b M5): the one focus validation, shared with the theme's block styles. */
+	public function test_focus_returns_the_valid_focus_meta_or_null(): void {
+		$this->assertSame( '30% 20%', Media::focus( $this->attachment ) );
+		foreach ( array( "30% 20%\n", 'center; color:red', 'url(javascript:x)', '' ) as $bad ) {
+			update_post_meta( $this->attachment, 'focus', $bad );
+			$this->assertNull( Media::focus( $this->attachment ), var_export( $bad, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- assertion message.
+		}
+		$this->assertNull( Media::focus( 0 ) );
+	}
+
 	public function test_priority_photo_is_eager_with_high_fetchpriority(): void {
 		$html = Media::photo( $this->attachment, 'portrait', '100vw', true );
 		$this->assertStringContainsString( 'loading="eager"', $html );

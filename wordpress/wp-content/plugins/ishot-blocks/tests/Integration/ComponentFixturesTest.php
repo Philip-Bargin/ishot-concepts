@@ -170,13 +170,16 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			}
 		};
 		$flatten( parse_blocks( $content ) );
-		$expected = array( 'core/paragraph:eyebrow', 'core/heading:statement', 'core/button:text', 'core/group:band', 'core/group:mist', 'core/image:portrait', 'core/image:landscape', 'core/image:square', 'core/post-terms:eyebrow' );
+		// The second text button sits in the band (fix round 1, I1: the on-band colour and its contrast are gated by axe).
+		$expected = array( 'core/paragraph:eyebrow', 'core/heading:statement', 'core/button:text', 'core/button:text', 'core/group:band', 'core/group:mist', 'core/image:portrait', 'core/image:landscape', 'core/image:square', 'core/post-terms:eyebrow' );
 		$this->assertEqualsCanonicalizing( $expected, $styles );
 
 		// Prototype copy (Home.jsx:59-68, 85-86, 123-124) and photos by importer key, each image block saved as the editor does.
-		foreach ( array( 'Who we are', 'Your moments, made timeless', 'Read our story', 'What we do', 'Our services', 'Recent work', 'Selected frames' ) as $copy ) {
+		foreach ( array( 'Who we are', 'Your moments, made timeless', 'Read our story', 'What we do', 'Our services', 'Recent work', 'Selected frames', 'Back to home' ) as $copy ) {
 			$this->assertStringContainsString( $copy, $content );
 		}
+		$band = (string) strstr( (string) strstr( $content, 'is-style-band' ), 'is-style-mist', true );
+		$this->assertStringContainsString( '<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/">Back to home</a></div>', $band, 'a text button inside the band (Book.jsx:175 copy)' );
 		foreach ( array( 'redFurSofa' => 'portrait', 'burgundyLounge' => 'landscape', 'graduate' => 'square' ) as $key => $style ) {
 			$id = $this->photos[ $key ];
 			$this->assertStringContainsString( '<!-- wp:image {"id":' . $id . ',"sizeSlug":"large","linkDestination":"none","className":"is-style-' . $style . '"} -->', $content );

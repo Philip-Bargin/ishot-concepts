@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMPONENTS, ACTIONS, compareComponent, componentKey, regionGeometry, relativeToRoot } from './components.mjs';
-import { COMPONENT_LANDMARKS, componentLandmarksFor } from './landmarks.mjs';
+import { COMPONENT_LANDMARKS, STYLE_PROPS, componentLandmarksFor } from './landmarks.mjs';
+import { probeLandmarks } from './geometry.mjs';
 import { filterByScope, normalizeScope, resolveScope, selectComponents } from './scope.mjs';
 
 const box = (name, x, y, width, height, extra = {}) => ({ name, x, y, width, height, ...extra });
@@ -182,4 +183,21 @@ test('components: the block-style rows (Task 2.1b) are C-only root checks on the
     assert.match(c.wpRoot, /^main .*\.is-style-/, `${c.name}: the WordPress root is the styled block`);
   }
   assert.equal(styles.find((c) => c.name === 'style-post-terms-eyebrow').prototypePath, '/journal');
+});
+
+test('components: the post-terms eyebrow row probes the term link visitors read, not only its wrapper (fix round 1, I2)', () => {
+  const row = COMPONENTS.find((c) => c.name === 'style-post-terms-eyebrow');
+  assert.equal(row.wpRoot, 'main .wp-block-post-terms.is-style-eyebrow a');
+  // The underline is the visible defect: the row also compares text-decoration-line (STYLE_PROPS has no such prop).
+  assert.deepEqual(row.styleProps, ['text-decoration-line']);
+  assert.equal(COMPONENTS.filter((c) => c.styleProps).length, 1, 'only this row reads an extra property');
+});
+
+test('geometry: probeLandmarks reads the extra style properties it is given, after STYLE_PROPS', async () => {
+  let seen;
+  const page = { evaluate: async (_fn, arg) => { seen = arg; return { geometry: [], styles: [], counts: {} }; } };
+  await probeLandmarks(page, [], { root: 'main', extraProps: ['text-decoration-line'] });
+  assert.deepEqual(seen.props, [...STYLE_PROPS, 'text-decoration-line']);
+  await probeLandmarks(page, [], { root: 'main' });
+  assert.deepEqual(seen.props, STYLE_PROPS);
 });
