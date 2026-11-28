@@ -4,6 +4,7 @@ namespace IShot\Blocks\Tests\Integration;
 use IShot\Blocks\ContactDetails;
 use IShot\Blocks\Tests\Support\MarkupNormaliser;
 use IShot\Booking\Settings;
+use IShot\Booking\Studio;
 use WP_Block_Type_Registry;
 use WP_UnitTestCase;
 
@@ -236,6 +237,42 @@ final class ContactDetailsBlockTest extends WP_UnitTestCase {
 		$this->assertSame( self::prototype(), ContactDetails::render( self::details(), 'footer', self::notes() ) );
 		self::fillStudio();
 		$this->assertSame( self::prototype(), trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"footer","addressNote":"x","phoneNote":"y"} /-->' ) ) );
+	}
+
+	/**
+	 * Fix round 1, quality M2: inside a contentOnly section (the Contact page section, D6) a block with no content-role
+	 * attribute cannot be selected, so the notes must be content attributes to stay editable. The variant is not.
+	 */
+	public function test_the_notes_are_content_attributes_and_the_variant_is_not(): void {
+		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/contact-details' );
+		$this->assertSame( 'content', $type->attributes['addressNote']['role'] ?? null );
+		$this->assertSame( 'content', $type->attributes['phoneNote']['role'] ?? null );
+		$this->assertArrayNotHasKey( 'role', $type->attributes['variant'] );
+	}
+
+	/**
+	 * Fix round 1, quality M7(c): the Contact page is a public surface; outside local and development the contact
+	 * variant prints no value the studio has not confirmed (Studio::details() holds them back), and nothing at all when
+	 * none is confirmed.
+	 */
+	public function test_contact_variant_hides_unconfirmed_values_outside_local_and_development(): void {
+		self::fillStudio();
+		Settings::update( array( 'studio_unconfirmed' => array( 'phone', 'address' ) ) );
+		$production = static fn(): string => 'production';
+		add_filter( Studio::ENVIRONMENT_FILTER, $production );
+		try {
+			$html = trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) );
+			Settings::update( array( 'studio_unconfirmed' => array( 'phone', 'address', 'email' ) ) );
+			$none = trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) );
+		} finally {
+			remove_filter( Studio::ENVIRONMENT_FILTER, $production );
+		}
+		$this->assertSame( '<div class="ish-contact-list"><div><p class="h5 fo-display">Email</p><a class="small" href="mailto:' . self::EMAIL . '">' . self::EMAIL . '</a></div></div>', $html );
+		foreach ( array( self::PHONE, self::ADDRESS, 'Call or WhatsApp', 'studio &amp; on-location' ) as $held ) {
+			$this->assertStringNotContainsString( $held, $html, 'no unconfirmed value nor its note' );
+		}
+		$this->assertSame( '', $none, 'nothing confirmed: nothing printed' );
+		$this->assertStringContainsString( self::PHONE, trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) ), 'shown again on this development site' );
 	}
 
 	public function test_without_the_booking_plugin_the_contact_variant_prints_nothing(): void {

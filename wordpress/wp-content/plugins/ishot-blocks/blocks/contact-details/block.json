@@ -13,11 +13,13 @@
 		},
 		"addressNote": {
 			"type": "string",
-			"default": "studio & on-location"
+			"default": "studio & on-location",
+			"role": "content"
 		},
 		"phoneNote": {
 			"type": "string",
-			"default": "Call or WhatsApp"
+			"default": "Call or WhatsApp",
+			"role": "content"
 		}
 	},
 	"supports": {

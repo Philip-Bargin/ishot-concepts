@@ -149,6 +149,39 @@ test('the contact variant of contact details renders in the editor with its note
   await saveShot(page, testInfo, 'task-2.1c-post-editor-contact-variant.png');
 });
 
+// Fix round 1 (quality M2): the Contact page section (Stage 3) is a contentOnly pattern (D6); the notes must stay
+// editable there, which needs content-role attributes (a child with none cannot even be selected).
+test('the contact notes stay editable when the block sits inside a contentOnly section', async ({ page }) => {
+  await openNewPost(page);
+  await page.evaluate(() => {
+    const { createBlock } = window.wp.blocks;
+    window.wp.data.dispatch('core/editor').editPost({ title: 'e2e contact notes in contentOnly' });
+    window.wp.data.dispatch('core/block-editor').insertBlocks([
+      createBlock('core/group', { tagName: 'section', templateLock: 'contentOnly' }, [createBlock('ishot/contact-details', { variant: 'contact' })]),
+    ]);
+  });
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  const block = canvas.locator('[data-type="ishot/contact-details"]');
+  const list = block.locator('.ish-contact-list');
+  await expect(list).toBeVisible({ timeout: 30000 });
+  const mode = await page.evaluate(() => {
+    const be = window.wp.data.select('core/block-editor');
+    const id = be.getClientIdsWithDescendants().find((cid) => be.getBlockName(cid) === 'ishot/contact-details');
+    return be.getBlockEditingMode(id);
+  });
+  expect(mode, 'selectable and editable as content').toBe('contentOnly');
+
+  // What an owner does: click the list, then the block toolbar's "Notes" button (inside a contentOnly section WP 6.7
+  // shows the section's card in the inspector, not the block's panel), and edit both notes.
+  await block.click();
+  await page.getByRole('toolbar', { name: 'Block tools' }).getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByLabel('Note under the phone number').fill('Calls only');
+  await page.getByLabel('Note after the address').fill('by appointment');
+  await expect(list).toContainText('Calls only');
+  await expect(list).toContainText('by appointment');
+  expect(await invalidBlocks(page)).toEqual([]);
+});
+
 test('the marquee is offered in the inserter and renders paused in the editor', async ({ page }, testInfo) => {
   await openNewPost(page);
   const offered = await page.evaluate(() => window.wp.data.select('core/block-editor').getInserterItems().some((i) => i.name === 'ishot/marquee'));
