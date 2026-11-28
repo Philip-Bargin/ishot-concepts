@@ -175,6 +175,73 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<p class="lead"></p>', $html );
 	}
 
+	/** A section group holding the given pattern, as an owner or a page pattern would place it. */
+	private static function inSection( string $slug ): string {
+		return '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} --><section class="wp-block-group fo-section">'
+			. '<!-- wp:pattern {"slug":"ishot-concept/' . $slug . '"} /--></section><!-- /wp:group -->';
+	}
+
+	/**
+	 * Each top-level section's own label and the id of its first heading, in page order.
+	 *
+	 * @return list<array{0: string, 1: string}>
+	 */
+	private static function labels( string $html ): array {
+		$xpath = self::xpath( $html );
+		$out   = array();
+		foreach ( $xpath->query( '/html/body/section' ) as $section ) {
+			$heading = $xpath->query( './/h2', $section )->item( 0 );
+			$out[]   = array( $section->getAttribute( 'aria-labelledby' ), $heading ? $heading->getAttribute( 'id' ) : '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Fix round 1 (quality I1 / spec M2): a pattern used twice on one page must not print the same heading id twice.
+	 * The first use keeps the prototype id; a repeat gets a suffix, and each section's aria-labelledby follows its own
+	 * heading (ishot_theme_label_section() reads the de-duplicated id, as inner blocks render first).
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function repeatable(): array {
+		return array(
+			'section-heading' => array( 'section-heading', 'process-title' ),
+			'why-us'          => array( 'why-us', 'why-title' ),
+			'cta-band'        => array( 'cta-band', 'cta-title' ),
+		);
+	}
+
+	/** @dataProvider repeatable */
+	public function test_a_pattern_used_twice_on_one_page_prints_unique_heading_ids_and_labels( string $slug, string $id ): void {
+		$markup = 'section-heading' === $slug ? self::inSection( $slug ) : '<!-- wp:pattern {"slug":"ishot-concept/' . $slug . '"} /-->';
+		$html   = do_blocks( $markup . $markup );
+		$this->assertSame( array( array( $id, $id ), array( $id . '-2', $id . '-2' ) ), self::labels( $html ) );
+	}
+
+	public function test_two_different_section_headings_and_repeated_sections_on_one_page_have_no_duplicate_id(): void {
+		$html = do_blocks( self::inSection( 'section-heading' ) . '<!-- wp:pattern {"slug":"ishot-concept/why-us"} /-->' . self::inSection( 'section-heading' ) . '<!-- wp:pattern {"slug":"ishot-concept/cta-band"} /--><!-- wp:pattern {"slug":"ishot-concept/why-us"} /-->' );
+		preg_match_all( '/\sid="([^"]+)"/', $html, $m );
+		$this->assertSame( array_unique( $m[1] ), $m[1], 'no id is printed twice' );
+		$this->assertSame(
+			array( array( 'process-title', 'process-title' ), array( 'why-title', 'why-title' ), array( 'process-title-2', 'process-title-2' ), array( 'cta-title', 'cta-title' ), array( 'why-title-2', 'why-title-2' ) ),
+			self::labels( $html )
+		);
+	}
+
+	public function test_a_suffixed_id_never_collides_with_an_anchor_the_owner_typed(): void {
+		$h    = static fn( string $id ): string => '<!-- wp:heading {"anchor":"' . $id . '"} --><h2 class="wp-block-heading" id="' . $id . '">T</h2><!-- /wp:heading -->';
+		$html = do_blocks( $h( 'x-title' ) . $h( 'x-title-2' ) . $h( 'x-title' ) );
+		preg_match_all( '/\sid="([^"]+)"/', $html, $m );
+		$this->assertSame( array( 'x-title', 'x-title-2', 'x-title-3' ), $m[1] );
+	}
+
+	public function test_a_heading_rendered_for_an_excerpt_does_not_reserve_its_id(): void {
+		$heading = '<!-- wp:heading {"className":"fo-h2","anchor":"process-title"} --><h2 class="wp-block-heading fo-h2" id="process-title">Our process</h2><!-- /wp:heading -->';
+		$post    = self::factory()->post->create( array( 'post_content' => $heading, 'post_excerpt' => '' ) );
+		$this->assertStringContainsString( 'Our process', get_the_excerpt( $post ), 'core rendered the heading for the excerpt' );
+		$this->assertSame( array( array( 'process-title', 'process-title' ) ), self::labels( do_blocks( self::inSection( 'section-heading' ) ) ) );
+	}
+
 	public function test_a_section_group_is_labelled_by_its_first_anchored_heading(): void {
 		$in  = '<section class="wp-block-group fo-section"><div><p class="fo-eyebrow">E</p><h2 id="x-title" class="fo-h2">T</h2></div><h3 id="later">L</h3></section>';
 		$out = ishot_theme_render_group( $in );

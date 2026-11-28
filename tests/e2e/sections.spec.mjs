@@ -6,6 +6,8 @@
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { AXE_TAGS } from '../visual/axe-config.mjs';
 
 const saveShot = (page, testInfo, name) =>
   page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
@@ -168,17 +170,64 @@ test('the marquee is offered in the inserter and renders paused in the editor', 
   await saveShot(page, testInfo, 'task-2.1c-post-editor-marquee.png');
 });
 
-/** A published page holding only the marquee block. Returns its URL. */
-async function marqueePage(page) {
+/** A published page with this block markup, made through the REST API. Returns its URL. */
+async function publishPage(page, title, content) {
   await logIn(page);
   await page.goto('/wp-admin/post-new.php?post_type=page');
   await page.waitForFunction(() => window.wp?.apiFetch);
-  const id = await page.evaluate(() =>
-    window.wp.apiFetch({ path: '/wp/v2/pages', method: 'POST', data: { title: 'e2e marquee', status: 'publish', content: '<!-- wp:ishot/marquee /-->' } }).then((p) => p.id)
+  const id = await page.evaluate(
+    ({ t, c }) => window.wp.apiFetch({ path: '/wp/v2/pages', method: 'POST', data: { title: t, status: 'publish', content: c } }).then((p) => p.id),
+    { t: title, c: content }
   );
   created.push(id);
   return page.evaluate((pid) => window.wp.apiFetch({ path: `/wp/v2/pages/${pid}?_fields=link` }).then((p) => p.link), id);
 }
+
+/** A published page holding only the marquee block. Returns its URL. */
+const marqueePage = (page) => publishPage(page, 'e2e marquee', '<!-- wp:ishot/marquee /-->');
+
+// Fix round 1 (quality I1 / spec M2): the same patterns twice on one page. The second copies get another title, as an
+// owner editing a repeated section in contentOnly would type (other prototype titles), so the regions keep distinct
+// names; their anchors cannot be edited there, which is what the render-time de-duplication covers.
+test('a page using the section patterns twice prints unique heading ids, labels each section by its own heading and passes axe', async ({ page, browser }) => {
+  await logIn(page);
+  await page.goto('/wp-admin/post-new.php?post_type=page');
+  await page.waitForFunction(() => window.wp?.apiFetch);
+  const patterns = await page.evaluate(() =>
+    window.wp.apiFetch({ path: '/wp/v2/block-patterns/patterns' }).then((all) => Object.fromEntries(all.filter((p) => p.name.startsWith('ishot-concept/')).map((p) => [p.name.split('/')[1], p.content])))
+  );
+  const inSection = (inner) =>
+    `<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} --><section class="wp-block-group fo-section">${inner}</section><!-- /wp:group -->`;
+  const retitled = (slug, from, to) => patterns[slug].replace(`>${from}</h2>`, `>${to}</h2>`);
+  const content = [
+    inSection(patterns['section-heading']),
+    patterns['why-us'],
+    patterns['cta-band'],
+    inSection(retitled('section-heading', 'Our process', 'Explore the work')),
+    retitled('why-us', 'Why clients choose us', 'Selected frames'),
+    retitled('cta-band', 'Let&#39;s create that magic', 'Ready to tell your story?'),
+  ].join('');
+  expect(content.match(/id="process-title"/g), 'the owner cannot change the anchors').toHaveLength(2);
+  const url = await publishPage(page, 'e2e repeated patterns', content);
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const visitor = await context.newPage();
+  await visitor.goto(url);
+  const report = await visitor.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    const sections = [...document.querySelectorAll('main section[aria-labelledby]')].map((s) => ({
+      label: s.getAttribute('aria-labelledby'),
+      own: s.querySelector('h2')?.id ?? '',
+    }));
+    return { duplicates: ids.filter((id, i) => ids.indexOf(id) !== i), sections };
+  });
+  expect(report.duplicates, 'no id is printed twice').toEqual([]);
+  expect(report.sections.map((s) => s.label)).toEqual(['process-title', 'why-title', 'cta-title', 'process-title-2', 'why-title-2', 'cta-title-2']);
+  for (const s of report.sections) expect(s.label, 'each section is named by its own heading').toBe(s.own);
+  const { violations } = await new AxeBuilder({ page: visitor }).withTags(AXE_TAGS).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.length}`), 'axe violations').toEqual([]);
+  await context.close();
+});
 
 const PAUSED = /(^|\s)is-paused(\s|$)/;
 const iconOf = (button) => button.locator('svg').getAttribute('class');

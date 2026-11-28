@@ -72,6 +72,7 @@ require_once __DIR__ . '/inc/BlockStyles.php';
 require_once __DIR__ . '/inc/buttons.php';
 require_once __DIR__ . '/inc/footer.php';
 require_once __DIR__ . '/inc/groups.php';
+require_once __DIR__ . '/inc/headings.php';
 require_once __DIR__ . '/inc/logo.php';
 require_once __DIR__ . '/inc/navigation.php';
 require_once __DIR__ . '/inc/skip-link.php';
