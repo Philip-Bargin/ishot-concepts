@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          # Full history: tests/visual/integrity.test.mjs reads the archived 50e60f4 reference from commit c39cea7.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
