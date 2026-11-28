@@ -4,14 +4,23 @@
   "name": "ishot/contact-details",
   "title": "Contact details",
   "category": "widgets",
-  "description": "The studio address, phone and email from the studio details. An empty field is left out.",
+  "description": "The studio address, phone and email from the studio details: the footer's Visit lines, or the Contact page's list with its two notes. An empty field is left out. Not in the inserter: it is part of the footer and of the Contact page section, which place it.",
   "attributes": {
     "variant": {
       "type": "string",
       "enum": [
-        "footer"
+        "footer",
+        "contact"
       ],
       "default": "footer"
+    },
+    "addressNote": {
+      "type": "string",
+      "default": "studio & on-location"
+    },
+    "phoneNote": {
+      "type": "string",
+      "default": "Call or WhatsApp"
     }
   },
   "supports": {

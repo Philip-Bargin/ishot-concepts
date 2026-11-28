@@ -127,4 +127,119 @@ final class ContactDetailsBlockTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$this->assertSame( $guest, do_blocks( '<!-- wp:ishot/contact-details /-->' ) );
 	}
+
+	// ---- Contact variant (src/pages/Contact.jsx:200-218 at eafae59) ----
+
+	/** The prototype's contact list with its own data, as React serialises it (`&` becomes `&amp;`). */
+	private static function prototypeContact(): string {
+		return '<div class="ish-contact-list">'
+			. '<div><p class="h5 fo-display">Studio</p><p class="small fo-muted">' . self::ADDRESS . ' · studio &amp; on-location</p></div>'
+			. '<div><p class="h5 fo-display">Phone</p><a class="small" href="tel:' . self::PHONE . '">' . self::PHONE . '</a><p class="small fo-muted">Call or WhatsApp</p></div>'
+			. '<div><p class="h5 fo-display">Email</p><a class="small" href="mailto:' . self::EMAIL . '">' . self::EMAIL . '</a></div>'
+			. '</div>';
+	}
+
+	/** @return array{addressNote: string, phoneNote: string} */
+	private static function notes( array $overrides = array() ): array {
+		return array_merge(
+			array(
+				'addressNote' => 'studio & on-location',
+				'phoneNote'   => 'Call or WhatsApp',
+			),
+			$overrides
+		);
+	}
+
+	public function test_the_block_offers_the_contact_variant_and_its_note_attributes(): void {
+		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/contact-details' );
+		$this->assertSame( array( 'footer', 'contact' ), $type->attributes['variant']['enum'] );
+		$this->assertSame( 'studio & on-location', $type->attributes['addressNote']['default'] );
+		$this->assertSame( 'Call or WhatsApp', $type->attributes['phoneNote']['default'] );
+		$this->assertFalse( $type->supports['inserter'], 'part of the Contact page section (Stage 3): not in the inserter' );
+	}
+
+	public function test_contact_variant_matches_the_prototype(): void {
+		$html = ContactDetails::render( self::details(), 'contact', self::notes() );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypeContact() ), MarkupNormaliser::normalise( $html ) );
+		$this->assertSame( self::prototypeContact(), $html );
+	}
+
+	public function test_contact_block_reads_the_studio_details_and_the_default_notes(): void {
+		self::fillStudio();
+		$this->assertSame( self::prototypeContact(), trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) ) );
+	}
+
+	public function test_contact_block_takes_the_notes_from_its_attributes(): void {
+		self::fillStudio();
+		$html = do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact","addressNote":"by appointment","phoneNote":"Calls only"} /-->' );
+		$this->assertStringContainsString( '<p class="small fo-muted">' . self::ADDRESS . ' · by appointment</p>', $html );
+		$this->assertStringContainsString( '<p class="small fo-muted">Calls only</p>', $html );
+	}
+
+	/** @return array<string, array{0: string, 1: string}> */
+	public static function emptyContactFields(): array {
+		$studio = '<div><p class="h5 fo-display">Studio</p><p class="small fo-muted">' . self::ADDRESS . ' · studio &amp; on-location</p></div>';
+		$phone  = '<div><p class="h5 fo-display">Phone</p><a class="small" href="tel:' . self::PHONE . '">' . self::PHONE . '</a><p class="small fo-muted">Call or WhatsApp</p></div>';
+		$email  = '<div><p class="h5 fo-display">Email</p><a class="small" href="mailto:' . self::EMAIL . '">' . self::EMAIL . '</a></div>';
+		return array(
+			'no address' => array( 'address', '<div class="ish-contact-list">' . $phone . $email . '</div>' ),
+			'no phone'   => array( 'phone', '<div class="ish-contact-list">' . $studio . $email . '</div>' ),
+			'no email'   => array( 'email', '<div class="ish-contact-list">' . $studio . $phone . '</div>' ),
+		);
+	}
+
+	/** @dataProvider emptyContactFields */
+	public function test_contact_an_empty_field_omits_its_group( string $field, string $expected ): void {
+		$overrides = array( $field => '' );
+		if ( 'phone' === $field ) {
+			$overrides['phone_href'] = null;
+		}
+		$this->assertSame( $expected, ContactDetails::render( self::details( $overrides ), 'contact', self::notes() ) );
+	}
+
+	public function test_contact_all_fields_empty_prints_nothing(): void {
+		$this->assertSame( '', ContactDetails::render( array( 'phone' => '', 'phone_href' => null, 'email' => '', 'address' => '' ), 'contact', self::notes() ) );
+		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) ), 'empty Studio details' );
+	}
+
+	public function test_contact_empty_notes_are_left_out(): void {
+		$html = ContactDetails::render( self::details(), 'contact', self::notes( array( 'addressNote' => '  ', 'phoneNote' => '' ) ) );
+		$this->assertStringContainsString( '<p class="small fo-muted">' . self::ADDRESS . '</p>', $html );
+		$this->assertStringNotContainsString( ' · ', $html );
+		$this->assertSame( 1, substr_count( $html, 'fo-muted' ), 'only the address line is muted' );
+		$this->assertStringContainsString( '<a class="small" href="tel:' . self::PHONE . '">' . self::PHONE . '</a></div>', $html, 'no empty phone note' );
+	}
+
+	public function test_contact_a_phone_without_a_dialable_href_prints_as_text(): void {
+		$html = ContactDetails::render( self::details( array( 'phone' => 'Ask in the studio', 'phone_href' => null ) ), 'contact', self::notes() );
+		$this->assertStringContainsString( '<p class="h5 fo-display">Phone</p><span class="small">Ask in the studio</span>', $html );
+		$this->assertStringNotContainsString( 'tel:', $html );
+	}
+
+	public function test_contact_values_and_notes_are_escaped(): void {
+		$html = ContactDetails::render(
+			array(
+				'phone'      => '<b>1</b>',
+				'phone_href' => 'javascript:alert(1)',
+				'email'      => 'a"@b.co',
+				'address'    => '<script>x</script>',
+			),
+			'contact',
+			self::notes( array( 'addressNote' => '<i>n</i>', 'phoneNote' => '<img src=x>' ) )
+		);
+		foreach ( array( '<script>', '<b>', 'javascript:', 'a"@', '<i>', '<img' ) as $needle ) {
+			$this->assertStringNotContainsString( $needle, $html );
+		}
+	}
+
+	public function test_the_footer_variant_ignores_the_notes(): void {
+		$this->assertSame( self::prototype(), ContactDetails::render( self::details(), 'footer', self::notes() ) );
+		self::fillStudio();
+		$this->assertSame( self::prototype(), trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"footer","addressNote":"x","phoneNote":"y"} /-->' ) ) );
+	}
+
+	public function test_without_the_booking_plugin_the_contact_variant_prints_nothing(): void {
+		self::fillStudio();
+		$this->assertSame( '', ContactDetails::fromStudio( 'contact', 'IShot\\Booking\\NoSuchStudio', self::notes() ) );
+	}
 }

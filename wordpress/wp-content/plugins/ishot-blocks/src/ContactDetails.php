@@ -4,35 +4,59 @@ namespace IShot\Blocks;
 /**
  * The studio's contact lines from Studio::details(). Used by the `ishot/contact-details` block.
  *
- * Footer variant: the Visit column of the prototype's Footer (src/components/Footer.jsx), printed
- * as direct children of the column with no wrapper of its own. Each line is left out when its value
- * is empty. A phone without a dialable `phone_href` prints as text in a <span> (the prototype always
- * linked `tel:`; the booking plugin only gives a href for a number it can dial).
+ * - `footer` variant: the Visit column of the prototype's Footer (src/components/Footer.jsx), printed as direct
+ *   children of the column with no wrapper of its own. Each line is left out when its value is empty.
+ * - `contact` variant: the Contact page's list (src/pages/Contact.jsx:200-218 at eafae59),
+ *   `div.ish-contact-list` > one `div` per Studio, Phone and Email. A group is left out when its value is empty,
+ *   and the whole list when all three are. The two notes ("studio & on-location", "Call or WhatsApp") are block
+ *   attributes with the prototype's defaults; an empty note is left out (ruling R-2-7).
+ * In both, a phone without a dialable `phone_href` prints as text in a <span> (the prototype always linked `tel:`;
+ * the booking plugin only gives a href for a number it can dial).
  */
 final class ContactDetails {
 
 	/**
 	 * Markup for the studio's details, or '' when the booking plugin (which owns them) is not loaded.
 	 *
-	 * @param string $variant      Block variant.
-	 * @param string $studio_class The Studio class to read (a test seam for "plugin not active").
+	 * @param string               $variant      Block variant.
+	 * @param string               $studio_class The Studio class to read (a test seam for "plugin not active").
+	 * @param array<string, mixed> $notes        `addressNote` and `phoneNote` (contact variant only).
 	 */
-	public static function fromStudio( string $variant = 'footer', string $studio_class = 'IShot\Booking\Studio' ): string {
+	public static function fromStudio( string $variant = 'footer', string $studio_class = 'IShot\Booking\Studio', array $notes = array() ): string {
 		$details = array( $studio_class, 'details' );
 		if ( ! class_exists( $studio_class ) || ! is_callable( $details ) ) {
 			return '';
 		}
-		return self::render( (array) $details(), $variant );
+		return self::render( (array) $details(), $variant, $notes );
 	}
 
 	/**
+	 * Pure: the markup for a details array. An unknown variant prints the footer lines.
+	 *
 	 * @param array{phone?: mixed, phone_href?: mixed, email?: mixed, address?: mixed} $details Studio::details() shape.
-	 * @param string                                                                   $variant Block variant. Only `footer` exists so far (the Contact-page variant comes in Stage 2), so every value prints it.
+	 * @param string                                                                   $variant Block variant.
+	 * @param array<string, mixed>                                                     $notes   `addressNote` and `phoneNote` (contact variant only).
 	 */
-	public static function render( array $details, string $variant = 'footer' ): string {
+	public static function render( array $details, string $variant = 'footer', array $notes = array() ): string {
 		return match ( $variant ) {
-			default => self::footer( $details ),
+			'contact' => self::contact( $details, $notes ),
+			default   => self::footer( $details ),
 		};
+	}
+
+	/**
+	 * The trimmed values both variants print, with the dialable href (or '').
+	 *
+	 * @param array{phone?: mixed, phone_href?: mixed, email?: mixed, address?: mixed} $details Studio::details() shape.
+	 * @return array{address: string, phone: string, href: string, email: string}
+	 */
+	private static function values( array $details ): array {
+		return array(
+			'address' => trim( (string) ( $details['address'] ?? '' ) ),
+			'phone'   => trim( (string) ( $details['phone'] ?? '' ) ),
+			'href'    => is_string( $details['phone_href'] ?? null ) ? esc_url( $details['phone_href'], array( 'tel' ) ) : '',
+			'email'   => trim( (string) ( $details['email'] ?? '' ) ),
+		);
 	}
 
 	/**
@@ -41,23 +65,49 @@ final class ContactDetails {
 	 * @param array{phone?: mixed, phone_href?: mixed, email?: mixed, address?: mixed} $details Studio::details() shape.
 	 */
 	private static function footer( array $details ): string {
-		$address = trim( (string) ( $details['address'] ?? '' ) );
-		$phone   = trim( (string) ( $details['phone'] ?? '' ) );
-		$href    = is_string( $details['phone_href'] ?? null ) ? esc_url( $details['phone_href'], array( 'tel' ) ) : '';
-		$email   = trim( (string) ( $details['email'] ?? '' ) );
-
+		$v   = self::values( $details );
 		$out = '';
-		if ( '' !== $address ) {
-			$out .= '<span class="small">' . esc_html( $address ) . '</span>';
+		if ( '' !== $v['address'] ) {
+			$out .= '<span class="small">' . esc_html( $v['address'] ) . '</span>';
 		}
-		if ( '' !== $phone ) {
-			$out .= '' !== $href
-				? '<a href="' . $href . '">' . esc_html( $phone ) . '</a>'
-				: '<span>' . esc_html( $phone ) . '</span>';
+		if ( '' !== $v['phone'] ) {
+			$out .= '' !== $v['href']
+				? '<a href="' . $v['href'] . '">' . esc_html( $v['phone'] ) . '</a>'
+				: '<span>' . esc_html( $v['phone'] ) . '</span>';
 		}
-		if ( '' !== $email ) {
-			$out .= '<a href="' . esc_url( 'mailto:' . $email, array( 'mailto' ) ) . '">' . esc_html( $email ) . '</a>';
+		if ( '' !== $v['email'] ) {
+			$out .= '<a href="' . esc_url( 'mailto:' . $v['email'], array( 'mailto' ) ) . '">' . esc_html( $v['email'] ) . '</a>';
 		}
 		return $out;
+	}
+
+	/**
+	 * The Contact page list: Studio (address · note), Phone (link + note), Email (link).
+	 *
+	 * @param array{phone?: mixed, phone_href?: mixed, email?: mixed, address?: mixed} $details Studio::details() shape.
+	 * @param array<string, mixed>                                                     $notes   `addressNote` and `phoneNote`.
+	 */
+	private static function contact( array $details, array $notes ): string {
+		$v            = self::values( $details );
+		$address_note = trim( is_string( $notes['addressNote'] ?? null ) ? $notes['addressNote'] : '' );
+		$phone_note   = trim( is_string( $notes['phoneNote'] ?? null ) ? $notes['phoneNote'] : '' );
+		$label        = static fn( string $text ): string => '<p class="h5 fo-display">' . esc_html( $text ) . '</p>';
+
+		$groups = '';
+		if ( '' !== $v['address'] ) {
+			$line    = '' === $address_note ? $v['address'] : $v['address'] . ' · ' . $address_note;
+			$groups .= '<div>' . $label( __( 'Studio', 'ishot-blocks' ) ) . '<p class="small fo-muted">' . esc_html( $line ) . '</p></div>';
+		}
+		if ( '' !== $v['phone'] ) {
+			$phone   = '' !== $v['href']
+				? '<a class="small" href="' . $v['href'] . '">' . esc_html( $v['phone'] ) . '</a>'
+				: '<span class="small">' . esc_html( $v['phone'] ) . '</span>';
+			$note    = '' === $phone_note ? '' : '<p class="small fo-muted">' . esc_html( $phone_note ) . '</p>';
+			$groups .= '<div>' . $label( __( 'Phone', 'ishot-blocks' ) ) . $phone . $note . '</div>';
+		}
+		if ( '' !== $v['email'] ) {
+			$groups .= '<div>' . $label( __( 'Email', 'ishot-blocks' ) ) . '<a class="small" href="' . esc_url( 'mailto:' . $v['email'], array( 'mailto' ) ) . '">' . esc_html( $v['email'] ) . '</a></div>';
+		}
+		return '' === $groups ? '' : '<div class="ish-contact-list">' . $groups . '</div>';
 	}
 }
