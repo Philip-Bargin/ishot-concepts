@@ -50,7 +50,7 @@ Related accepted change: header, hero and footer content aligned to the page con
 
 - **Placeholder content is visible by design.** Testimonials, the founder profile and other sample content carry on-page notices. WordPress publishes testimonials only when the client has consented, and hides the section if there are fewer than 3.
 - **Facebook** shows as an inactive icon until the page URL is supplied.
-- **WhatsApp** links to the studio phone number from the brand brief (0881405259, +231). Nobody has confirmed yet that this number is on WhatsApp.
+- **WhatsApp** links to the studio phone number from the brand brief (0881405259, +231). The owner confirmed this WhatsApp number on 2026-11-25 (`docs/content-inventory.md`, section E).
 - **WhatsApp and Facebook icons** are line-style versions drawn to match the design system's icon set; they aren't the official brand artwork.
 - **Testing environment:** the prototype was tested in headless Chrome only. Real-device, screen-reader and OS-level reduced-motion checks (B1–B3 in `docs/outstanding-acceptance.md`) are still open, and must pass on the WordPress front end before launch.
 - **Optional accessibility refinements A1/A2** (menu link numbers, mobile booking-bar label) are still open and not yet authorised.
@@ -61,7 +61,7 @@ Related accepted change: header, hero and footer content aligned to the page con
 | Item | Needed | Where it appears now | Status |
 |---|---|---|---|
 | Facebook page URL | The full public page URL | Facebook icon in header, menu, footer, Contact (inactive) | ☐ Not supplied |
-| WhatsApp number | Confirm 0881405259 (+231), or give the correct number | WhatsApp icon, article share, booking "Message on WhatsApp" | ☐ Not confirmed |
+| WhatsApp number | Confirm 0881405259 (+231), or give the correct number | WhatsApp icon, article share, booking "Message on WhatsApp" | ☑ Confirmed 2026-11-25 (`docs/content-inventory.md`, section E) |
 | Founder/CEO: name | As it should appear publicly | Home: Founder section (placeholder "Founder's name") | ☐ Not supplied |
 | Founder/CEO: job title | e.g. "Founder & CEO" | Home: Founder section (placeholder title) | ☐ Not confirmed |
 | Founder/CEO: biography | 60–100 words | Home: Founder section (placeholder text) | ☐ Not supplied |

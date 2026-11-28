@@ -53,6 +53,9 @@ The design system's 4 "service tiles" show your top 4 services on the Home page.
   - Where to enter these in WordPress: **Booking → Settings → Studio details** (Instagram address, Facebook address, WhatsApp number, phone, public email).
 - ☐ Studio address and/or "on-location only"
   - Enter it in WordPress at **Booking → Settings → Studio details → Address**.
+- ☐ Contact page notes (prototype copy, `Contact.jsx:203, 210` at eafae59; shown by default in the WordPress Contact details block, editable or removable there). Please confirm both:
+  - "studio & on-location", after the address: confirm the studio offers sessions both in a studio and on location (this depends on the address item above).
+  - "Call or WhatsApp", under the phone number: confirm that visitors can both call and message this number on WhatsApp (the WhatsApp number 0881405259 was confirmed on 2026-11-25, above).
 
 ## F. Testimonials (section is hidden unless there are at least 3)
 The prototype's Home page shows three clearly labelled placeholder cards with no names or ratings. WordPress publishes only consented `ishot_testimonial` entries.
