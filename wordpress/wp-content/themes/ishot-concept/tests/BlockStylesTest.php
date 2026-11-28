@@ -93,7 +93,7 @@ final class BlockStylesTest extends WP_UnitTestCase {
 		return array(
 			'paragraph eyebrow' => array( '<!-- wp:paragraph {"className":"is-style-eyebrow"} --><p class="is-style-eyebrow">Who we are</p><!-- /wp:paragraph -->', 'P', '', array( 'fo-eyebrow' ) ),
 			'heading statement' => array( '<!-- wp:heading {"className":"is-style-statement"} --><h2 class="wp-block-heading is-style-statement">Your moments, made timeless</h2><!-- /wp:heading -->', 'H2', '', array( 'fo-statement' ) ),
-			'button text'       => array( '<!-- wp:button {"className":"is-style-text"} --><div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div><!-- /wp:button -->', 'A', 'wp-block-button__link', array( 'fo-btn--text' ) ),
+			'button text'       => array( '<!-- wp:button {"className":"is-style-text"} --><div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div><!-- /wp:button -->', 'A', 'wp-block-button__link', array( 'fo-btn', 'fo-btn--text' ) ),
 			'image portrait'    => array( '<!-- wp:image {"className":"is-style-portrait"} --><figure class="wp-block-image is-style-portrait"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-portrait' ) ),
 			'image landscape'   => array( '<!-- wp:image {"className":"is-style-landscape"} --><figure class="wp-block-image is-style-landscape"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-landscape' ) ),
 			'image square'      => array( '<!-- wp:image {"className":"is-style-square"} --><figure class="wp-block-image is-style-square"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-square' ) ),
@@ -115,6 +115,20 @@ final class BlockStylesTest extends WP_UnitTestCase {
 	public function test_the_button_wrapper_does_not_get_the_link_class(): void {
 		$html = self::render( '<!-- wp:button {"className":"is-style-text"} --><div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div><!-- /wp:button -->' );
 		$this->assertNotContains( 'fo-btn--text', self::classes( $html, 'DIV' ) );
+		$this->assertNotContains( 'fo-btn', self::classes( $html, 'DIV' ) );
+	}
+
+	/**
+	 * Task 2.1c fix round 1 (spec M1 / C1): the prototype has no text link without `fo-btn` (all 15 uses in src are
+	 * `fo-btn fo-btn--text`), so the text button's link carries both, in that order, as a paragraph link does.
+	 */
+	public function test_the_text_button_link_carries_the_prototype_text_link_classes(): void {
+		$html = self::render( '<!-- wp:button {"className":"is-style-text"} --><div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div><!-- /wp:button -->' );
+		$tags = new WP_HTML_Tag_Processor( $html );
+		$tags->next_tag( array( 'tag_name' => 'A' ) );
+		$this->assertTrue( $tags->has_class( 'fo-btn' ) );
+		$this->assertTrue( $tags->has_class( 'fo-btn--text' ) );
+		$this->assertSame( 'fo-btn fo-btn--text', BlockStyles::STYLES['core/button']['text'][1] );
 	}
 
 	public function test_post_terms_eyebrow_carries_the_eyebrow_class(): void {

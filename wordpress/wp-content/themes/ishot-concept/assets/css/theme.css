@@ -107,7 +107,10 @@ body { margin: 0; }
 
 /* A lone button link in a stack (the statement's "Read our story", Home.jsx:66-68): the paragraph holding only the
    `a.fo-btn` generates no box, so the link is the .ish-stack grid item, as in the prototype, and no paragraph line box
-   adds height around it. */
+   adds height around it. Patterns use this paragraph link rather than the text-button block, whose core Buttons
+   wrapper adds the same line box (inc/BlockStyles.php; that block's link now carries `fo-btn fo-btn--text` too).
+   Limit: `:only-child` ignores text nodes, so a paragraph holding text beside its one link (`More: <a class="fo-btn">`)
+   also matches, and that text becomes an anonymous grid item of the stack. Keep such a paragraph to the link alone. */
 .ish-stack > p:not([class]):has(> a.fo-btn:only-child) { display: contents; }
 
 /* Text button style (inc/BlockStyles.php) matches fo-btn--text (bundle.css), as the outline rule above matches

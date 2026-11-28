@@ -17,7 +17,12 @@ defined( 'ABSPATH' ) || exit;
  *   (`editor.BlockListBlock`).
  * The text button is the exception: its design-system rule targets the link inside the block wrapper, so theme.css
  * aliases `.wp-block-button.is-style-text > .wp-block-button__link` to the fo-btn--text declarations (as the core
- * outline rule does) and the front end also adds fo-btn--text to the link (for the text-link arrow, inc/buttons.php).
+ * outline rule does) and the front end also gives the link the prototype's text-link classes `fo-btn fo-btn--text`
+ * (every prototype text link has both, Task 2.1c fix round 1; fo-btn--text also brings the arrow, inc/buttons.php).
+ * The alias (0,3,0) still outranks `.fo-btn` and `.fo-btn--text` (0,1,0) where they differ from the core button rules.
+ * The editor canvas is not given the link classes (the editor script only reaches the block wrapper); there the alias
+ * alone styles the link. Section and page patterns use a paragraph link instead of this block: the core Buttons
+ * wrapper adds a line box around the link (Task 2.1c report, concern 1).
  *
  * Gallery `strip` (Home.jsx:17-23, 71-75; index.css:169-175):
  * - It is designed for five photos: 1:2, 1:2, 2:3 (the middle one), 1:2, 1:2. With another count every photo is 1:2
@@ -40,7 +45,7 @@ final class BlockStyles {
 	public const STYLES = array(
 		'core/paragraph'  => array( 'eyebrow' => array( 'Eyebrow', 'fo-eyebrow', 'wrapper' ) ),
 		'core/heading'    => array( 'statement' => array( 'Statement', 'fo-statement', 'wrapper' ) ),
-		'core/button'     => array( 'text' => array( 'Text', 'fo-btn--text', 'link' ) ),
+		'core/button'     => array( 'text' => array( 'Text', 'fo-btn fo-btn--text', 'link' ) ),
 		'core/image'      => array(
 			'portrait'  => array( 'Portrait 4:5', 'fo-img ish-r-portrait', 'wrapper' ),
 			'landscape' => array( 'Landscape 4:3', 'fo-img ish-r-landscape', 'wrapper' ),
