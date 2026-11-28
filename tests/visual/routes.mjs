@@ -1,5 +1,5 @@
 // The 16 page states compared between the React prototype and the WordPress site.
-// prototypePath: route in the Vite prototype (pinned at 50e60f4). wpPath: URL on the wp-env dev site.
+// prototypePath: route in the Vite prototype (pinned at eafae59; see integrity.mjs). wpPath: URL on the wp-env dev site.
 // landmarks: key into landmarks.mjs (common landmarks plus that page's extras).
 // gate: optional, default true. gate: false = review-only: geometry (A) and style (C) results are reported
 //   but do not fail the run; the state needs the owner's manual visual review (plan §5.3).
