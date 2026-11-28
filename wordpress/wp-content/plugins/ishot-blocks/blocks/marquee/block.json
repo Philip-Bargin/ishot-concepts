@@ -1,0 +1,24 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/marquee",
+	"title": "Category marquee",
+	"category": "widgets",
+	"description": "The scrolling row of portfolio category names, with a play/pause button; it stops itself after 5 minutes. A whole section, so it is offered in the inserter. Prints nothing when there are no categories.",
+	"keywords": [ "marquee", "categories", "scrolling" ],
+	"attributes": {
+		"label": {
+			"type": "string",
+			"default": "Categories we shoot"
+		}
+	},
+	"supports": {
+		"html": false,
+		"inserter": true,
+		"interactivity": true
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
+}
