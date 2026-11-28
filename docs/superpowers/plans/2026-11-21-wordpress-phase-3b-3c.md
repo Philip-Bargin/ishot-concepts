@@ -6,7 +6,7 @@
 
 *Revision history:* r1 draft; r2 owner-approved strategy (D1–D7); r3 Stage 1 task level (`d0739b7`); **r4 Stage 2 task level (this revision)**.
 
-**Goal:** Turn the `ishot-concept` block theme into a faithful WordPress version of the approved React prototype (commit `50e60f4`, preview `lbmvj4229`). Every page is built from templates, template parts, patterns, core blocks and a small, justified set of custom blocks. The owner manages all of the content from the dashboard, and the site is ready for the Phase 3e booking blocks.
+**Goal:** Turn the `ishot-concept` block theme into a faithful WordPress version of the approved React prototype (commit `50e60f4`, preview `lbmvj4229`). Every page is built from templates, template parts, patterns, core blocks and a small, justified set of custom blocks. The owner manages all of the content from the dashboard, and the site is ready for the Phase 3e booking blocks. **Note 2026-11-28 (Task 2.1b fix round 1):** the visual reference is now the owner-approved prototype at `eafae59` (see the Global Constraints bullet and `docs/visual-baseline-reconciliation.md`); `50e60f4` stays the Phase 1 approved baseline.
 
 **Architecture:** The theme loads the design system's `tokens.css` and `bundle.css` unchanged, so the same `fo-`/`ish-` markup produces the same pixels. Native blocks and patterns are used wherever they reproduce the design exactly. Custom blocks are server-rendered (`render.php`), and the few interactive ones use Interactivity API script modules. Code is split by responsibility into three packages (§4.1): the **theme** (frame and presentation), a new **`ishot-blocks` companion plugin** (reusable content blocks, portable across themes), and the existing **`ishot-booking` plugin** (data model, settings, booking and, in 3e, the booking blocks).
 
@@ -164,7 +164,7 @@ The goal is a result that is repeatable on any machine and in CI, and that separ
 - Images: lazy images are forced to load and awaited (`img.decode()`) before capture.
 - Content: WordPress is seeded with `npm run wp:import` from the same `src/data.js` and image files, so the content is identical.
 - Dynamic content (current date, "today" in calendars, the footer year, booking availability) is fixed with Playwright's clock (`2026-11-23T09:00Z`) or masked, with each mask listed in `tests/visual/masks.js`.
-- Prototype integrity: the harness refuses to run if `git diff --quiet 50e60f4 -- src public index.html vite.config.js design-system` fails.
+- Prototype integrity: the harness refuses to run if `git diff --quiet 50e60f4 -- src public index.html vite.config.js design-system` fails. **Note 2026-11-28 (Task 2.1b fix round 1):** the integrity check now compares with `eafae59` and requires the `50e60f4`→`eafae59` diff to equal the nine-path allow-list (`tests/visual/integrity.mjs`).
 
 **5.2 Three comparisons per page state, at 3 widths × 2 themes**
 
@@ -197,7 +197,7 @@ The goal is a result that is repeatable on any machine and in CI, and that separ
 - Files: create `playwright.config.mjs`, `tests/visual/routes.mjs`, `tests/visual/landmarks.mjs`, `tests/visual/masks.mjs`, `tests/visual/capture.mjs` (controlled rendering, §5.1), `tests/visual/geometry.mjs` (getBoundingClientRect and computed-style probes), `tests/visual/compare.mjs` (§5.2 A–C; outputs JSON plus an HTML side-by-side report), `tests/visual/reference.spec.mjs`, `scripts/visual-reference.mjs`. Modify `package.json` (exact-pinned devDependencies `@playwright/test`, `@axe-core/playwright`, `pixelmatch`, `pngjs`; scripts `visual:reference`, `test:visual`) and `.gitignore` (`tests/visual/.output/`).
 - `routes.mjs` exports `ROUTES: Array<{name: string, prototypePath: string, wpPath: string, landmarks: string}>` for the 16 page states.
 - Produces: `captureState(page, {url, width, theme}) → {png: Buffer, geometry: Landmark[], styles: StyleProbe[]}` and `compareStates(ref, actual) → {geometryFailures, styleFailures, regionDiffs}`.
-- References are **regenerated on demand** from the prototype (the integrity check in §5.1 guarantees it equals `50e60f4`). Only `tests/visual/reference/geometry.json` and `styles.json` are committed (small, reviewable). Screenshots go to the gitignored output folder.
+- References are **regenerated on demand** from the prototype (the integrity check in §5.1 guarantees it equals `50e60f4`; **note 2026-11-28, Task 2.1b fix round 1:** now `eafae59`, see §5.1). Only `tests/visual/reference/geometry.json` and `styles.json` are committed (small, reviewable). Screenshots go to the gitignored output folder.
 - Tests: `compare` unit tests (`node --test tests/visual/compare.test.mjs`): identical inputs → no failures; a 3 px shift → a geometry failure; a changed colour → a style failure; anti-aliasing-only noise → under 1 % region diff. Determinism: capturing the prototype twice gives identical geometry and styles, with a region diff of 0.
 - Accept: `npm run visual:reference` succeeds for 16 states × 3 widths × 2 themes. Two consecutive runs are identical. The integrity check fails when a file under `src/` is touched.
 
@@ -361,7 +361,7 @@ Revision 4 (2026-11-22) expands the five Stage 2 outline bullets of revision 3 i
 - **E-5** dev fixtures in `ishot-booking`: conditionally accepted. Task 2.0 adds the automated proof that no dev fixture can run or write in staging or production.
 
 **Rules for every Stage 2 task**
-- **Markup is the prototype's.** Same elements, `fo-`/`ish-` classes, ARIA, ids and copy as the cited `src/` lines at `50e60f4`. No new component CSS. `theme.css` may only neutralise WordPress wrappers, or alias a design-system state hook a native element cannot carry. It uses tokens only, and each rule names the design-system rule it mirrors.
+- **Markup is the prototype's.** Same elements, `fo-`/`ish-` classes, ARIA, ids and copy as the cited `src/` lines at `50e60f4` (**note 2026-11-28, Task 2.1b fix round 1:** read the prototype at `eafae59`, the current owner-approved pin; this changes the founder name and photo, Instagram handle and Facebook link only). No new component CSS. `theme.css` may only neutralise WordPress wrappers, or alias a design-system state hook a native element cannot carry. It uses tokens only, and each rule names the design-system rule it mirrors.
 - **Data from existing sources only:** `IShot\Booking\Studio`, the content model (`ishot_service`, `ishot_project`, `ishot_testimonial`, `ishot_category` with `aperture`, attachment `focus` and category terms, `content_status`), and the shared helpers `Media`/`Icons`/`Notice`. No new content types, no new post or term meta. `ishot-booking` gets tests only (no `src/` change) in Stage 2.
 - **Every new block:**
   - `block.json` `apiVersion: 3`, `render.php` that delegates to an `IShot\Blocks\*` class with a pure `render()` and a data method, and escapes at output;
