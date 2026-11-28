@@ -29,9 +29,9 @@ const ISHOT_THEME_PARENT_CLASSES = 'ishotParentClasses';
  * @param WP_Block|null        $parent_block The parent block, when the paragraph is an inner block.
  * @return array<string, mixed>
  */
-function ishot_theme_note_paragraph_parent( array $parsed_block, array $source_block, $parent_block = null ): array {
+function ishot_theme_note_paragraph_parent( array $parsed_block, array $source_block, ?WP_Block $parent_block = null ): array {
 	unset( $source_block );
-	if ( 'core/paragraph' !== ( $parsed_block['blockName'] ?? null ) || ! $parent_block instanceof WP_Block ) {
+	if ( 'core/paragraph' !== ( $parsed_block['blockName'] ?? null ) || null === $parent_block ) {
 		return $parsed_block;
 	}
 	$parsed_block[ ISHOT_THEME_PARENT_CLASSES ] = (string) ( $parent_block->parsed_block['attrs']['className'] ?? '' );
@@ -55,7 +55,7 @@ function ishot_theme_render_title_paragraph( string $content, array $block ): st
 	if ( '' !== trim( wp_strip_all_tags( $content ) ) ) {
 		return $content;
 	}
-	$classes = static function ( mixed $value ): array {
+	$classes  = static function ( mixed $value ): array {
 		$list = preg_split( '/\s+/', is_string( $value ) ? $value : '', -1, PREG_SPLIT_NO_EMPTY );
 		return is_array( $list ) ? $list : array();
 	};

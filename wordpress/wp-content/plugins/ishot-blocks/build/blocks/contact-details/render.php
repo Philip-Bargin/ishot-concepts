@@ -11,11 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-echo \IShot\Blocks\ContactDetails::fromStudio( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every value is escaped in ContactDetails::render().
-	(string) ( $attributes['variant'] ?? 'footer' ),
-	'IShot\Booking\Studio',
-	array(
-		'addressNote' => $attributes['addressNote'] ?? '',
-		'phoneNote'   => $attributes['phoneNote'] ?? '',
-	)
+$ishot_notes = array(
+	'addressNote' => $attributes['addressNote'] ?? '',
+	'phoneNote'   => $attributes['phoneNote'] ?? '',
 );
+
+echo \IShot\Blocks\ContactDetails::fromStudio( (string) ( $attributes['variant'] ?? 'footer' ), 'IShot\Booking\Studio', $ishot_notes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every value is escaped in ContactDetails::render().
