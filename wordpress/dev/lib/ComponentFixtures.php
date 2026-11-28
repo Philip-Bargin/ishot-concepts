@@ -40,7 +40,7 @@ final class ComponentFixtures {
 	 */
 	public const PAGES = array(
 		// Home.jsx:17-23, 71-75 (the About strip). Task 2.1b's gallery `strip` style prints the prototype markup.
-		'strip'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'strip'            => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:gallery {"linkTo":"none","className":"is-style-strip"} -->
 <figure class="wp-block-gallery has-nested-images columns-default is-cropped is-style-strip">{{image:denimSmile}}{{image:burgundyLounge}}{{image:graduate}}{{image:redFurSofa}}{{image:gownStair}}</figure>
@@ -50,7 +50,7 @@ final class ComponentFixtures {
 		// Task 2.1b block styles, each on prototype copy (Home.jsx:59-68 statement, 85-86 band, 123-124 mist) and photos;
 		// compared with the elements carrying the same design-system class on / and /journal (check C only). The query
 		// shows the newest post so `post-terms` has a post to render (pages have no categories).
-		'block-styles' => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'block-styles'     => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:group {"className":"ish-stack ish-center ish-measure","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-stack ish-center ish-measure"><!-- wp:paragraph {"className":"is-style-eyebrow"} -->
@@ -107,6 +107,166 @@ final class ComponentFixtures {
 <!-- wp:post-terms {"term":"category","className":"is-style-eyebrow"} /-->
 <!-- /wp:post-template --></div>
 <!-- /wp:query --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Task 2.1c. Home.jsx:55-78: statement copy, the text link, the strip gallery (2.1b) and the stats pattern.
+		'statement'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:group {"className":"ish-stack ish-center ish-measure","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack ish-center ish-measure"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">Who we are</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"anchor":"statement-title","className":"fo-statement"} -->
+<h2 class="wp-block-heading fo-statement" id="statement-title">Your moments, made timeless</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"body-lg fo-muted"} -->
+<p class="body-lg fo-muted">iShot Concept captures emotion, identity and legacy, from intimate portraits to bold creative concepts. Every frame is crafted with intention, precision and a distinctly African creative excellence.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text"} -->
+<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons --></div>
+<!-- /wp:group -->
+
+<!-- wp:gallery {"linkTo":"none","className":"is-style-strip"} -->
+<figure class="wp-block-gallery has-nested-images columns-default is-cropped is-style-strip">{{image:denimSmile}}{{image:burgundyLounge}}{{image:graduate}}{{image:redFurSofa}}{{image:gownStair}}</figure>
+<!-- /wp:gallery -->
+
+<!-- wp:pattern {"slug":"ishot-concept/stats"} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Home.jsx:142-150: the why-us pattern with the prototype photo (redFurSofa, portrait, decorative).
+		'why-us'           => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container ish-split","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container ish-split"><!-- wp:group {"className":"ish-reveal","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-reveal"><!-- wp:group {"className":"fo-heading","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading"><!-- wp:group {"className":"fo-heading__row","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading__row"><!-- wp:group {"className":"ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">The iShot promise</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"why-title"} -->
+<h2 class="wp-block-heading fo-h2" id="why-title">Why clients choose us</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"ol","className":"fo-features ish-plain","layout":{"type":"default"}} -->
+<ol class="wp-block-group fo-features ish-plain"><!-- wp:group {"tagName":"li","className":"fo-feature","layout":{"type":"default"}} -->
+<li class="wp-block-group fo-feature"><!-- wp:paragraph {"className":"fo-numeral"} -->
+<p class="fo-numeral">01</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"className":"fo-feature__title"} -->
+<h3 class="wp-block-heading fo-feature__title">Gallery-grade images</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"fo-feature__text"} -->
+<p class="fo-feature__text">Crisp, cinematic photography every single time.</p>
+<!-- /wp:paragraph --></li>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"li","className":"fo-feature","layout":{"type":"default"}} -->
+<li class="wp-block-group fo-feature"><!-- wp:paragraph {"className":"fo-numeral"} -->
+<p class="fo-numeral">02</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"className":"fo-feature__title"} -->
+<h3 class="wp-block-heading fo-feature__title">Signature editing</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"fo-feature__text"} -->
+<p class="fo-feature__text">A retouching style that makes every image unmistakably yours.</p>
+<!-- /wp:paragraph --></li>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"li","className":"fo-feature","layout":{"type":"default"}} -->
+<li class="wp-block-group fo-feature"><!-- wp:paragraph {"className":"fo-numeral"} -->
+<p class="fo-numeral">03</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"className":"fo-feature__title"} -->
+<h3 class="wp-block-heading fo-feature__title">Fast delivery</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"fo-feature__text"} -->
+<p class="fo-feature__text">Quick turnaround without compromising on quality.</p>
+<!-- /wp:paragraph --></li>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"li","className":"fo-feature","layout":{"type":"default"}} -->
+<li class="wp-block-group fo-feature"><!-- wp:paragraph {"className":"fo-numeral"} -->
+<p class="fo-numeral">04</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"className":"fo-feature__title"} -->
+<h3 class="wp-block-heading fo-feature__title">Creative storytelling</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"fo-feature__text"} -->
+<p class="fo-feature__text">Concepts and direction that turn a shoot into a story worth telling.</p>
+<!-- /wp:paragraph --></li>
+<!-- /wp:group --></ol>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+
+{{image:redFurSofa|portrait}}</div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Services.jsx:49-56: a mist section holding the section-heading and feature-list patterns (their default copy
+		// is the process copy) inside a reveal wrapper.
+		'process'          => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-mist"><!-- wp:group {"className":"fo-container fo-container--content","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container fo-container--content"><!-- wp:group {"className":"ish-reveal","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-reveal"><!-- wp:pattern {"slug":"ishot-concept/section-heading"} /-->
+
+<!-- wp:pattern {"slug":"ishot-concept/feature-list"} /--></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// ui.jsx:76-98 with CtaBand's defaults (Home.jsx:156): the cta-band pattern as shipped.
+		'cta-band'         => '<!-- wp:pattern {"slug":"ishot-concept/cta-band"} /-->',
+		// About.jsx:56: `<CtaBand title="Ready to tell your story?" text="" />`, the cta-band pattern with its lead emptied.
+		'cta-band-no-text' => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall fo-band","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-section--tall fo-band"><!-- wp:group {"className":"fo-container fo-container--text fo-cta","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container fo-container--text fo-cta"><!-- wp:ishot/spectrum /-->
+
+<!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">Ready when you are</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"cta-title"} -->
+<h2 class="wp-block-heading fo-h2" id="cta-title">Ready to tell your story?</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"className":"lead"} -->
+<p class="lead"></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p><a class="fo-btn fo-btn--primary fo-btn--lg" href="/book/">Book a session</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Home.jsx:157: the category marquee, a direct child of main.
+		'marquee'          => '<!-- wp:ishot/marquee /-->',
+		// Contact.jsx:193-218: the contact list in the first column of the prototype's split; the second column (the
+		// contact form, Stage 3) is empty, so the list keeps the prototype's column width.
+		'contact-list'     => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--content ish-split ish-split--top","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container fo-container--content ish-split ish-split--top"><!-- wp:group {"className":"ish-stack ish-stack--lg","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack ish-stack--lg"><!-- wp:ishot/contact-details {"variant":"contact"} /--></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"layout":{"type":"default"}} -->
+<div class="wp-block-group"></div>
+<!-- /wp:group --></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 	);

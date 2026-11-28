@@ -187,6 +187,72 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		}
 	}
 
+	/** @return array<string, array{0: string, 1: list<string>, 2: list<string>}> slug => [markup needles, rendered needles] */
+	public static function sectionPages(): array {
+		return array(
+			// Home.jsx:55-78.
+			'statement'        => array(
+				'statement',
+				array( 'Who we are', '"anchor":"statement-title","className":"fo-statement"', 'iShot Concept captures emotion, identity and legacy', 'Read our story', 'is-style-strip', '<!-- wp:pattern {"slug":"ishot-concept/stats"} /-->' ),
+				array( 'aria-labelledby="statement-title"', 'ish-strip', 'fo-stats ish-stats', '--n:2' ),
+			),
+			// Home.jsx:142-150.
+			'why-us'           => array(
+				'why-us',
+				array( 'The iShot promise', 'Why clients choose us', 'Creative storytelling', 'is-style-portrait', 'ish-reveal' ),
+				array( 'aria-labelledby="why-title"', 'fo-img ish-r-portrait', 'fo-features ish-plain' ),
+			),
+			// Services.jsx:49-56: the section-heading and feature-list patterns' own (process) copy.
+			'process'          => array(
+				'process',
+				array( 'fo-section fo-mist', 'fo-container fo-container--content', '<!-- wp:pattern {"slug":"ishot-concept/section-heading"} /-->', '<!-- wp:pattern {"slug":"ishot-concept/feature-list"} /-->' ),
+				array( 'aria-labelledby="process-title"', 'Our process', 'Signature editing and fast, polished final delivery.' ),
+			),
+			// ui.jsx:76-98 with CtaBand's defaults (Home).
+			'cta-band'         => array(
+				'cta-band',
+				array( '<!-- wp:pattern {"slug":"ishot-concept/cta-band"} /-->' ),
+				array( 'aria-labelledby="cta-title"', 'class="lead"', 'Book a session' ),
+			),
+			// About.jsx:56: title "Ready to tell your story?", text "".
+			'cta-band-no-text' => array(
+				'cta-band-no-text',
+				array( 'Ready to tell your story?', '<p class="lead"></p>', 'Ready when you are' ),
+				array( 'aria-labelledby="cta-title"', 'fo-cta' ),
+			),
+			// Home.jsx:157.
+			'marquee'          => array( 'marquee', array( '<!-- wp:ishot/marquee /-->' ), array() ),
+			// Contact.jsx:193-218: the list in the first ish-split column, the second column empty.
+			'contact-list'     => array(
+				'contact-list',
+				array( 'fo-container fo-container--content ish-split ish-split--top', 'ish-stack ish-stack--lg', '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ),
+				array(),
+			),
+		);
+	}
+
+	/** @dataProvider sectionPages */
+	public function test_task_2_1c_section_pages_rebuild_the_prototype_sections( string $slug, array $markup, array $rendered ): void {
+		self::exec( 'development', true, self::LOCAL );
+		$page = self::page( ComponentFixtures::PARENT . '/' . $slug );
+		$this->assertNotNull( $page, "{$slug} page created" );
+		$this->assertStringNotContainsString( '{{', $page->post_content, 'every token resolved' );
+		$this->assertStringNotContainsString( 'wp:html', $page->post_content );
+		foreach ( $markup as $needle ) {
+			$this->assertStringContainsString( $needle, $page->post_content );
+		}
+		$html = do_blocks( $page->post_content );
+		foreach ( $rendered as $needle ) {
+			$this->assertStringContainsString( $needle, $html );
+		}
+	}
+
+	public function test_the_why_us_photo_is_the_prototype_portrait_by_importer_key(): void {
+		self::exec( 'development', true, self::LOCAL );
+		$content = self::page( ComponentFixtures::PARENT . '/why-us' )->post_content;
+		$this->assertStringContainsString( '<!-- wp:image {"id":' . $this->photos['redFurSofa'] . ',"sizeSlug":"large","linkDestination":"none","className":"is-style-portrait"} -->', $content, 'Home.jsx:148' );
+	}
+
 	public function test_a_second_run_creates_nothing_and_changes_nothing(): void {
 		self::exec( 'development', true, self::LOCAL );
 		$before = self::snapshot();
