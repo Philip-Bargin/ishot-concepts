@@ -105,6 +105,11 @@ body { margin: 0; }
    in the prototype's CtaBand (ui.jsx:93), and app.css `.fo-cta .fo-btn { width: 100% }` (below 768 px) fills the column. */
 .fo-cta > p:not([class]) { display: contents; }
 
+/* A lone button link in a stack (the statement's "Read our story", Home.jsx:66-68): the paragraph holding only the
+   `a.fo-btn` generates no box, so the link is the .ish-stack grid item, as in the prototype, and no paragraph line box
+   adds height around it. */
+.ish-stack > p:not([class]):has(> a.fo-btn:only-child) { display: contents; }
+
 /* Text button style (inc/BlockStyles.php) matches fo-btn--text (bundle.css), as the outline rule above matches
    fo-btn--outline: the button rules above (min-height, padding, border) and theme.json's button element would
    otherwise outrank or follow .fo-btn--text. Same declarations, tokens only. */

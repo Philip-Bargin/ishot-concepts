@@ -55,6 +55,25 @@ export const COMPONENTS = [
     // The term link's underline (theme.json link element) is what made it differ from the prototype's eyebrow.
     ...(name === 'style-post-terms-eyebrow' ? { styleProps: ['text-decoration-line'] } : {}),
   })),
+  // Task 2.1c section patterns, ishot/marquee and the contact-details contact variant. Root = the prototype section,
+  // found by its heading id where it has one (the WordPress fixtures print the same ids).
+  ...[
+    ['statement', '/', 'main section:has(#statement-title)'],
+    ['why-us', '/', 'main section:has(#why-title)'],
+    ['process', '/services', 'main section:has(#process-title)'],
+    ['cta-band', '/', 'main section:has(#cta-title)'],
+    ['cta-band-no-text', '/about', 'main section:has(#cta-title)'],
+    ['marquee', '/', 'main .fo-marquee'],
+    ['contact-list', '/contact', 'main .ish-contact-list'],
+  ].map(([name, prototypePath, root]) => ({
+    name,
+    task: '2.1c',
+    prototypePath,
+    prototypeRoot: root,
+    wpPath: `/ishot-fixtures/${name}/`,
+    wpRoot: root,
+    landmarks: 'section',
+  })),
 ];
 
 export const ROOT = 'component-root';

@@ -98,6 +98,21 @@ export const COMPONENT_LANDMARKS = [
 // Extra specs per component, keyed by the component entry's `landmarks` value. Later tasks add keys here.
 export const COMPONENT_EXTRAS = {
   component: [],
+  // Task 2.1c sections: the text and parts the generic list does not reach (leads, numerals, stat labels, the strip,
+  // the spectrum bars, the marquee track and the contact list's groups and lines).
+  section: [
+    L('lead', '.lead, .body-lg', { all: true, text: true }),
+    L('numeral', '.fo-numeral', { all: true }),
+    L('feature-text', '.fo-feature__text', { all: true, text: true }),
+    L('stat-label', '.fo-stat__label', { all: true, text: true }),
+    L('stat-value', '.fo-stat__value', { all: true }),
+    L('strip', '.ish-strip'),
+    L('spectrum', '.fo-spectrum'),
+    L('marquee-track', '.fo-marquee__track'),
+    L('contact-group', '.ish-contact-list > div', { all: true }),
+    L('contact-label', '.ish-contact-list .h5', { all: true, text: true }),
+    L('contact-line', '.ish-contact-list .small', { all: true, text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

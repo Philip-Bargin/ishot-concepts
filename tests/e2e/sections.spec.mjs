@@ -1,0 +1,263 @@
+// Task 2.1c on the wp-env dev site (admin / password): the section patterns in the post editor's inserter, the
+// ishot/contact-details contact variant and the ishot/marquee block in the editor, and the marquee's Interactivity
+// module on the front end (toggle, 5-minute stop, reduced motion, no JavaScript). Posts and pages made here are
+// created through the REST API or the editor and deleted with wp-cli in afterAll. Screenshots go to
+// ISHOT_EVIDENCE_DIR when it is set, else to the test's output folder.
+import { execSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+
+const saveShot = (page, testInfo, name) =>
+  page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
+
+const wp = (args) =>
+  execSync(`npx wp-env run cli wp ${args}`, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
+
+const UNSUPPORTED = /doesn.t include support|This block contains unexpected or invalid content|has encountered an error/i;
+const created = [];
+
+test.afterAll(() => {
+  for (const id of created) wp(`post delete ${id} --force`);
+});
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+async function logIn(page) {
+  await page.goto('/wp-login.php');
+  await page.fill('#user_login', 'admin');
+  await page.fill('#user_pass', 'password');
+  await page.click('#wp-submit');
+  await page.waitForURL(/wp-admin/);
+}
+
+async function dismissGuides(page) {
+  await page.waitForFunction(() => window.wp?.data?.select('core/preferences'));
+  await page.evaluate(() => {
+    const prefs = window.wp.data.dispatch('core/preferences');
+    prefs.set('core/edit-post', 'welcomeGuide', false);
+    prefs.set('core', 'welcomeGuide', false);
+  });
+}
+
+const invalidBlocks = (page) =>
+  page.evaluate(() => {
+    const be = window.wp.data.select('core/block-editor');
+    return be.getClientIdsWithDescendants().map((id) => be.getBlock(id)).filter((b) => b && !b.isValid).map((b) => b.name);
+  });
+
+async function openNewPost(page) {
+  await logIn(page);
+  await page.goto('/wp-admin/post-new.php');
+  await dismissGuides(page);
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.apiFetch);
+}
+
+async function saveAndReload(page) {
+  await page.evaluate(() => window.wp.data.dispatch('core/editor').savePost());
+  await page.waitForFunction(() => {
+    const ed = window.wp.data.select('core/editor');
+    return !ed.isSavingPost() && ed.getCurrentPostId() && !ed.isEditedPostDirty();
+  });
+  const id = await page.evaluate(() => window.wp.data.select('core/editor').getCurrentPostId());
+  created.push(id);
+  await page.goto(`/wp-admin/post.php?post=${id}&action=edit`);
+  await dismissGuides(page);
+  await page.waitForFunction(() => window.wp.data.select('core/block-editor').getBlockCount() > 0);
+  return id;
+}
+
+const PATTERNS = [
+  ['Section heading', 'fo-heading'],
+  ['Feature list', 'fo-features'],
+  ['Stats', 'fo-stats'],
+  ['Why us', 'ish-split'],
+  ['Call-to-action band', 'fo-cta'],
+];
+
+test('the five section patterns insert from the inserter, are valid, and stay valid after a reload', async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await openNewPost(page);
+  await page.evaluate(() => window.wp.data.dispatch('core/editor').editPost({ title: 'e2e section patterns' }));
+
+  // Inserter > Patterns > iShot sections: every pattern is listed under its title.
+  await page.getByRole('button', { name: /block inserter/i }).first().click();
+  await page.getByRole('tab', { name: 'Patterns' }).click();
+  await page.getByRole('tab', { name: 'iShot sections' }).click();
+  for (const [title] of PATTERNS) {
+    const option = page.getByRole('option', { name: title, exact: true });
+    await expect(option, `${title} is offered`).toBeVisible({ timeout: 30000 });
+    await option.click();
+    await expect(page.locator('.components-snackbar').filter({ hasText: title }).first()).toBeVisible();
+  }
+
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  for (const [title, cls] of PATTERNS) {
+    await expect(canvas.locator(`.${cls}`).first(), `${title} on the canvas`).toBeVisible();
+  }
+  // Content-only: the outer group of each inserted pattern carries the lock (D6).
+  const locks = await page.evaluate(() => window.wp.data.select('core/block-editor').getBlocks().filter((b) => b.name === 'core/group').map((b) => b.attributes.templateLock));
+  expect(locks).toEqual(['contentOnly', 'contentOnly', 'contentOnly', 'contentOnly', 'contentOnly']);
+  expect(await invalidBlocks(page)).toEqual([]);
+  await expect(canvas.locator('body')).not.toContainText(UNSUPPORTED);
+  // The list semantics survive in the canvas (R-2-4).
+  await expect(canvas.locator('ol.fo-features > li.fo-feature').first()).toBeVisible();
+  await expect(canvas.locator('dl.fo-stats > div.fo-stat > dt.fo-stat__label').first()).toBeVisible();
+  await saveShot(page, testInfo, 'task-2.1c-post-editor-section-patterns.png');
+
+  await saveAndReload(page);
+  expect(await invalidBlocks(page)).toEqual([]);
+  const reloaded = page.frameLocator('iframe[name="editor-canvas"]');
+  await expect(reloaded.locator('.fo-cta h2')).toHaveText("Let's create that magic", { timeout: 30000 });
+  // The anchors that label the sections survive the save (the canvas shows the editor's own block ids instead).
+  const anchors = await page.evaluate(() => {
+    const be = window.wp.data.select('core/block-editor');
+    return be.getClientIdsWithDescendants().map((id) => be.getBlock(id)).filter((b) => b.name === 'core/heading' && b.attributes.anchor).map((b) => b.attributes.anchor);
+  });
+  expect(anchors).toEqual(['process-title', 'why-title', 'cta-title']);
+  await expect(reloaded.locator('body')).not.toContainText(UNSUPPORTED);
+});
+
+test('the contact variant of contact details renders in the editor with its note controls', async ({ page }, testInfo) => {
+  await openNewPost(page);
+  await page.evaluate(() => {
+    const { createBlock } = window.wp.blocks;
+    window.wp.data.dispatch('core/editor').editPost({ title: 'e2e contact variant' });
+    window.wp.data.dispatch('core/block-editor').insertBlocks([createBlock('ishot/contact-details', { variant: 'contact' })]);
+  });
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  const list = canvas.locator('[data-type="ishot/contact-details"] .ish-contact-list');
+  await expect(list).toBeVisible({ timeout: 30000 });
+  await expect(list.locator('.h5.fo-display')).toHaveText(['Studio', 'Phone', 'Email']);
+  await expect(list).toContainText('studio & on-location');
+  await expect(list).toContainText('Call or WhatsApp');
+  expect(await invalidBlocks(page)).toEqual([]);
+
+  // Notes are edited in the inspector; an emptied note disappears from the server render.
+  await canvas.locator('[data-type="ishot/contact-details"]').click();
+  const phoneNote = page.getByLabel('Note under the phone number');
+  await expect(phoneNote).toHaveValue('Call or WhatsApp');
+  await phoneNote.fill('');
+  await expect(list).not.toContainText('Call or WhatsApp');
+  await saveShot(page, testInfo, 'task-2.1c-post-editor-contact-variant.png');
+});
+
+test('the marquee is offered in the inserter and renders paused in the editor', async ({ page }, testInfo) => {
+  await openNewPost(page);
+  const offered = await page.evaluate(() => window.wp.data.select('core/block-editor').getInserterItems().some((i) => i.name === 'ishot/marquee'));
+  expect(offered).toBe(true);
+  await page.evaluate(() => {
+    const { createBlock } = window.wp.blocks;
+    window.wp.data.dispatch('core/editor').editPost({ title: 'e2e marquee editor' });
+    window.wp.data.dispatch('core/block-editor').insertBlocks([createBlock('ishot/marquee')]);
+  });
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  const marquee = canvas.locator('[data-type="ishot/marquee"] .fo-marquee');
+  await expect(marquee).toBeVisible({ timeout: 30000 });
+  await expect(marquee).toHaveClass(/(^|\s)is-paused(\s|$)/);
+  await expect(marquee.locator('.fo-sr')).toHaveText('Portraits, Weddings, Corporate, Creative concepts, Studio, Outdoor, Reels & films');
+  expect(await invalidBlocks(page)).toEqual([]);
+  await canvas.locator('[data-type="ishot/marquee"]').click();
+  await expect(page.getByLabel('Section label (read by screen readers)')).toHaveValue('Categories we shoot');
+  await saveShot(page, testInfo, 'task-2.1c-post-editor-marquee.png');
+});
+
+/** A published page holding only the marquee block. Returns its URL. */
+async function marqueePage(page) {
+  await logIn(page);
+  await page.goto('/wp-admin/post-new.php?post_type=page');
+  await page.waitForFunction(() => window.wp?.apiFetch);
+  const id = await page.evaluate(() =>
+    window.wp.apiFetch({ path: '/wp/v2/pages', method: 'POST', data: { title: 'e2e marquee', status: 'publish', content: '<!-- wp:ishot/marquee /-->' } }).then((p) => p.id)
+  );
+  created.push(id);
+  return page.evaluate((pid) => window.wp.apiFetch({ path: `/wp/v2/pages/${pid}?_fields=link` }).then((p) => p.link), id);
+}
+
+const PAUSED = /(^|\s)is-paused(\s|$)/;
+const iconOf = (button) => button.locator('svg').getAttribute('class');
+
+let marqueeUrl;
+test.describe('marquee module', () => {
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    marqueeUrl = await marqueePage(page);
+    await page.close();
+  });
+
+  test('plays on hydration, and the toggle swaps class, label and icon both ways', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    const page = await context.newPage();
+    await page.goto(marqueeUrl);
+    const marquee = page.locator('main .fo-marquee');
+    const toggle = marquee.locator('button.ish-marquee__toggle');
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Pause scrolling categories');
+    expect(await iconOf(toggle)).toContain('lucide-pause');
+    expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationPlayState)).toBe('running');
+
+    await toggle.click();
+    await expect(marquee).toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Play scrolling categories');
+    expect(await iconOf(toggle)).toContain('lucide-play');
+    expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationPlayState)).toBe('paused');
+
+    await toggle.click();
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Pause scrolling categories');
+    expect(await iconOf(toggle)).toContain('lucide-pause');
+    await expect(toggle).toBeFocused();
+    await context.close();
+  });
+
+  test('stops itself after 5 minutes (WCAG 2.2.2), not before', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(marqueeUrl);
+    const marquee = page.locator('main .fo-marquee');
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('04:59');
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('00:02');
+    await expect(marquee).toHaveClass(PAUSED);
+    await expect(marquee.locator('button')).toHaveAttribute('aria-label', 'Play scrolling categories');
+    expect(await iconOf(marquee.locator('button'))).toContain('lucide-play');
+    await context.close();
+  });
+
+  test('starts paused under reduced motion and stays paused once the module has hydrated', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    const moduleLoaded = page.waitForResponse((r) => r.url().includes('/marquee/view.js'));
+    await page.goto(marqueeUrl);
+    await moduleLoaded;
+    await page.waitForLoadState('networkidle');
+    const marquee = page.locator('main .fo-marquee');
+    const toggle = marquee.locator('button');
+    await expect(marquee).toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Play scrolling categories');
+    // As in the prototype (app.css: `.ish-marquee__toggle { display: none }` under reduced motion), nothing moves, so
+    // there is no control to show; the design system also stops the track animation.
+    await expect(toggle).toBeHidden();
+    expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationName)).toBe('none');
+    // The module has hydrated (its click handler answers a scripted click), yet it never started the row on its own.
+    await toggle.evaluate((b) => b.click());
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Pause scrolling categories');
+    await context.close();
+  });
+
+  test('without JavaScript it is printed paused and every word is in the document', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, reducedMotion: 'no-preference' });
+    const page = await context.newPage();
+    await page.goto(marqueeUrl);
+    const marquee = page.locator('main .fo-marquee');
+    await expect(marquee).toHaveClass(PAUSED);
+    await expect(marquee).toHaveAttribute('aria-label', 'Categories we shoot');
+    await expect(marquee.locator('button')).toHaveAttribute('aria-label', 'Play scrolling categories');
+    expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationPlayState)).toBe('paused');
+    await expect(marquee.locator('.fo-sr')).toHaveText('Portraits, Weddings, Corporate, Creative concepts, Studio, Outdoor, Reels & films');
+    await expect(marquee.locator('.fo-marquee__track > span:not([aria-hidden])')).toHaveCount(14);
+    await context.close();
+  });
+});

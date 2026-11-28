@@ -125,11 +125,9 @@ final class ComponentFixtures {
 <p class="body-lg fo-muted">iShot Concept captures emotion, identity and legacy, from intimate portraits to bold creative concepts. Every frame is crafted with intention, precision and a distinctly African creative excellence.</p>
 <!-- /wp:paragraph -->
 
-<!-- wp:buttons -->
-<div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text"} -->
-<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" href="/about/">Read our story</a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons --></div>
+<!-- wp:paragraph -->
+<p><a class="fo-btn fo-btn--text" href="/about/">Read our story</a></p>
+<!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
 <!-- wp:gallery {"linkTo":"none","className":"is-style-strip"} -->

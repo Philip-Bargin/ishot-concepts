@@ -193,8 +193,8 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			// Home.jsx:55-78.
 			'statement'        => array(
 				'statement',
-				array( 'Who we are', '"anchor":"statement-title","className":"fo-statement"', 'iShot Concept captures emotion, identity and legacy', 'Read our story', 'is-style-strip', '<!-- wp:pattern {"slug":"ishot-concept/stats"} /-->' ),
-				array( 'aria-labelledby="statement-title"', 'ish-strip', 'fo-stats ish-stats', '--n:2' ),
+				array( 'Who we are', '"anchor":"statement-title","className":"fo-statement"', 'iShot Concept captures emotion, identity and legacy', '<p><a class="fo-btn fo-btn--text" href="/about/">Read our story</a></p>', 'is-style-strip', '<!-- wp:pattern {"slug":"ishot-concept/stats"} /-->' ),
+				array( 'aria-labelledby="statement-title"', 'lucide-arrow-right', 'ish-strip', 'fo-stats ish-stats', '--n:2' ),
 			),
 			// Home.jsx:142-150.
 			'why-us'           => array(
