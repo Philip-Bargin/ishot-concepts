@@ -79,23 +79,48 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( 'contentOnly', $blocks[0]['attrs']['templateLock'] ?? null );
 	}
 
-	public function test_section_heading_prints_the_prototype_heading(): void {
-		$html = do_blocks( self::pattern( 'section-heading' )['content'] );
-		$this->assertSame(
-			MarkupNormaliser::normalise( '<div class="fo-heading"><div class="fo-heading__row"><div class="ish-stack"><p class="fo-eyebrow">How we work</p><h2 class="fo-h2">Our process</h2></div></div></div>' ),
-			MarkupNormaliser::normalise( self::reduced( $html ) ),
-			'the empty optional action row and lead are not printed'
-		);
-		$this->assertStringContainsString( 'id="process-title"', $html );
+	/** The shipped action link (Home.jsx:104-108 at eafae59: "View all" to the portfolio, a text link with the arrow). */
+	private const ACTION = '<p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>';
+
+	/** The heading row's action links: [class, href, text] each, and whether each carries the arrow icon. */
+	private static function actions( string $html ): array {
+		$xpath = self::xpath( $html );
+		$out   = array();
+		foreach ( $xpath->query( '//div[contains(@class,"fo-heading__row")]/div[contains(@class,"ish-actions")]/p/a' ) as $a ) {
+			$out[] = array( $a->getAttribute( 'class' ), $a->getAttribute( 'href' ), trim( $a->textContent ), 1 === $xpath->query( './/svg[contains(@class,"lucide-arrow-right")]', $a )->length );
+		}
+		return $out;
 	}
 
-	public function test_section_heading_prints_its_optional_action_row_and_lead_when_filled(): void {
-		$content = self::pattern( 'section-heading' )['content'];
-		$content = str_replace( '<p></p>', '<p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>', $content );
+	/**
+	 * Fix round 1 (spec I1 / quality M1): the action slot ships the prototype's text link, so what the owner keeps or
+	 * edits in contentOnly (text and URL; the link format keeps its classes) renders the prototype action.
+	 */
+	public function test_section_heading_ships_the_prototype_text_link_as_its_action(): void {
+		$this->assertStringContainsString( self::ACTION, self::pattern( 'section-heading' )['content'] );
+		$html = do_blocks( self::pattern( 'section-heading' )['content'] );
+		$this->assertSame( array( array( 'fo-btn fo-btn--text', '/portfolio/', 'View all', true ) ), self::actions( $html ) );
+		$xpath = self::xpath( $html );
+		$this->assertSame( 'Our process', $xpath->query( '//div[contains(@class,"fo-heading__row")]/div[contains(@class,"ish-stack")]/h2[@id="process-title"]' )->item( 0 )->textContent );
+		$this->assertSame( 0, $xpath->query( '//p[contains(@class,"ish-measure")]' )->length, 'the empty lead is not printed' );
+	}
+
+	public function test_section_heading_action_keeps_the_prototype_link_when_the_owner_edits_its_text_and_address(): void {
+		// The owner retypes the link text and edits the URL with the link control; the anchor keeps its classes.
+		$content = str_replace( self::ACTION, '<p><a class="fo-btn fo-btn--text" href="/portfolio/portraits/">Full portfolio</a></p>', self::pattern( 'section-heading' )['content'] );
+		$this->assertSame( array( array( 'fo-btn fo-btn--text', '/portfolio/portraits/', 'Full portfolio', true ) ), self::actions( do_blocks( $content ) ) );
+	}
+
+	public function test_section_heading_prints_no_action_row_when_the_owner_deletes_the_link_and_a_lead_when_typed(): void {
+		// Deleting the link's text leaves the editor's empty paragraph; typing in the lead placeholder fills it.
+		$content = str_replace( self::ACTION, '<p></p>', self::pattern( 'section-heading' )['content'] );
+		$this->assertSame(
+			MarkupNormaliser::normalise( '<div class="fo-heading"><div class="fo-heading__row"><div class="ish-stack"><p class="fo-eyebrow">How we work</p><h2 class="fo-h2">Our process</h2></div></div></div>' ),
+			MarkupNormaliser::normalise( self::reduced( do_blocks( $content ) ) ),
+			'the emptied action row and the empty lead are not printed'
+		);
 		$content = str_replace( '<p class="body-lg fo-muted ish-measure"></p>', '<p class="body-lg fo-muted ish-measure">A lead.</p>', $content );
-		$xpath   = self::xpath( do_blocks( $content ) );
-		$this->assertSame( 1, $xpath->query( '//div[contains(@class,"fo-heading__row")]/div[contains(@class,"ish-actions")]/p/a[contains(@class,"fo-btn--text")]' )->length );
-		$this->assertSame( 'A lead.', $xpath->query( '//div[contains(@class,"fo-heading")]/p[@class="body-lg fo-muted ish-measure"]' )->item( 0 )->textContent );
+		$this->assertSame( 'A lead.', self::xpath( do_blocks( $content ) )->query( '//div[contains(@class,"fo-heading")]/p[@class="body-lg fo-muted ish-measure"]' )->item( 0 )->textContent );
 	}
 
 	public function test_feature_list_prints_the_prototype_process_list(): void {

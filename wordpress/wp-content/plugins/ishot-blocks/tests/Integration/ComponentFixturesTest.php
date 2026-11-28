@@ -205,7 +205,7 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			// Services.jsx:49-56: the section-heading and feature-list patterns' own (process) copy.
 			'process'          => array(
 				'process',
-				array( 'fo-section fo-mist', 'fo-container fo-container--content', '<!-- wp:pattern {"slug":"ishot-concept/section-heading"} /-->', '<!-- wp:pattern {"slug":"ishot-concept/feature-list"} /-->' ),
+				array( 'fo-section fo-mist', 'fo-container fo-container--content', '<!-- wp:pattern {"slug":"ishot-concept/feature-list"} /-->' ),
 				array( 'aria-labelledby="process-title"', 'Our process', 'Signature editing and fast, polished final delivery.' ),
 			),
 			// ui.jsx:76-98 with CtaBand's defaults (Home).
@@ -245,6 +245,48 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		foreach ( $rendered as $needle ) {
 			$this->assertStringContainsString( $needle, $html );
 		}
+	}
+
+	/** Block markup with the whitespace between tags removed and the given parts replaced by a token. */
+	private static function comparable( string $markup, array $replace = array() ): string {
+		foreach ( $replace as $pattern => $token ) {
+			$markup = (string) preg_replace( $pattern, $token, $markup );
+		}
+		return trim( (string) preg_replace( '/>\s+</', '><', $markup ) );
+	}
+
+	private static function patternContent( string $slug ): string {
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'ishot-concept/' . $slug );
+		self::assertIsArray( $pattern, "the theme's {$slug} pattern is registered" );
+		return $pattern['content'];
+	}
+
+	/**
+	 * Fix round 1, quality M7(a): the why-us fixture repeats the pattern inline (for the prototype photo). It must stay
+	 * the pattern's markup, apart from the photo and the editing lock, so a later pattern edit reaches the gate.
+	 */
+	public function test_the_why_us_fixture_is_the_why_us_pattern_with_the_prototype_photo(): void {
+		$image = array(
+			'#<!-- wp:image .*?<!-- /wp:image -->#s' => '{{PHOTO}}',
+			'#\{\{image:redFurSofa\|portrait\}\}#'   => '{{PHOTO}}',
+			'#"templateLock":"contentOnly",#'          => '',
+		);
+		$this->assertSame( self::comparable( self::patternContent( 'why-us' ), $image ), self::comparable( ComponentFixtures::PAGES['why-us'], $image ) );
+	}
+
+	/**
+	 * Fix round 1, spec I1: the process section (Services.jsx:49-56) has no heading action, so its fixture holds the
+	 * section-heading pattern with the shipped link deleted, as an owner would, inline (a pattern reference cannot be
+	 * edited). It must stay the pattern's markup apart from that.
+	 */
+	public function test_the_process_fixture_holds_the_section_heading_pattern_with_its_link_deleted(): void {
+		$cleared = self::comparable( (string) preg_replace( '#<p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>#', '<p></p>', self::patternContent( 'section-heading' ) ) );
+		$this->assertStringContainsString( 'View all', self::patternContent( 'section-heading' ), 'the pattern ships the link' );
+		$this->assertStringContainsString( $cleared, self::comparable( ComponentFixtures::PAGES['process'] ) );
+		self::exec( 'development', true, self::LOCAL );
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/process' )->post_content );
+		$this->assertStringNotContainsString( 'ish-actions', $html, 'no action row' );
+		$this->assertStringNotContainsString( 'View all', $html );
 	}
 
 	public function test_the_why_us_photo_is_the_prototype_portrait_by_importer_key(): void {

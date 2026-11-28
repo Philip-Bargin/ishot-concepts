@@ -218,11 +218,34 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// Services.jsx:49-56: a mist section holding the section-heading and feature-list patterns (their default copy
-		// is the process copy) inside a reveal wrapper.
+		// is the process copy) inside a reveal wrapper. The process heading has no action, so the section-heading pattern
+		// is inline with its shipped link deleted, as an owner would (ComponentFixturesTest ties it to the pattern).
 		'process'          => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-mist"><!-- wp:group {"className":"fo-container fo-container--content","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container fo-container--content"><!-- wp:group {"className":"ish-reveal","layout":{"type":"default"}} -->
-<div class="wp-block-group ish-reveal"><!-- wp:pattern {"slug":"ishot-concept/section-heading"} /-->
+<div class="wp-block-group ish-reveal"><!-- wp:group {"className":"fo-heading","templateLock":"contentOnly","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading"><!-- wp:group {"className":"fo-heading__row","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading__row"><!-- wp:group {"className":"ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">How we work</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"process-title"} -->
+<h2 class="wp-block-heading fo-h2" id="process-title">Our process</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"ish-actions","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-actions"><!-- wp:paragraph {"placeholder":"Link (optional)"} -->
+<p></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"Lead (optional)"} -->
+<p class="body-lg fo-muted ish-measure"></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
 
 <!-- wp:pattern {"slug":"ishot-concept/feature-list"} /--></div>
 <!-- /wp:group --></div>
