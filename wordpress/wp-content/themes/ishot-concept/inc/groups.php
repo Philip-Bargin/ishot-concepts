@@ -18,6 +18,9 @@ defined( 'ABSPATH' ) || exit;
  *   child is its `.fo-eyebrow`, or a social wrapper with no child, is not printed (no empty wrapper
  *   or landmark when a plugin block prints nothing); a `nav.fo-footer__col` is labelled by its
  *   eyebrow (`aria-labelledby` = the eyebrow's id). A value already set is kept.
+ * - A `section` group is labelled by its first heading's id (ishot_theme_label_section(), Task 2.1c), and the stats
+ *   list `.ish-stats` gets `--n` = its number of stats (ishot_theme_stats_count()).
+ * - An action row (`.ish-actions`) with no child is not printed (the section-heading pattern's optional link).
  * - A group with the hook class `ish-reveal` gets the scroll-reveal directives (ishot_theme_reveal_directives(),
  *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible. This is the
  *   last step, so a reveal group that is also a footer column or social wrapper gets that handling too.
@@ -57,9 +60,16 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		$tags->set_attribute( 'tabindex', '-1' );
 		return $tags->get_updated_html();
 	}
-	$is_column = true === $tags->has_class( 'fo-footer__col' );
-	$is_social = true === $tags->has_class( 'ish-social' );
-	if ( ! $is_column && ! $is_social ) {
+	if ( 'SECTION' === $tags->get_tag() ) {
+		return ishot_theme_label_section( $content );
+	}
+	if ( true === $tags->has_class( 'ish-stats' ) ) {
+		return ishot_theme_stats_count( $content, $block );
+	}
+	$is_column  = true === $tags->has_class( 'fo-footer__col' );
+	$is_social  = true === $tags->has_class( 'ish-social' );
+	$is_actions = true === $tags->has_class( 'ish-actions' );
+	if ( ! $is_column && ! $is_social && ! $is_actions ) {
 		return $content;
 	}
 
@@ -109,6 +119,62 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		return $tags->get_updated_html();
 	}
 	return $content;
+}
+
+/**
+ * A `section` group is labelled by its first heading when that heading has an id (anchor): the prototype's sections
+ * carry `aria-labelledby` = their h2's id (src/pages/Home.jsx, ui.jsx CtaBand), which Group has no attribute for.
+ * A label already set is kept; no heading, a first heading with no id, or a heading inside a nested section adds none.
+ *
+ * @param string $content Rendered section group (its first tag is the SECTION).
+ */
+function ishot_theme_label_section( string $content ): string {
+	$scan = new WP_HTML_Tag_Processor( $content );
+	if ( ! $scan->next_tag() || null !== $scan->get_attribute( 'aria-labelledby' ) ) {
+		return $content;
+	}
+	$label = null;
+	while ( $scan->next_tag() ) {
+		$tag = $scan->get_tag();
+		if ( 'SECTION' === $tag ) {
+			return $content; // a nested section's heading labels that section, not this one
+		}
+		if ( 1 === preg_match( '/^H[1-6]$/', (string) $tag ) ) {
+			$id    = $scan->get_attribute( 'id' );
+			$label = is_string( $id ) && '' !== trim( $id ) ? $id : null;
+			break;
+		}
+	}
+	if ( null === $label ) {
+		return $content;
+	}
+	$tags = new WP_HTML_Tag_Processor( $content );
+	$tags->next_tag();
+	$tags->set_attribute( 'aria-labelledby', $label );
+	return $tags->get_updated_html();
+}
+
+/**
+ * The stats list (`.ish-stats`) gets `--n` = its number of child blocks, as the prototype's Stats sets
+ * `style={{ "--n": items.length }}` (ui.jsx:161; app.css `.ish-stats` columns). An `--n` already in the style is kept;
+ * any other style is kept and `--n` appended.
+ *
+ * @param string               $content Rendered stats group.
+ * @param array<string, mixed> $block   Parsed block (its inner blocks).
+ */
+function ishot_theme_stats_count( string $content, array $block ): string {
+	$inner = is_array( $block['innerBlocks'] ?? null ) ? count( $block['innerBlocks'] ) : 0;
+	if ( 0 === $inner ) {
+		return $content;
+	}
+	$tags = new WP_HTML_Tag_Processor( $content );
+	$tags->next_tag();
+	$style = trim( (string) $tags->get_attribute( 'style' ) );
+	if ( 1 === preg_match( '/(^|;)\s*--n\s*:/', $style ) ) {
+		return $content;
+	}
+	$tags->set_attribute( 'style', ( '' === $style ? '' : rtrim( $style, '; ' ) . ';' ) . '--n:' . $inner );
+	return $tags->get_updated_html();
 }
 
 /**

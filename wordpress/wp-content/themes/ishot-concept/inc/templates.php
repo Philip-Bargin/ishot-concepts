@@ -1,6 +1,6 @@
 <?php
 /**
- * Template support: the document title separator and the `page-title` pattern's optional paragraphs.
+ * Template support: the document title separator and the optional paragraphs of the page-title and section patterns.
  *
  * @package IShot\Theme
  */
@@ -16,23 +16,57 @@ function ishot_theme_document_title_separator(): string {
 }
 add_filter( 'document_title_separator', 'ishot_theme_document_title_separator' );
 
+/** Key under which ishot_theme_note_paragraph_parent() records a paragraph's parent classes in its parsed block. */
+const ISHOT_THEME_PARENT_CLASSES = 'ishotParentClasses';
+
 /**
- * `render_block_core/paragraph` filter: a title block's eyebrow (`.fo-eyebrow`) or lead
- * (`.lead.fo-muted.ish-measure`) paragraph with no text is not printed. The `page` template uses the
- * page-title pattern, whose eyebrow and lead the owner fills per page; left empty, they would leave
- * an empty grid item in the `.ish-stack` (PageTitle prints no lead without one). Any other paragraph
- * is returned unchanged.
+ * `render_block_data` filter: records the parent block's classes on a paragraph's parsed block, so the paragraph filter
+ * below can tell a CTA band's lead (`.fo-cta > p.lead`) or an action row's link paragraph (`.ish-actions > p`) from
+ * the same paragraph elsewhere. Only paragraphs are touched; nothing is printed.
+ *
+ * @param array<string, mixed> $parsed_block The block being rendered.
+ * @param array<string, mixed> $source_block The unfiltered block.
+ * @param WP_Block|null        $parent_block The parent block, when the paragraph is an inner block.
+ * @return array<string, mixed>
+ */
+function ishot_theme_note_paragraph_parent( array $parsed_block, array $source_block, $parent_block = null ): array {
+	unset( $source_block );
+	if ( 'core/paragraph' !== ( $parsed_block['blockName'] ?? null ) || ! $parent_block instanceof WP_Block ) {
+		return $parsed_block;
+	}
+	$parsed_block[ ISHOT_THEME_PARENT_CLASSES ] = (string) ( $parent_block->parsed_block['attrs']['className'] ?? '' );
+	return $parsed_block;
+}
+add_filter( 'render_block_data', 'ishot_theme_note_paragraph_parent', 10, 3 );
+
+/**
+ * `render_block_core/paragraph` filter: an optional paragraph with no text is not printed, as the prototype prints
+ * none (`{lead && …}`, `{text && …}`). Left empty, it would leave an empty grid or flex item. Optional paragraphs:
+ * - a title block's eyebrow (`.fo-eyebrow`) or lead (`.lead.fo-muted.ish-measure`): the page-title pattern;
+ * - a section heading's lead (`.body-lg.fo-muted.ish-measure`): the section-heading pattern;
+ * - a CTA band's lead (`p.lead` directly in `.fo-cta`): the cta-band pattern (CtaBand `text=""`, the About band);
+ * - a class-less link paragraph directly in `.ish-actions`: the section-heading pattern's optional action.
+ * Any other paragraph is returned unchanged.
  *
  * @param string               $content Rendered paragraph.
  * @param array<string, mixed> $block   Parsed block.
  */
 function ishot_theme_render_title_paragraph( string $content, array $block ): string {
-	$class = preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ), -1, PREG_SPLIT_NO_EMPTY );
-	$class = is_array( $class ) ? $class : array();
-	$title = in_array( 'fo-eyebrow', $class, true ) || array() === array_diff( array( 'lead', 'fo-muted', 'ish-measure' ), $class );
-	if ( ! $title || '' !== trim( wp_strip_all_tags( $content ) ) ) {
+	if ( '' !== trim( wp_strip_all_tags( $content ) ) ) {
 		return $content;
 	}
-	return '';
+	$classes = static function ( mixed $value ): array {
+		$list = preg_split( '/\s+/', is_string( $value ) ? $value : '', -1, PREG_SPLIT_NO_EMPTY );
+		return is_array( $list ) ? $list : array();
+	};
+	$class    = $classes( $block['attrs']['className'] ?? '' );
+	$parent   = $classes( $block[ ISHOT_THEME_PARENT_CLASSES ] ?? '' );
+	$has_all  = static fn( array $want ): bool => array() === array_diff( $want, $class );
+	$optional = in_array( 'fo-eyebrow', $class, true )
+		|| $has_all( array( 'lead', 'fo-muted', 'ish-measure' ) )
+		|| $has_all( array( 'body-lg', 'fo-muted', 'ish-measure' ) )
+		|| ( in_array( 'lead', $class, true ) && in_array( 'fo-cta', $parent, true ) )
+		|| ( array() === $class && in_array( 'ish-actions', $parent, true ) );
+	return $optional ? '' : $content;
 }
 add_filter( 'render_block_core/paragraph', 'ishot_theme_render_title_paragraph', 10, 2 );

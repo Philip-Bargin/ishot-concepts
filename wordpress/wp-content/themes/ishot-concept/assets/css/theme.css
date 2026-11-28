@@ -101,6 +101,10 @@ body { margin: 0; }
    no box, so the links are the .ish-actions flex items, as in the prototype. */
 .ish-actions > p:not([class]) { display: contents; }
 
+/* CTA band (cta-band pattern): the button paragraph generates no box either, so the link is the .fo-cta grid item, as
+   in the prototype's CtaBand (ui.jsx:93), and app.css `.fo-cta .fo-btn { width: 100% }` (below 768 px) fills the column. */
+.fo-cta > p:not([class]) { display: contents; }
+
 /* Text button style (inc/BlockStyles.php) matches fo-btn--text (bundle.css), as the outline rule above matches
    fo-btn--outline: the button rules above (min-height, padding, border) and theme.json's button element would
    otherwise outrank or follow .fo-btn--text. Same declarations, tokens only. */

@@ -113,6 +113,12 @@ function ishot_theme_register_built_blocks(): void {
 }
 add_action( 'init', 'ishot_theme_register_built_blocks' );
 
+/** `init` callback: the inserter category of the theme's section patterns (patterns/*.php, `Categories: ishot-sections`). */
+function ishot_theme_register_pattern_categories(): void {
+	register_block_pattern_category( 'ishot-sections', array( 'label' => __( 'iShot sections', 'ishot-concept' ) ) );
+}
+add_action( 'init', 'ishot_theme_register_pattern_categories', 9 );
+
 // Core's remote pattern directory would offer the owner off-brand layouts.
 add_filter( 'should_load_remote_block_patterns', '__return_false' );
 
