@@ -9,7 +9,9 @@ namespace IShot\Blocks;
  * prints the paused safe state (`is-paused`, "Play scrolling categories", the play icon): nothing moves until the
  * block's Interactivity API module hydrates, which plays the row unless the visitor prefers reduced motion, swaps
  * class, label and icon on the toggle, and stops the row itself after 5 minutes (WCAG 2.2.2). Without JavaScript the
- * row stays still and every word is readable.
+ * row stays still and every word is readable, and the toggle, which could do nothing, is printed `hidden`: the module
+ * removes that when it starts (app.css still hides the toggle under reduced motion, as in the prototype).
+ * The block's `label` defaults to '' so the translated default name below is used.
  */
 final class Marquee {
 
@@ -87,7 +89,7 @@ final class Marquee {
 		return '<section class="fo-marquee is-paused" aria-label="' . esc_attr( $label ) . '" data-wp-interactive="ishot/marquee" ' . $context . ' data-wp-init="callbacks.start">'
 			. '<p class="fo-sr">' . esc_html( implode( ', ', $words ) ) . '</p>'
 			. '<div class="fo-marquee__track" aria-hidden="true">' . $track . '</div>'
-			. '<button type="button" class="fo-icon-btn ish-marquee__toggle" aria-label="' . esc_attr( $play ) . '" data-wp-on--click="actions.toggle">' . Icons::svg( 'play' ) . '</button>'
+			. '<button type="button" class="fo-icon-btn ish-marquee__toggle" hidden aria-label="' . esc_attr( $play ) . '" data-wp-on--click="actions.toggle">' . Icons::svg( 'play' ) . '</button>'
 			. '</section>';
 	}
 }

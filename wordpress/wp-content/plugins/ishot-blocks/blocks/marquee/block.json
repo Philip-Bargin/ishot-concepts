@@ -9,11 +9,13 @@
 	"attributes": {
 		"label": {
 			"type": "string",
-			"default": "Categories we shoot"
+			"default": ""
 		}
 	},
 	"supports": {
 		"html": false,
+		"className": false,
+		"customClassName": false,
 		"inserter": true,
 		"interactivity": true
 	},

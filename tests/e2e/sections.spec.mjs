@@ -199,7 +199,11 @@ test('the marquee is offered in the inserter and renders paused in the editor', 
   expect(await invalidBlocks(page)).toEqual([]);
   await canvas.locator('[data-type="ishot/marquee"]').click();
   await openBlockSettings(page);
-  await expect(page.getByLabel('Section label (read by screen readers)')).toHaveValue('Categories we shoot');
+  // Fix round 1 (M4): the label is empty by default, so the translated default name is used; the field shows it.
+  const label = page.getByLabel('Section label (read by screen readers)');
+  await expect(label).toHaveValue('');
+  await expect(label).toHaveAttribute('placeholder', 'Categories we shoot');
+  await expect(marquee).toHaveAttribute('aria-label', 'Categories we shoot');
   await saveShot(page, testInfo, 'task-2.1c-post-editor-marquee.png');
 });
 
@@ -314,6 +318,31 @@ test.describe('marquee module', () => {
     await context.close();
   });
 
+  // Fix round 1 (quality M7b): a pause cancels the running 5-minute timer, and a replay starts a new one.
+  test('a pause cancels the 5-minute stop and a replay starts a new one', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(marqueeUrl);
+    const marquee = page.locator('main .fo-marquee');
+    const toggle = marquee.locator('button.ish-marquee__toggle');
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('02:00');
+    await toggle.click(); // pause at 2:00
+    await expect(marquee).toHaveClass(PAUSED);
+    await page.clock.fastForward('00:30');
+    await toggle.click(); // play again at 2:30
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('03:30'); // 6:00: the first play's stop (5:00) was cancelled
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('01:29'); // 7:29
+    await expect(marquee).not.toHaveClass(PAUSED);
+    await page.clock.fastForward('00:02'); // 7:31: the replay's own stop (2:30 + 5:00)
+    await expect(marquee).toHaveClass(PAUSED);
+    await expect(toggle).toHaveAttribute('aria-label', 'Play scrolling categories');
+    await context.close();
+  });
+
   test('starts paused under reduced motion and stays paused once the module has hydrated', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
@@ -328,6 +357,8 @@ test.describe('marquee module', () => {
     // As in the prototype (app.css: `.ish-marquee__toggle { display: none }` under reduced motion), nothing moves, so
     // there is no control to show; the design system also stops the track animation.
     await expect(toggle).toBeHidden();
+    // The module has started: it removed the no-JS `hidden` (fix round 1, M5); app.css keeps the toggle out of sight.
+    await expect(toggle).not.toHaveAttribute('hidden', /.*/);
     expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationName)).toBe('none');
     // The module has hydrated (its click handler answers a scripted click), yet it never started the row on its own.
     await toggle.evaluate((b) => b.click());
@@ -344,6 +375,9 @@ test.describe('marquee module', () => {
     await expect(marquee).toHaveClass(PAUSED);
     await expect(marquee).toHaveAttribute('aria-label', 'Categories we shoot');
     await expect(marquee.locator('button')).toHaveAttribute('aria-label', 'Play scrolling categories');
+    // Fix round 1 (M5): without JavaScript the toggle could do nothing, so it is not shown or focusable.
+    await expect(marquee.locator('button')).toHaveAttribute('hidden', '');
+    await expect(marquee.locator('button')).toBeHidden();
     expect(await marquee.locator('.fo-marquee__track').evaluate((t) => getComputedStyle(t).animationPlayState)).toBe('paused');
     await expect(marquee.locator('.fo-sr')).toHaveText('Portraits, Weddings, Corporate, Creative concepts, Studio, Outdoor, Reels & films');
     await expect(marquee.locator('.fo-marquee__track > span:not([aria-hidden])')).toHaveCount(14);

@@ -42,8 +42,12 @@ final class MarqueeBlockTest extends WP_UnitTestCase {
 			. '</section>';
 	}
 
-	/** Interactivity directives are WordPress-only attributes; R4 normalisation compares the rest. */
+	/**
+	 * Interactivity directives are WordPress-only attributes, and so is the toggle's `hidden` (printed until the module
+	 * starts, fix round 1 M5: without JavaScript the toggle could do nothing); R4 normalisation compares the rest.
+	 */
 	private static function withoutDirectives( string $html ): string {
+		$html = (string) preg_replace( '/(<button type="button" class="fo-icon-btn ish-marquee__toggle") hidden/', '$1', $html );
 		return (string) preg_replace( '/\sdata-wp-[a-z-]+(?:="[^"]*"|=\'[^\']*\')?/', '', $html );
 	}
 
@@ -51,8 +55,12 @@ final class MarqueeBlockTest extends WP_UnitTestCase {
 		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/marquee' );
 		$this->assertNotNull( $type );
 		$this->assertSame( 3, $type->api_version );
-		$this->assertSame( 'Categories we shoot', $type->attributes['label']['default'] );
+		// Fix round 1 M4: an empty default, so render() uses the translated "Categories we shoot".
+		$this->assertSame( '', $type->attributes['label']['default'] );
 		$this->assertTrue( $type->supports['inserter'], 'a whole section: offered in the inserter' );
+		// Fix round 1 M6: render() prints no wrapper attributes, so the inspector offers no class field that does nothing.
+		$this->assertFalse( $type->supports['customClassName'] ?? true, 'no Additional CSS class field' );
+		$this->assertFalse( $type->supports['className'] ?? true, 'no generated class' );
 		$this->assertTrue( $type->supports['interactivity'] );
 		$this->assertNotEmpty( $type->editor_script_handles, 'the editor needs an editorScript' );
 		$this->assertNotEmpty( $type->view_script_module_ids, 'motion comes from an Interactivity API module' );
@@ -107,6 +115,28 @@ final class MarqueeBlockTest extends WP_UnitTestCase {
 		self::seedTerms();
 		$html = do_blocks( '<!-- wp:ishot/marquee {"label":"What we shoot"} /-->' );
 		$this->assertStringContainsString( '<section class="fo-marquee is-paused" aria-label="What we shoot"', $html );
+	}
+
+	/** Fix round 1 M5: without JavaScript the toggle could do nothing, so it is printed hidden until the module starts. */
+	public function test_the_toggle_is_printed_hidden_until_the_module_starts(): void {
+		$tags = new \WP_HTML_Tag_Processor( Marquee::render( self::WORDS, '' ) );
+		$tags->next_tag( 'button' );
+		$this->assertTrue( $tags->get_attribute( 'hidden' ), 'hidden without JavaScript' );
+		$view = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/marquee/view.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local plugin file.
+		$this->assertMatchesRegularExpression( '/removeAttribute\(\s*\'hidden\'\s*\)/', $view, 'the module reveals it when it starts' );
+	}
+
+	/** Fix round 1 M4: the block's default label is the translated string. */
+	public function test_the_default_label_is_translated(): void {
+		self::seedTerms();
+		$translate = static fn( string $t, string $text, string $domain ): string => ( 'ishot-blocks' === $domain && 'Categories we shoot' === $text ) ? 'Catégories photographiées' : $t;
+		add_filter( 'gettext', $translate, 10, 3 );
+		try {
+			$html = do_blocks( '<!-- wp:ishot/marquee /-->' );
+		} finally {
+			remove_filter( 'gettext', $translate, 10 );
+		}
+		$this->assertStringContainsString( 'aria-label="Catégories photographiées"', $html );
 	}
 
 	public function test_an_empty_label_falls_back_to_the_default(): void {

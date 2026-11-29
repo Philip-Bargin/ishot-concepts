@@ -74,6 +74,10 @@ body { margin: 0; }
 /* The menu sheet is printed hidden; .fo-menu's display: grid would otherwise beat [hidden]. */
 .fo-menu[hidden] { display: none; }
 
+/* The marquee toggle is printed hidden until its module starts (ishot/marquee, no JavaScript = no dead control);
+   bundle.css `.fo-icon-btn { display: inline-grid }` would otherwise beat [hidden]. */
+.ish-marquee__toggle[hidden] { display: none; }
+
 /* Page gutters grow with the viewport (theme.json sets the mobile value). `html body` outranks core's body rule. */
 @media (min-width: 768px) {
 	html body { --wp--style--root--padding-left: var(--gutter-tablet); --wp--style--root--padding-right: var(--gutter-tablet); }

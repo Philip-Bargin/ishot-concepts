@@ -18,7 +18,8 @@ registerBlockType( metadata.name, {
 						__nextHasNoMarginBottom
 						__next40pxDefaultSize
 						label={ __( 'Section label (read by screen readers)', 'ishot-blocks' ) }
-						help={ __( 'The words come from the portfolio categories.', 'ishot-blocks' ) }
+						help={ __( 'The words come from the portfolio categories. Leave empty for the default name.', 'ishot-blocks' ) }
+						placeholder={ __( 'Categories we shoot', 'ishot-blocks' ) }
 						value={ attributes.label }
 						onChange={ ( label ) => setAttributes( { label } ) }
 					/>

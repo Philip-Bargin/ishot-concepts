@@ -303,6 +303,12 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( '<dl class="wp-block-group ish-stats" style="--n:5"></dl>', ishot_theme_render_group( '<dl class="wp-block-group ish-stats" style="--n:5"></dl>', $block ), 'an own --n is kept' );
 	}
 
+	/** Fix round 1 M5: the marquee toggle printed `hidden` until its module starts must stay hidden (.fo-icon-btn sets display). */
+	public function test_theme_css_keeps_a_hidden_marquee_toggle_hidden(): void {
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertMatchesRegularExpression( '/\.ish-marquee__toggle\[hidden\]\s*\{\s*display: none;\s*\}/', $css );
+	}
+
 	public function test_theme_css_lets_the_cta_button_paragraph_generate_no_box(): void {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
 		$this->assertMatchesRegularExpression( '/\.fo-cta > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}/', $css );
