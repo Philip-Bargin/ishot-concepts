@@ -70,3 +70,37 @@ function ishot_theme_render_title_paragraph( string $content, array $block ): st
 	return $optional ? '' : $content;
 }
 add_filter( 'render_block_core/paragraph', 'ishot_theme_render_title_paragraph', 10, 2 );
+
+/**
+ * The attachments imported from the prototype under `photo:{key}` (the iShot Booking importer's key meta), in the order
+ * of $keys; a key with no imported photo is left out, and a key imported twice gives its oldest attachment. Empty when
+ * the iShot Booking plugin (which owns the importer) is not active. Used by the home-hero pattern (Task 2.2).
+ *
+ * @param list<string> $keys Photo keys as in src/assets.js (`phoneBirthday`, ...).
+ * @return list<int>
+ */
+function ishot_theme_imported_photo_ids( array $keys ): array {
+	if ( ! class_exists( '\IShot\Booking\Content\Importer' ) ) {
+		return array();
+	}
+	$ids = array();
+	foreach ( $keys as $key ) {
+		$found = get_posts(
+			array(
+				'post_type'        => 'attachment',
+				'post_status'      => 'inherit',
+				'posts_per_page'   => 1,
+				'fields'           => 'ids',
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'meta_key'         => \IShot\Booking\Content\Importer::KEY_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one lookup per hero photo (four), when the pattern is read.
+				'meta_value'       => 'photo:' . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same lookup, by value.
+				'suppress_filters' => true,
+			)
+		);
+		if ( array() !== $found ) {
+			$ids[] = (int) $found[0];
+		}
+	}
+	return $ids;
+}

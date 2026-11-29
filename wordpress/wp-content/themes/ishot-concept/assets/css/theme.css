@@ -169,3 +169,12 @@ body { margin: 0; }
 	margin: 0;
 	flex-grow: 0;
 }
+
+/* Photo hero (ishot/hero-slideshow, Task 2.2): theme.json prints `h1, h2, …, h6 { color: ink }` (0,0,1), which would
+   beat inheritance inside the hero (navy title on the photo). In the prototype the hero title inherits .fo-hero's
+   on-photo colour (bundle.css `.fo-hero { color: var(--on-photo) }`). Same specificity reasoning as the band rule above. */
+:where(.fo-hero) :is(h1, h2, h3, h4, h5, h6):not(svg) { color: inherit; }
+
+/* The slideshow controls are printed hidden until the block's module starts (without JavaScript they could do nothing,
+   as the marquee toggle above); app.css `.ish-hero__controls { display: flex }` would otherwise beat [hidden]. */
+.ish-hero__controls[hidden] { display: none; }

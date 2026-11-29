@@ -1,7 +1,8 @@
 <?php
 /**
- * The base templates (index, page, single, 404, search), the `page-title` pattern and the document
- * title. Reference: src/App.jsx (App, NotFound) and src/components/ui.jsx (PageTitle) at 50e60f4.
+ * The base templates (index, page, single, 404, search), the minimal front page (Task 2.2, E-2), the `page-title`
+ * and `home-hero` patterns and the document title. Reference: src/App.jsx (App, NotFound),
+ * src/components/ui.jsx (PageTitle) and src/pages/Home.jsx:36-52 at eafae59.
  *
  * @package IShot\Theme
  */
@@ -9,12 +10,13 @@
 use IShot\Blocks\Tests\Support\MarkupNormaliser;
 use IShot\Blocks\Tests\Support\ValidBlockMarkup;
 use IShot\Booking\Content\Fields;
+use IShot\Booking\Content\Importer;
 
 /** Every template is header part + main#main[tabindex=-1] + footer part inside .fo-root.ish-app. */
 final class TemplatesTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
 
-	private const TEMPLATES = array( '404', 'index', 'page', 'search', 'single' );
+	private const TEMPLATES = array( '404', 'front-page', 'index', 'page', 'search', 'single' );
 
 	private const LEAD = 'The page you\'re looking for has moved or never existed.';
 
@@ -28,7 +30,16 @@ final class TemplatesTest extends WP_UnitTestCase {
 		add_filter( 'status_header', array( $this, 'record_status' ), 10, 2 );
 	}
 
+	/** @var array<string, WP_Block_Type|null> Block types a test unregistered, restored in tear_down(). */
+	private array $unregistered = array();
+
 	public function tear_down(): void {
+		foreach ( $this->unregistered as $type ) {
+			if ( $type instanceof WP_Block_Type ) {
+				register_block_type( $type );
+			}
+		}
+		$this->unregistered = array();
 		remove_filter( 'status_header', array( $this, 'record_status' ), 10 );
 		unset( $GLOBALS['_wp_current_template_id'], $GLOBALS['_wp_current_template_content'] );
 		parent::tear_down();
@@ -53,6 +64,8 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->go_to( $url );
 		if ( is_404() ) {
 			get_404_template();
+		} elseif ( is_front_page() ) {
+			get_front_page_template();
 		} elseif ( is_search() ) {
 			get_search_template();
 		} elseif ( is_page() ) {
@@ -91,7 +104,7 @@ final class TemplatesTest extends WP_UnitTestCase {
 		return $el ? (string) $el->ownerDocument->saveHTML( $el ) : '';
 	}
 
-	public function test_the_theme_ships_the_five_base_templates(): void {
+	public function test_the_theme_ships_the_base_templates_and_the_front_page(): void {
 		$files = array_map( static fn( $f ) => basename( $f, '.html' ), (array) glob( get_theme_file_path( 'templates/*.html' ) ) );
 		sort( $files );
 		$this->assertSame( self::TEMPLATES, $files );
@@ -341,5 +354,135 @@ final class TemplatesTest extends WP_UnitTestCase {
 		foreach ( self::TEMPLATES as $slug ) {
 			$this->assertStringNotContainsString( 'blockGap', self::source( $slug ), $slug );
 		}
+	}
+
+	/** The importer keys of the Home slides, in the prototype's order (Home.jsx:14). */
+	private const HOME_SLIDES = array( 'phoneBirthday', 'gownStair', 'graduate', 'denimSmile' );
+
+	/**
+	 * Attachments imported under photo:{key}, as the prototype importer marks them.
+	 *
+	 * @param list<string> $keys Photo keys.
+	 * @return array<string, int>
+	 */
+	private function importPhotos( array $keys ): array {
+		$ids = array();
+		foreach ( $keys as $key ) {
+			$ids[ $key ] = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/33772.jpg' );
+			update_post_meta( $ids[ $key ], Importer::KEY_META, 'photo:' . $key );
+		}
+		return $ids;
+	}
+
+	/** The home-hero pattern's block markup as its file prints it now (the registry caches the first include). */
+	private static function homeHero(): string {
+		ob_start();
+		include get_theme_file_path( 'patterns/home-hero.php' );
+		return (string) ob_get_clean();
+	}
+
+	public function test_front_page_is_the_frame_with_the_home_hero_pattern_in_main(): void {
+		$source = self::source( 'front-page' );
+		$this->assertMatchesRegularExpression( '#<main id="main" class="wp-block-group"><!-- wp:pattern \{"slug":"ishot-concept/home-hero"\} /--></main>#', $source, 'main holds the hero pattern and nothing else (E-1: no other section, no spacing)' );
+	}
+
+	public function test_the_front_page_prints_one_h1_inside_main_in_the_hero(): void {
+		$html = $this->request( home_url( '/' ) );
+
+		$this->assertTrue( is_front_page() );
+		$this->assertSame( get_stylesheet() . '//front-page', $GLOBALS['_wp_current_template_id'] );
+		$xpath = self::dom( $html );
+		$this->assertSame( 1, $xpath->query( '//h1' )->length, 'one h1 on the page (E-2)' );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]//h1' )->length, 'inside main#main' );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]/section[contains(concat(" ", @class, " "), " fo-hero ")]' )->length, 'the hero is a direct child of main' );
+		$this->assertSame( 'iShot Concept', trim( (string) preg_replace( '/\s+/', ' ', $xpath->query( '//main//h1' )->item( 0 )->textContent ) ) );
+		$this->assertSame( 1, $xpath->query( '//main/*' )->length, 'no other section (E-1)' );
+	}
+
+	public function test_the_front_page_is_used_whatever_the_reading_setting(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Home',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page );
+		$this->request( home_url( '/' ) );
+		$this->assertSame( get_stylesheet() . '//front-page', $GLOBALS['_wp_current_template_id'] );
+	}
+
+	public function test_home_hero_pattern_is_hidden_from_the_inserter_and_holds_valid_blocks(): void {
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'ishot-concept/home-hero' );
+		$this->assertIsArray( $pattern );
+		$this->assertFalse( $pattern['inserter'] );
+		$this->assertValidBlockMarkup( self::homeHero(), 'patterns/home-hero.php' );
+	}
+
+	public function test_home_hero_pattern_carries_the_prototype_copy(): void {
+		$blocks = parse_blocks( self::homeHero() );
+		$this->assertCount( 1, $blocks );
+		$this->assertSame( 'ishot/hero-slideshow', $blocks[0]['blockName'] );
+		$attrs = $blocks[0]['attrs'];
+		$this->assertSame( 'slideshow', $attrs['variant'] );
+		$this->assertSame( 'Monrovia · Liberia', $attrs['eyebrow'] );
+		$this->assertSame( array( 'iShot', 'Concept' ), $attrs['titleLines'] );
+		$this->assertSame( 'Premium photography that turns your moments into timeless visual stories.', $attrs['tagline'] );
+		$this->assertSame(
+			array(
+				'text' => 'Book a session',
+				'url'  => '/book/',
+			),
+			$attrs['primary']
+		);
+		$this->assertSame(
+			array(
+				'text' => 'View gallery',
+				'url'  => '/portfolio/',
+			),
+			$attrs['secondary']
+		);
+	}
+
+	public function test_home_hero_pattern_finds_the_slides_by_importer_key_in_the_prototype_order(): void {
+		$ids = $this->importPhotos( array_reverse( self::HOME_SLIDES ) );
+		$this->importPhotos( array( 'redFurSofa' ) );
+		$attrs = parse_blocks( self::homeHero() )[0]['attrs'];
+		$this->assertSame( array_map( static fn( string $k ): int => $ids[ $k ], self::HOME_SLIDES ), $attrs['slides'] );
+	}
+
+	public function test_home_hero_pattern_skips_missing_photos_and_prints_no_slides_without_any(): void {
+		$attrs = parse_blocks( self::homeHero() )[0]['attrs'];
+		$this->assertSame( array(), $attrs['slides'] ?? array(), 'nothing imported: no slides' );
+
+		$ids   = $this->importPhotos( array( 'graduate' ) );
+		$attrs = parse_blocks( self::homeHero() )[0]['attrs'];
+		$this->assertSame( array( $ids['graduate'] ), $attrs['slides'] );
+	}
+
+	public function test_imported_photo_ids_returns_the_oldest_attachment_per_key(): void {
+		$first  = $this->importPhotos( array( 'graduate' ) );
+		$second = $this->importPhotos( array( 'graduate' ) );
+		$this->assertSame( array( $first['graduate'] ), ishot_theme_imported_photo_ids( array( 'graduate', 'nope' ) ) );
+		$this->assertNotSame( $first['graduate'], $second['graduate'] );
+	}
+
+	public function test_without_ishot_blocks_the_front_page_degrades_to_header_main_footer(): void {
+		$this->unregistered['ishot/hero-slideshow'] = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/hero-slideshow' );
+		unregister_block_type( 'ishot/hero-slideshow' );
+
+		$xpath    = self::dom( do_blocks( self::source( 'front-page' ) ) );
+		$root     = $xpath->query( '/html/body/div' )->item( 0 );
+		$children = array_values( array_filter( iterator_to_array( $root->childNodes ), static fn( $n ) => $n instanceof DOMElement ) );
+		$this->assertSame( array( 'div', 'main', 'div' ), array_map( static fn( $n ) => $n->tagName, $children ) );
+		$this->assertSame( 0, $xpath->query( '//main/*' )->length, 'the unsupported hero prints nothing' );
+		$this->assertSame( 1, $xpath->query( '//header' )->length );
+		$this->assertSame( 1, $xpath->query( '//footer' )->length );
+	}
+
+	public function test_theme_css_lets_the_hero_title_inherit_and_hides_the_controls_until_the_module_starts(): void {
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertStringContainsString( ':where(.fo-hero) :is(h1, h2, h3, h4, h5, h6):not(svg) { color: inherit; }', $css );
+		$this->assertMatchesRegularExpression( '#\.ish-hero__controls\[hidden\]\s*\{\s*display: none;\s*\}#', $css );
 	}
 }
