@@ -30,7 +30,7 @@ export const contextOptions = (width, { motion = false } = {}) => ({
 });
 
 // Every animation and transition at zero duration, caret hidden, scroll reveals shown, marquee frozen.
-const FREEZE_CSS = `
+export const FREEZE_CSS = `
 *, *::before, *::after {
   animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
   transition-duration: 0s !important; transition-delay: 0s !important;
@@ -72,20 +72,44 @@ export async function waitForAnimations(page, timeoutMs = 3000) {
   }, timeoutMs);
 }
 
-/** Runs before page scripts: theme, freeze stylesheet. */
-function initScript({ theme, themeKey, css }) {
+/**
+ * Runs before page scripts: theme, freeze stylesheet. An init script runs when the document is created, before the
+ * parser has made <html>: document.documentElement is still null (Task 2.1c re-review N1: appending to it threw, so the
+ * freeze never applied on either target). The stylesheet goes in as soon as the root element exists, which is still
+ * before any page script or stylesheet; a style element anywhere in the tree applies.
+ */
+export function initScript({ theme, themeKey, css }) {
   try {
     localStorage.setItem(themeKey, theme);
   } catch {
     /* storage unavailable */
   }
-  const style = document.createElement('style');
-  style.setAttribute('data-visual-freeze', '');
-  style.textContent = css;
-  document.documentElement.appendChild(style);
+  const addFreeze = () => {
+    const root = document.documentElement;
+    if (!root) return false;
+    if (!document.querySelector('style[data-visual-freeze]')) {
+      const style = document.createElement('style');
+      style.setAttribute('data-visual-freeze', '');
+      style.textContent = css;
+      root.appendChild(style);
+    }
+    return true;
+  };
+  if (!addFreeze()) {
+    const observer = new MutationObserver(() => {
+      if (addFreeze()) observer.disconnect();
+    });
+    observer.observe(document, { childList: true });
+  }
   document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.dataset.theme = theme;
   });
+}
+
+/** Throws unless the freeze stylesheet is in the loaded page (a silent init-script failure must not pass unnoticed). */
+export async function assertFrozen(page, url) {
+  const present = await page.evaluate(() => !!document.querySelector('style[data-visual-freeze]'));
+  if (!present) throw new Error(`Freeze stylesheet missing at ${url}`);
 }
 
 async function settle(page, viewportHeight) {
@@ -126,6 +150,7 @@ export async function openState(page, { url, width, theme, motion = false }) {
   // prototype: wait for the lazy route chunk (Suspense fallback gone); harmless where the class is absent
   await page.waitForSelector('.ish-loading', { state: 'detached' });
   await page.waitForLoadState('networkidle');
+  await assertFrozen(page, url);
 
   // slideshow must be on slide 1 (it starts paused under reduced motion)
   const slides = await page.$$eval('.ish-slide', (els) => els.map((e) => e.classList.contains('is-active')));

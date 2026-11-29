@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMasks, contextOptions, openState, waitForAnimations } from './capture.mjs';
+import { chromium } from '@playwright/test';
+import { FREEZE_CSS, applyMasks, assertFrozen, contextOptions, initScript, openState, waitForAnimations } from './capture.mjs';
 
 // A stand-in for a Playwright page that records the calls applyMasks makes.
 function fakePage({ paintDelay = 20 } = {}) {
@@ -84,4 +85,38 @@ test('motion: openState emulates the asked reduced-motion preference and keeps t
     assert.deepEqual(calls[0], ['emulateMedia', expected]);
     assert.match(calls[1][1], /\.fo-marquee__track \{ animation-play-state: paused !important; \}/, 'the track stays frozen');
   }
+});
+
+// Real browser (Task 2.1c re-review N1): the init script once threw on a null documentElement, so no page had the freeze.
+test('freeze: the stylesheet is in place before page scripts run and zeroes transitions and animations', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(initScript, { theme: 'dark', themeKey: 'ishot-theme', css: FREEZE_CSS });
+    const html = `<!doctype html><html><head>
+      <script>window.__seenByHeadScript = !!document.querySelector('style[data-visual-freeze]');</script>
+      <style>.t { transition: opacity 2s 1s; } .a { animation: spin 5s infinite; } @keyframes spin { to { transform: rotate(1turn); } }</style>
+      </head><body><div class="t">t</div><div class="a">a</div><div class="fo-reveal" style="opacity:0">r</div></body></html>`;
+    await page.goto(`data:text/html,${encodeURIComponent(html)}`);
+    await assertFrozen(page, 'data:');
+    const probe = await page.evaluate(() => {
+      const cs = (sel) => getComputedStyle(document.querySelector(sel));
+      return {
+        count: document.querySelectorAll('style[data-visual-freeze]').length,
+        headScript: window.__seenByHeadScript,
+        transition: [cs('.t').transitionDuration, cs('.t').transitionDelay],
+        animation: [cs('.a').animationDuration, cs('.a').animationIterationCount],
+        reveal: cs('.fo-reveal').opacity,
+        theme: document.documentElement.dataset.theme,
+      };
+    });
+    assert.deepEqual(probe, { count: 1, headScript: true, transition: ['0s', '0s'], animation: ['0s', '1'], reveal: '1', theme: 'dark' });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('freeze: assertFrozen throws when the stylesheet is missing', async () => {
+  const page = { evaluate: async () => false };
+  await assert.rejects(assertFrozen(page, 'http://x/'), /Freeze stylesheet missing at http:\/\/x\//);
 });
