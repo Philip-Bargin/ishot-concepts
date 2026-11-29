@@ -97,7 +97,8 @@ export const ROOT = 'component-root';
 export const ACTIONS = {
   // The row is playing (the WordPress module has hydrated; the prototype mounts playing) and its pause toggle shows.
   // Then the track's animation is paused at its start, so both sides are captured at the same frame: the freeze
-  // stylesheet cannot be relied on here (it was found missing from the WordPress page, Task 2.1c fix round 1).
+  // stylesheet is not relied on here (until 9e8c7d9 it applied on neither target; under reduced motion its durations
+  // are also outranked inside .fo-root), so the frame is pinned explicitly.
   'marquee-playing': async (page) => {
     await page.locator('main .fo-marquee:not(.is-paused) .ish-marquee__toggle[aria-label="Pause scrolling categories"]').waitFor({ state: 'visible' });
     await page.evaluate(() => {

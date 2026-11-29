@@ -29,7 +29,9 @@ export const contextOptions = (width, { motion = false } = {}) => ({
   serviceWorkers: 'block',
 });
 
-// Every animation and transition at zero duration, caret hidden, scroll reveals shown, marquee frozen.
+// Zero delays, zero animation and transition durations (under reduced motion the design system's own
+// `.fo-root *` 1ms rule, bundle.css, is more specific and keeps 1ms inside .fo-root), caret hidden, scroll reveals
+// shown, marquee frozen. Every rule is !important, so where the style sits in the document does not matter.
 export const FREEZE_CSS = `
 *, *::before, *::after {
   animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
@@ -76,7 +78,8 @@ export async function waitForAnimations(page, timeoutMs = 3000) {
  * Runs before page scripts: theme, freeze stylesheet. An init script runs when the document is created, before the
  * parser has made <html>: document.documentElement is still null (Task 2.1c re-review N1: appending to it threw, so the
  * freeze never applied on either target). The stylesheet goes in as soon as the root element exists, which is still
- * before any page script or stylesheet; a style element anywhere in the tree applies.
+ * before any page script runs (observer callbacks are microtasks, which the parser runs before each script); a style
+ * element anywhere in the tree applies.
  */
 export function initScript({ theme, themeKey, css }) {
   try {

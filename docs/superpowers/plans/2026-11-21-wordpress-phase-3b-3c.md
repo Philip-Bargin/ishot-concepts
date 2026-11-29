@@ -160,7 +160,7 @@ The goal is a result that is repeatable on any machine and in CI, and that separ
 **5.1 Controlled rendering (both prototype and WordPress)**
 - The same Playwright version and bundled Chromium (pinned in `package-lock.json`), device scale factor 1, fixed viewports 375×812, 768×1024 and 1440×900, locale `en-US`, timezone `Africa/Monrovia`.
 - Fonts: both sides use the same self-hosted woff2 files. Capture waits for `document.fonts.ready`.
-- Motion: `reducedMotion: 'reduce'`, plus an injected stylesheet that sets every animation and transition duration to 0 and hides the caret. The slideshow is frozen on slide 1; marquee paused.
+- Motion: `reducedMotion: 'reduce'`, plus an injected stylesheet that sets every animation and transition duration to 0 and hides the caret. The slideshow is frozen on slide 1; marquee paused. **Note 2026-11-29:** until `9e8c7d9` the stylesheet was never applied (it was appended before `<html>` existed); it is now inserted once the root exists, and every capture asserts it is present. Under reduced motion the design system's `.fo-root *` 1ms rule is more specific, so inside `.fo-root` durations are 1ms rather than 0; delays are 0.
 - Images: lazy images are forced to load and awaited (`img.decode()`) before capture.
 - Content: WordPress is seeded with `npm run wp:import` from the same `src/data.js` and image files, so the content is identical.
 - Dynamic content (current date, "today" in calendars, the footer year, booking availability) is fixed with Playwright's clock (`2026-11-23T09:00Z`) or masked, with each mask listed in `tests/visual/masks.js`.

@@ -88,7 +88,7 @@ test('motion: openState emulates the asked reduced-motion preference and keeps t
 });
 
 // Real browser (Task 2.1c re-review N1): the init script once threw on a null documentElement, so no page had the freeze.
-test('freeze: the stylesheet is in place before page scripts run and zeroes transitions and animations', async () => {
+test('freeze: the stylesheet is in place before page scripts run and zeroes transitions and animations', { timeout: 60000 }, async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -119,4 +119,32 @@ test('freeze: the stylesheet is in place before page scripts run and zeroes tran
 test('freeze: assertFrozen throws when the stylesheet is missing', async () => {
   const page = { evaluate: async () => false };
   await assert.rejects(assertFrozen(page, 'http://x/'), /Freeze stylesheet missing at http:\/\/x\//);
+});
+
+test('freeze: initScript adds one stylesheet when the root already exists', { timeout: 60000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`data:text/html,${encodeURIComponent('<!doctype html><p>x</p>')}`);
+    const arg = { theme: 'light', themeKey: 'ishot-theme', css: FREEZE_CSS };
+    await page.evaluate(`(${initScript})(${JSON.stringify(arg)}); (${initScript})(${JSON.stringify(arg)});`);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('style[data-visual-freeze]').length), 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('freeze: openState refuses a page without the freeze stylesheet', async () => {
+  const page = {
+    setViewportSize: async () => {},
+    emulateMedia: async () => {},
+    clock: { setFixedTime: async () => {} },
+    addInitScript: async () => {},
+    goto: async () => {},
+    waitForSelector: async () => {},
+    waitForLoadState: async () => {},
+    evaluate: async () => false,
+    $$eval: async () => [],
+  };
+  await assert.rejects(openState(page, { url: 'http://wp/', width: 375, theme: 'light' }), /Freeze stylesheet missing at http:\/\/wp\//);
 });
