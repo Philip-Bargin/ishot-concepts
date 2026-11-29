@@ -1,0 +1,63 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/hero-slideshow",
+	"title": "Photo hero",
+	"category": "media",
+	"description": "The full-screen photo hero with the page's one main heading: a slideshow (pause button and dots; it stops itself after 5 minutes and never moves for visitors who prefer reduced motion) or one static image. A whole section, so it is offered in the inserter.",
+	"keywords": [ "hero", "slideshow", "carousel", "banner" ],
+	"attributes": {
+		"variant": {
+			"type": "string",
+			"enum": [ "slideshow", "static" ],
+			"default": "slideshow"
+		},
+		"slides": {
+			"type": "array",
+			"items": { "type": "integer" },
+			"default": [],
+			"role": "content"
+		},
+		"label": {
+			"type": "string",
+			"default": ""
+		},
+		"eyebrow": {
+			"type": "string",
+			"default": "",
+			"role": "content"
+		},
+		"titleLines": {
+			"type": "array",
+			"items": { "type": "string" },
+			"default": [],
+			"role": "content"
+		},
+		"tagline": {
+			"type": "string",
+			"default": "",
+			"role": "content"
+		},
+		"primary": {
+			"type": "object",
+			"default": { "text": "", "url": "" },
+			"role": "content"
+		},
+		"secondary": {
+			"type": "object",
+			"default": { "text": "", "url": "" },
+			"role": "content"
+		}
+	},
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": true,
+		"interactivity": true
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
+}
