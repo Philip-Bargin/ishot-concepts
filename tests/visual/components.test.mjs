@@ -229,3 +229,38 @@ test('actions: marquee-playing waits until the row plays and its toggle shows, t
   }
   assert.deepEqual({ paused: anim.paused, currentTime: anim.currentTime }, { paused: true, currentTime: 0 });
 });
+
+test('components: the hero rows (Task 2.2) compare the Home hero on / and the static Creative hero on its fixture', () => {
+  const pick = (name) => {
+    const c = COMPONENTS.find((x) => x.name === name);
+    assert.ok(c, name);
+    return { task: c.task, prototypePath: c.prototypePath, prototypeRoot: c.prototypeRoot, wpPath: c.wpPath, wpRoot: c.wpRoot, landmarks: c.landmarks, motion: c.motion, action: c.action, checks: c.checks };
+  };
+  const base = { task: '2.2', prototypeRoot: 'main .fo-hero', wpRoot: 'main .fo-hero', landmarks: 'hero', motion: undefined, action: undefined, checks: undefined };
+  assert.deepEqual(pick('hero'), { ...base, prototypePath: '/', wpPath: '/' });
+  assert.deepEqual(pick('hero-static'), { ...base, prototypePath: '/creative-direction', wpPath: '/ishot-fixtures/hero-static/' });
+});
+
+test("landmarks: the 'hero' set adds the hero's own parts to the generic component list", () => {
+  const specs = componentLandmarksFor('hero');
+  const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+  for (const [name, selector] of [
+    ['hero-media', '.fo-hero__media'],
+    ['hero-body', '.fo-hero__body'],
+    ['hero-inner', '.ish-hero__inner'],
+    ['hero-row', '.fo-hero__row'],
+    ['tagline', '.ish-hero__tagline'],
+    ['slide', '.ish-slide'],
+    ['cover', '.ish-cover'],
+    ['hero-actions', '.ish-actions'],
+    ['hero-controls', '.ish-hero__controls'],
+    ['dots', '.fo-dots'],
+  ]) {
+    assert.ok(byName[name], name);
+    assert.equal(byName[name].selector, selector, name);
+  }
+  assert.equal(byName.tagline.text, true);
+  assert.equal(byName.slide.all, true);
+  assert.equal(byName.cover.all, true);
+  assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});

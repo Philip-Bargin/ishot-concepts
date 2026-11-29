@@ -89,6 +89,20 @@ export const COMPONENTS = [
     motion: true,
     action: 'marquee-playing',
   },
+  // Task 2.2: the photo hero. The Home hero is compared on the real front page (front-page.html, home-hero pattern;
+  // the module starts paused under the gate's reduced motion, as the prototype); the static Creative hero on its fixture.
+  ...[
+    ['hero', '/', '/'],
+    ['hero-static', '/creative-direction', '/ishot-fixtures/hero-static/'],
+  ].map(([name, prototypePath, wpPath]) => ({
+    name,
+    task: '2.2',
+    prototypePath,
+    prototypeRoot: 'main .fo-hero',
+    wpPath,
+    wpRoot: 'main .fo-hero',
+    landmarks: 'hero',
+  })),
 ];
 
 export const ROOT = 'component-root';

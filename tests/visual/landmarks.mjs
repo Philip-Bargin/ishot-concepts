@@ -113,6 +113,20 @@ export const COMPONENT_EXTRAS = {
     L('contact-label', '.ish-contact-list .h5', { all: true, text: true }),
     L('contact-line', '.ish-contact-list .small', { all: true, text: true }),
   ],
+  // Task 2.2 hero (HeroSlideshow.jsx, Home.jsx:36-52, Creative.jsx:16-42): the full-bleed media box and its slides and
+  // images, the body and the container-aligned inner grid, the tagline row and its actions, and the slideshow controls.
+  hero: [
+    L('hero-media', '.fo-hero__media'),
+    L('slide', '.ish-slide', { all: true }),
+    L('cover', '.ish-cover', { all: true }),
+    L('hero-body', '.fo-hero__body'),
+    L('hero-inner', '.ish-hero__inner'),
+    L('hero-row', '.fo-hero__row'),
+    L('tagline', '.ish-hero__tagline', { text: true }),
+    L('hero-actions', '.ish-actions'),
+    L('hero-controls', '.ish-hero__controls'),
+    L('dots', '.fo-dots'),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare
