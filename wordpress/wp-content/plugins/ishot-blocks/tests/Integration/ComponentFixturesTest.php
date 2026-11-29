@@ -295,6 +295,42 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<!-- wp:image {"id":' . $this->photos['redFurSofa'] . ',"sizeSlug":"large","linkDestination":"none","className":"is-style-portrait"} -->', $content, 'Home.jsx:148' );
 	}
 
+	/** Task 2.2: Creative.jsx:16-42, the static hero with the Creative copy and the gownStair photo (by importer key). */
+	public function test_the_hero_static_page_is_the_static_hero_with_the_creative_copy_and_photo(): void {
+		$this->assertContains( 'gownStair', ComponentFixtures::photoKeys() );
+		self::exec( 'development', true, self::LOCAL );
+		$page = self::page( ComponentFixtures::PARENT . '/hero-static' );
+		$this->assertNotNull( $page );
+		$this->assertStringNotContainsString( '{{', $page->post_content, 'every token resolved' );
+		$blocks = array_values( array_filter( parse_blocks( $page->post_content ), static fn( $b ) => null !== $b['blockName'] ) );
+		$this->assertCount( 1, $blocks );
+		$this->assertSame( 'ishot/hero-slideshow', $blocks[0]['blockName'] );
+		$this->assertSame(
+			array(
+				'variant'    => 'static',
+				'slides'     => array( $this->photos['gownStair'] ),
+				'eyebrow'    => 'Creative direction',
+				'titleLines' => array( 'Ideas, directed into images' ),
+				'tagline'    => 'From mood and styling to set and story, we direct the whole creative so every frame is intentional.',
+				'primary'    => array(
+					'text' => 'Start a concept',
+					'url'  => '/book/?service=s4',
+				),
+			),
+			$blocks[0]['attrs']
+		);
+		$html = do_blocks( $page->post_content );
+		$this->assertStringContainsString( '<h1 class="ish-display-xl">Ideas, directed into images</h1>', $html );
+		$this->assertStringContainsString( 'class="ish-cover"', $html );
+		$this->assertStringNotContainsString( 'aria-roledescription', $html );
+	}
+
+	public function test_a_missing_hero_photo_skips_the_hero_static_page(): void {
+		delete_post_meta( $this->photos['gownStair'], Importer::KEY_META );
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertContains( 'hero-static (photo:gownStair not imported; run npm run wp:import)', $result['skipped'] );
+	}
+
 	public function test_a_second_run_creates_nothing_and_changes_nothing(): void {
 		self::exec( 'development', true, self::LOCAL );
 		$before = self::snapshot();

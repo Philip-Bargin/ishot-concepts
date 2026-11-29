@@ -35,7 +35,8 @@ final class ComponentFixtures {
 
 	/**
 	 * Slug => block markup. `{{image:KEY}}` becomes a core/image block of the attachment imported as photo:KEY
-	 * (alt "", the prototype's decorative use); `{{image:KEY|STYLE}}` adds the block style `is-style-STYLE`. Each Stage 2 task adds its own entries (tests/visual/components.mjs
+	 * (alt "", the prototype's decorative use); `{{image:KEY|STYLE}}` adds the block style `is-style-STYLE`;
+	 * `{{id:KEY}}` becomes that attachment's id (for a block attribute such as the hero's `slides`). Each Stage 2 task adds its own entries (tests/visual/components.mjs
 	 * holds the matching rows).
 	 */
 	public const PAGES = array(
@@ -279,6 +280,9 @@ final class ComponentFixtures {
 		'marquee'          => '<!-- wp:ishot/marquee /-->',
 		// Contact.jsx:193-218: the contact list in the first column of the prototype's split; the second column (the
 		// contact form, Stage 3) is empty, so the list keeps the prototype's column width.
+		// Task 2.2. Creative.jsx:16-42: the static hero with the Creative copy and photo (gownStair). The Home hero is
+		// compared on the real front page instead (templates/front-page.html, patterns/home-hero.php).
+		'hero-static'      => '<!-- wp:ishot/hero-slideshow {"variant":"static","slides":[{{id:gownStair}}],"eyebrow":"Creative direction","titleLines":["Ideas, directed into images"],"tagline":"From mood and styling to set and story, we direct the whole creative so every frame is intentional.","primary":{"text":"Start a concept","url":"/book/?service=s4"}} /-->',
 		'contact-list'     => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--content ish-split ish-split--top","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container fo-container--content ish-split ish-split--top"><!-- wp:group {"className":"ish-stack ish-stack--lg","layout":{"type":"default"}} -->
@@ -346,7 +350,7 @@ final class ComponentFixtures {
 	public static function photoKeys(): array {
 		$keys = array();
 		foreach ( self::PAGES as $markup ) {
-			preg_match_all( '/\{\{image:([A-Za-z0-9_-]+)(?:\|[a-z0-9-]+)?\}\}/', $markup, $m );
+			preg_match_all( '/\{\{(?:image|id):([A-Za-z0-9_-]+)(?:\|[a-z0-9-]+)?\}\}/', $markup, $m );
 			$keys = array_merge( $keys, $m[1] );
 		}
 		return array_values( array_unique( $keys ) );
@@ -561,21 +565,21 @@ final class ComponentFixtures {
 	}
 
 	/**
-	 * Replaces every {{image:KEY}} token, or names the first photo that is not imported.
+	 * Replaces every {{image:KEY}} and {{id:KEY}} token, or names the first photo that is not imported.
 	 *
 	 * @return string|array{missing: string}
 	 */
 	private static function resolve( string $template ): string|array {
 		$missing = '';
 		$markup  = preg_replace_callback(
-			'/\{\{image:([A-Za-z0-9_-]+)(?:\|([a-z0-9-]+))?\}\}/',
+			'/\{\{(image|id):([A-Za-z0-9_-]+)(?:\|([a-z0-9-]+))?\}\}/',
 			static function ( array $m ) use ( &$missing ): string {
-				$id = self::photo( $m[1] );
+				$id = self::photo( $m[2] );
 				if ( 0 === $id ) {
-					$missing = '' === $missing ? $m[1] : $missing;
+					$missing = '' === $missing ? $m[2] : $missing;
 					return '';
 				}
-				return self::imageBlock( $id, $m[2] ?? '' );
+				return 'id' === $m[1] ? (string) $id : self::imageBlock( $id, $m[3] ?? '' );
 			},
 			$template
 		);
