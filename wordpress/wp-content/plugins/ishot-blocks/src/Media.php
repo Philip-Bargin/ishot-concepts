@@ -40,21 +40,7 @@ final class Media {
 			return self::placeholder( $ratio );
 		}
 
-		$attr = array(
-			'sizes'    => $sizes,
-			'loading'  => $priority ? 'eager' : 'lazy',
-			'decoding' => 'async',
-		);
-		if ( $priority ) {
-			$attr['fetchpriority'] = 'high';
-		}
-		if ( null !== $alt ) {
-			$attr['alt'] = $alt;
-		}
-		$focus = self::focus( $attachment_id );
-		if ( null !== $focus ) {
-			$attr['style'] = 'object-position:' . $focus;
-		}
+		$attr = self::imageAttributes( $attachment_id, $sizes, $priority, $alt );
 
 		// Core adds a class list (attachment-large size-large wp-image-N) that the prototype's img
 		// does not have. Drop it for this attachment only, and always unhook, even on an exception.
@@ -74,6 +60,54 @@ final class Media {
 			return self::placeholder( $ratio );
 		}
 		return '<span class="fo-img ish-r-' . $ratio . '">' . $img . '</span>';
+	}
+
+	/**
+	 * A full-bleed `img.ish-cover` (no frame: the hero's `.fo-hero__media` box is the frame), as the prototype's hero
+	 * images (src/components/HeroSlideshow.jsx:52-61, src/pages/Creative.jsx:19-26 at eafae59): srcset from core,
+	 * `sizes="100vw"`, object-position from the `focus` meta, async decoding, and eager loading with high fetch
+	 * priority for the above-the-fold image only. '' when the id is not an image attachment.
+	 *
+	 * @param int         $attachment_id Attachment (image) ID.
+	 * @param bool        $priority      True for the first hero image: eager, high fetch priority; otherwise lazy.
+	 * @param string|null $alt           null = the attachment's own alt text; '' = decorative.
+	 */
+	public static function cover( int $attachment_id, bool $priority = false, ?string $alt = null ): string {
+		if ( $attachment_id <= 0 || ! wp_attachment_is_image( $attachment_id ) ) {
+			return '';
+		}
+		// The class given here replaces core's class list (attachment-large size-large), so no filter is needed.
+		$attr          = self::imageAttributes( $attachment_id, '100vw', $priority, $alt );
+		$attr['class'] = 'ish-cover';
+		return wp_get_attachment_image( $attachment_id, self::SIZE, false, $attr );
+	}
+
+	/**
+	 * The attributes both image helpers pass to wp_get_attachment_image().
+	 *
+	 * @param int         $attachment_id Attachment (image) ID.
+	 * @param string      $sizes         The img sizes attribute.
+	 * @param bool        $priority      Eager with high fetch priority, or lazy.
+	 * @param string|null $alt           null = the attachment's alt text.
+	 * @return array<string, string>
+	 */
+	private static function imageAttributes( int $attachment_id, string $sizes, bool $priority, ?string $alt ): array {
+		$attr = array(
+			'sizes'    => $sizes,
+			'loading'  => $priority ? 'eager' : 'lazy',
+			'decoding' => 'async',
+		);
+		if ( $priority ) {
+			$attr['fetchpriority'] = 'high';
+		}
+		if ( null !== $alt ) {
+			$attr['alt'] = $alt;
+		}
+		$focus = self::focus( $attachment_id );
+		if ( null !== $focus ) {
+			$attr['style'] = 'object-position:' . $focus;
+		}
+		return $attr;
 	}
 
 	/**

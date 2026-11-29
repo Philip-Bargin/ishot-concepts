@@ -159,6 +159,64 @@ final class MediaTest extends WP_UnitTestCase {
 		);
 	}
 
+	/** Task 2.2: the hero's full-bleed image (HeroSlideshow.jsx:42-62, Creative.jsx:18-27 at eafae59). */
+	public function test_cover_prints_a_bare_ish_cover_img_with_srcset_and_full_width_sizes(): void {
+		$html = Media::cover( $this->attachment );
+		$this->assertStringStartsWith( '<img ', $html, 'no frame around it: the hero media box is the frame' );
+		$this->assertStringContainsString( 'class="ish-cover"', $html );
+		$this->assertStringContainsString( 'srcset="', $html );
+		$this->assertMatchesRegularExpression( '/sizes="(auto, )?100vw"/', $html );
+		$this->assertStringNotContainsString( 'attachment-large', $html );
+		$this->assertStringNotContainsString( 'wp-image-', $html );
+	}
+
+	public function test_cover_takes_object_position_from_the_focus_meta(): void {
+		$this->assertStringContainsString( 'object-position:30% 20%', Media::cover( $this->attachment ) );
+		update_post_meta( $this->attachment, 'focus', 'center; color:red' );
+		$this->assertStringNotContainsString( 'object-position', Media::cover( $this->attachment ) );
+	}
+
+	public function test_cover_priority_is_eager_with_high_fetchpriority_and_async_decoding(): void {
+		$html = Media::cover( $this->attachment, true );
+		$this->assertStringContainsString( 'loading="eager"', $html );
+		$this->assertStringContainsString( 'fetchpriority="high"', $html );
+		$this->assertStringContainsString( 'decoding="async"', $html );
+	}
+
+	public function test_cover_is_lazy_by_default_without_fetchpriority(): void {
+		$html = Media::cover( $this->attachment );
+		$this->assertStringContainsString( 'loading="lazy"', $html );
+		$this->assertStringNotContainsString( 'fetchpriority', $html );
+		$this->assertStringContainsString( 'decoding="async"', $html );
+	}
+
+	public function test_cover_alt_defaults_to_the_attachment_alt_and_can_be_set(): void {
+		$this->assertStringContainsString( 'alt="A bride laughing"', Media::cover( $this->attachment ) );
+		$this->assertStringContainsString( 'alt=""', Media::cover( $this->attachment, false, '' ) );
+		$this->assertStringContainsString( 'alt="Custom &amp; more"', Media::cover( $this->attachment, false, 'Custom & more' ) );
+	}
+
+	public function test_cover_of_an_invalid_id_is_empty(): void {
+		$this->assertSame( '', Media::cover( 0 ) );
+		$this->assertSame( '', Media::cover( -3 ) );
+		$this->assertSame( '', Media::cover( 999999 ) );
+		$this->assertSame( '', Media::cover( self::factory()->post->create() ), 'a non-image post is not a photo' );
+	}
+
+	public function test_cover_matches_the_prototype_slide_image(): void {
+		// HeroSlideshow.jsx:52-61: slide 1 eager/high, the others lazy; alt and focus from the photo.
+		$first = '<img class="ish-cover" src="x" srcset="x" sizes="100vw" alt="A bride laughing" loading="eager" fetchpriority="high" decoding="async" style="object-position:30% 20%">';
+		$this->assertSame( $this->norm( $first ), $this->norm( Media::cover( $this->attachment, true ) ) );
+		$other = '<img class="ish-cover" src="x" srcset="x" sizes="100vw" alt="A bride laughing" loading="lazy" decoding="async" style="object-position:30% 20%">';
+		$this->assertSame( $this->norm( $other ), $this->norm( Media::cover( $this->attachment ) ) );
+	}
+
+	public function test_cover_keeps_its_class_through_the_page_output_filter(): void {
+		$html = wp_filter_content_tags( Media::cover( $this->attachment ), 'template' );
+		$this->assertStringContainsString( 'class="ish-cover"', $html );
+		$this->assertStringContainsString( 'loading="lazy"', $html );
+	}
+
 	public function test_every_booking_service_icon_renders_an_svg(): void {
 		$this->assertNotEmpty( \IShot\Booking\Content\Fields::ICONS );
 		foreach ( \IShot\Booking\Content\Fields::ICONS as $name ) {
