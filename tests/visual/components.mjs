@@ -9,6 +9,8 @@
 //   wpPath         WordPress path;   wpRoot         selector of the component root there
 //   landmarks      key into COMPONENT_EXTRAS (landmarks.mjs); 'component' = the generic COMPONENT_LANDMARKS
 //   action         optional interaction run before the probe (ACTIONS below), e.g. the lightbox state
+//   motion         optional; true captures without reduced motion (contextOptions / openState), for a state only those
+//                  visitors see (the marquee toggle). Its action must leave the page still (marquee-playing freezes the track).
 //   checks         optional, default ['A', 'C']; ['C'] = style gate only (count mismatches still fail)
 //   styleProps     optional extra computed properties read for check C, after landmarks.mjs STYLE_PROPS
 //                  (the reference must be regenerated for the component when they change)
@@ -74,12 +76,39 @@ export const COMPONENTS = [
     wpRoot: root,
     landmarks: 'section',
   })),
+  // Fix round 1 (spec I2): the marquee as visitors without reduced motion see it, playing, with its pause toggle shown
+  // (app.css hides the toggle under reduced motion, so the row above never sees it). The action freezes the track.
+  {
+    name: 'marquee-motion',
+    task: '2.1c',
+    prototypePath: '/',
+    prototypeRoot: 'main .fo-marquee',
+    wpPath: '/ishot-fixtures/marquee/',
+    wpRoot: 'main .fo-marquee',
+    landmarks: 'section',
+    motion: true,
+    action: 'marquee-playing',
+  },
 ];
 
 export const ROOT = 'component-root';
 
 /** Interactions run after the page settles and before the probe (captureComponent then waits for animations). */
 export const ACTIONS = {
+  // The row is playing (the WordPress module has hydrated; the prototype mounts playing) and its pause toggle shows.
+  // Then the track's animation is paused at its start, so both sides are captured at the same frame: the freeze
+  // stylesheet cannot be relied on here (it was found missing from the WordPress page, Task 2.1c fix round 1).
+  'marquee-playing': async (page) => {
+    await page.locator('main .fo-marquee:not(.is-paused) .ish-marquee__toggle[aria-label="Pause scrolling categories"]').waitFor({ state: 'visible' });
+    await page.evaluate(() => {
+      document.querySelectorAll('main .fo-marquee .fo-marquee__track').forEach((track) =>
+        track.getAnimations().forEach((a) => {
+          a.pause();
+          a.currentTime = 0;
+        })
+      );
+    });
+  },
   'open-first-tile': async (page) => {
     await page.locator('main .ish-tile').first().click();
     await page.locator('.fo-lightbox').first().waitFor({ state: 'visible' });

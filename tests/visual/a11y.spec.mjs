@@ -1,7 +1,8 @@
 // axe (WCAG 2.0/2.1/2.2 A/AA + best practice) on each state at 3 widths x 2 themes, menu closed and open.
 // Target and states follow the visual harness: VISUAL_TARGET=wp, VISUAL_BASE_URL, VISUAL_STATES. 0 violations is the gate.
 // VISUAL_SCOPE=component / VISUAL_COMPONENTS: axe on each component page instead (components.mjs; wpPath on wp,
-// prototypePath on the prototype), at rest and, for a component with an `action`, in that interactive state.
+// prototypePath on the prototype), at rest and, for a component with an `action`, in that interactive state; an entry
+// with `motion: true` runs without reduced motion, as its capture does.
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { openState, contextOptions, THEMES, VIEWPORTS, waitForAnimations } from './capture.mjs';
@@ -19,7 +20,7 @@ for (const component of COMPONENT_MODE ? ACTIVE_COMPONENTS : []) {
     for (const theme of THEMES) {
       for (const state of component.action ? ['rest', component.action] : ['rest']) {
         test(`axe [${TARGET}] component.${component.name}@${width}@${theme} ${state}`, async ({ browser }) => {
-          const context = await browser.newContext(contextOptions(width));
+          const context = await browser.newContext(contextOptions(width, { motion: component.motion }));
           try {
             const page = await context.newPage();
             const { path, root } = componentTarget(component);
@@ -28,7 +29,7 @@ for (const component of COMPONENT_MODE ? ACTIVE_COMPONENTS : []) {
             page.on('response', (r) => {
               if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) status = r.status();
             });
-            await openState(page, { url, width, theme });
+            await openState(page, { url, width, theme, motion: component.motion });
             const problem = componentRenderProblem({ status, rootCount: await page.locator(root).count(), root, url });
             expect(problem, 'component rendered').toBe('');
             if (state !== 'rest') await ACTIONS[state](page);

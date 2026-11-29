@@ -2,7 +2,7 @@
  "meta": {
   "browser": "chromium 159.0.8154.6",
   "channel": "bundled",
-  "components": 102
+  "components": 108
  },
  "components": {
   "component.contact-list@1440@dark": {
@@ -3420,6 +3420,576 @@
       "color": "rgb(255, 255, 255)",
       "background-color": "rgba(0, 0, 0, 0)",
       "border": "0px none rgb(255, 255, 255) | 0px none rgb(255, 255, 255) | 0px none rgb(255, 255, 255) | 0px none rgb(255, 255, 255)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@1440@dark": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 1440,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 1320,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250) | 1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(11, 21, 48)",
+      "border": "1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@1440@light": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 1440,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 1320,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96) | 1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(255, 255, 255)",
+      "border": "1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@375@dark": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 375,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 311,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250) | 1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(11, 21, 48)",
+      "border": "1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@375@light": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 375,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 311,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96) | 1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(255, 255, 255)",
+      "border": "1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@768@dark": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 768,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 664,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250) | 1px solid rgb(38, 52, 90) | 0px none rgb(244, 246, 250)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(11, 21, 48)",
+      "border": "1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250) | 1px solid rgb(244, 246, 250)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.marquee-motion@768@light": {
+   "counts": {
+    "component-root": 1,
+    "section": 0,
+    "heading": 0,
+    "eyebrow": 0,
+    "button": 0,
+    "image": 0,
+    "card": 0,
+    "tile": 0,
+    "chip": 0,
+    "feature": 0,
+    "stat": 0,
+    "quote": 0,
+    "control": 1,
+    "lead": 0,
+    "numeral": 0,
+    "feature-text": 0,
+    "stat-label": 0,
+    "stat-value": 0,
+    "strip": 0,
+    "spectrum": 0,
+    "marquee-track": 1,
+    "contact-group": 0,
+    "contact-label": 0,
+    "contact-line": 0
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 0,
+     "y": 0,
+     "width": 768,
+     "height": 70
+    },
+    {
+     "name": "control[0]",
+     "x": 664,
+     "y": 15,
+     "width": 40,
+     "height": 40
+    },
+    {
+     "name": "marquee-track",
+     "x": 0,
+     "y": 17,
+     "width": 3365.06,
+     "height": 36
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96) | 1px solid rgb(220, 225, 234) | 0px none rgb(23, 45, 96)",
+      "padding": "16px 0px 16px 0px"
+     }
+    },
+    {
+     "name": "control[0]",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(255, 255, 255)",
+      "border": "1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96) | 1px solid rgb(23, 45, 96)",
+      "padding": "1px 6px 1px 6px"
+     }
+    },
+    {
+     "name": "marquee-track",
+     "styles": {
+      "font-family": "Oswald, \"Arial Narrow\", \"Helvetica Neue\", Arial, sans-serif",
+      "font-size": "36px",
+      "font-weight": "700",
+      "line-height": "36px",
+      "letter-spacing": "-0.72px",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgba(0, 0, 0, 0)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
       "padding": "0px 0px 0px 0px"
      }
     }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMasks, waitForAnimations } from './capture.mjs';
+import { applyMasks, contextOptions, openState, waitForAnimations } from './capture.mjs';
 
 // A stand-in for a Playwright page that records the calls applyMasks makes.
 function fakePage({ paintDelay = 20 } = {}) {
@@ -58,5 +58,30 @@ test('animations: the in-page wait resolves once animations finish or the bound 
   } finally {
     delete globalThis.document;
     delete globalThis.requestAnimationFrame;
+  }
+});
+
+test('motion: captures use reduced motion unless the entry asks for motion (Task 2.1c fix round 1, spec I2)', () => {
+  assert.equal(contextOptions(375).reducedMotion, 'reduce');
+  assert.equal(contextOptions(375, { motion: false }).reducedMotion, 'reduce');
+  assert.equal(contextOptions(1440, { motion: true }).reducedMotion, 'no-preference');
+  assert.deepEqual(contextOptions(768, { motion: true }).viewport, { width: 768, height: 1024 });
+});
+
+test('motion: openState emulates the asked reduced-motion preference and keeps the freeze stylesheet', async () => {
+  for (const [motion, expected] of [[undefined, 'reduce'], [true, 'no-preference']]) {
+    const calls = [];
+    const page = {
+      setViewportSize: async () => {},
+      emulateMedia: async (o) => calls.push(['emulateMedia', o.reducedMotion]),
+      clock: { setFixedTime: async () => {} },
+      addInitScript: async (fn, arg) => calls.push(['init', arg.css]),
+      goto: async () => {
+        throw new Error('stop');
+      },
+    };
+    await assert.rejects(openState(page, { url: 'u', width: 375, theme: 'light', motion }), /stop/);
+    assert.deepEqual(calls[0], ['emulateMedia', expected]);
+    assert.match(calls[1][1], /\.fo-marquee__track \{ animation-play-state: paused !important; \}/, 'the track stays frozen');
   }
 });

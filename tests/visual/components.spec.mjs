@@ -35,12 +35,12 @@ test.beforeAll(() => {
 
 async function capture(browser, component, width, theme) {
   const { path: p, root } = componentTarget(component);
-  const context = await browser.newContext(contextOptions(width));
+  const context = await browser.newContext(contextOptions(width, { motion: component.motion }));
   try {
     const page = await context.newPage();
     const url = `${BASE_URL}${p}`;
     try {
-      return await captureComponent(page, { url, width, theme, root, landmarks: component.landmarks, action: component.action, styleProps: component.styleProps });
+      return await captureComponent(page, { url, width, theme, root, landmarks: component.landmarks, action: component.action, styleProps: component.styleProps, motion: component.motion });
     } catch (err) {
       // WordPress: a missing root is a reported gate failure (with a full-page shot for the report), not a crash.
       if (!IS_WP || err.code !== 'ROOT_MISSING') throw err;

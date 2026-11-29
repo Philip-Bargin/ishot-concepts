@@ -201,3 +201,31 @@ test('geometry: probeLandmarks reads the extra style properties it is given, aft
   await probeLandmarks(page, [], { root: 'main' });
   assert.deepEqual(seen.props, STYLE_PROPS);
 });
+
+test('components: the marquee motion row captures the visible toggle without reduced motion (Task 2.1c fix round 1, spec I2)', () => {
+  const m = COMPONENTS.find((c) => c.name === 'marquee-motion');
+  assert.ok(m, 'a marquee row without reduced motion');
+  assert.deepEqual(
+    { task: m.task, prototypePath: m.prototypePath, prototypeRoot: m.prototypeRoot, wpPath: m.wpPath, wpRoot: m.wpRoot, landmarks: m.landmarks, motion: m.motion, action: m.action, checks: m.checks },
+    { task: '2.1c', prototypePath: '/', prototypeRoot: 'main .fo-marquee', wpPath: '/ishot-fixtures/marquee/', wpRoot: 'main .fo-marquee', landmarks: 'section', motion: true, action: 'marquee-playing', checks: undefined }
+  );
+  assert.equal(COMPONENTS.find((c) => c.name === 'marquee').motion, undefined, 'the reduced-motion row is kept');
+  for (const c of COMPONENTS) if (c.motion !== undefined) assert.equal(typeof c.motion, 'boolean', `${c.name}.motion`);
+});
+
+test('actions: marquee-playing waits until the row plays and its toggle shows, then freezes the track at its start', async () => {
+  const calls = [];
+  let inPage;
+  const locator = (sel) => ({ waitFor: async (o) => calls.push(['waitFor', sel, o.state]) });
+  await ACTIONS['marquee-playing']({ locator, evaluate: async (fn) => { inPage = fn; calls.push(['evaluate']); } });
+  assert.deepEqual(calls, [['waitFor', 'main .fo-marquee:not(.is-paused) .ish-marquee__toggle[aria-label="Pause scrolling categories"]', 'visible'], ['evaluate']]);
+  // The in-page step pauses every track animation at time 0 (the capture's freeze stylesheet is not relied on).
+  const anim = { paused: false, currentTime: 1234, pause() { this.paused = true; } };
+  globalThis.document = { querySelectorAll: (sel) => (sel === 'main .fo-marquee .fo-marquee__track' ? [{ getAnimations: () => [anim] }] : []) };
+  try {
+    inPage();
+  } finally {
+    delete globalThis.document;
+  }
+  assert.deepEqual({ paused: anim.paused, currentTime: anim.currentTime }, { paused: true, currentTime: 0 });
+});

@@ -1,6 +1,8 @@
 // Controlled rendering (plan §5.1). One capture = one page state at one width and theme.
 //   captureState(page, { url, width, theme, landmarks?, masks? }) -> { png, geometry, styles }
-//   captureComponent(page, { url, width, theme, root, landmarks?, action?, styleProps? }) -> { png, geometry, styles, counts }
+//   captureComponent(page, { url, width, theme, root, landmarks?, action?, styleProps?, motion? }) -> { png, geometry, styles, counts }
+// Every capture uses reduced motion, except a component entry with `motion: true` (a state visitors without reduced
+// motion see, such as the marquee's toggle); its action then holds the page still (components.mjs ACTIONS).
 import { probeLandmarks } from './geometry.mjs';
 import { componentLandmarksFor, findMissingRequired, landmarksFor } from './landmarks.mjs';
 import { ACTIONS, relativeToRoot } from './components.mjs';
@@ -14,13 +16,16 @@ export const VIEWPORTS = {
 };
 export const THEMES = ['light', 'dark'];
 
+/** The reduced-motion preference a capture emulates: `reduce`, or `no-preference` for an entry with motion: true. */
+const reducedMotionFor = (motion) => (motion === true ? 'no-preference' : 'reduce');
+
 /** Context options shared by every capture (prototype and WordPress). */
-export const contextOptions = (width) => ({
+export const contextOptions = (width, { motion = false } = {}) => ({
   viewport: VIEWPORTS[width],
   deviceScaleFactor: 1,
   locale: 'en-US',
   timezoneId: 'Africa/Monrovia',
-  reducedMotion: 'reduce',
+  reducedMotion: reducedMotionFor(motion),
   serviceWorkers: 'block',
 });
 
@@ -110,11 +115,11 @@ async function settle(page, viewportHeight) {
 }
 
 /** Controlled rendering up to a settled page: viewport, media, fixed clock, theme, freeze stylesheet, load. */
-export async function openState(page, { url, width, theme }) {
+export async function openState(page, { url, width, theme, motion = false }) {
   const viewport = VIEWPORTS[width];
   if (!viewport) throw new Error(`Unsupported width ${width}`);
   await page.setViewportSize(viewport);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: reducedMotionFor(motion) });
   await page.clock.setFixedTime(FIXED_TIME);
   await page.addInitScript(initScript, { theme, themeKey: THEME_KEY, css: FREEZE_CSS });
   await page.goto(url, { waitUntil: 'load' });
@@ -153,8 +158,8 @@ export async function captureState(page, { url, width, theme, landmarks = 'commo
  * to the root (relativeToRoot); the screenshot is clipped to the root's box. A missing root throws with
  * code ROOT_MISSING (the caller decides whether that is a capture error or a reported failure).
  */
-export async function captureComponent(page, { url, width, theme, root, landmarks = 'component', action, styleProps = [], masks = MASKS }) {
-  const viewport = await openState(page, { url, width, theme });
+export async function captureComponent(page, { url, width, theme, root, landmarks = 'component', action, styleProps = [], masks = MASKS, motion = false }) {
+  const viewport = await openState(page, { url, width, theme, motion });
   await settle(page, viewport.height);
   if (action) {
     if (!Object.hasOwn(ACTIONS, action)) throw new Error(`Unknown component action "${action}"`);
