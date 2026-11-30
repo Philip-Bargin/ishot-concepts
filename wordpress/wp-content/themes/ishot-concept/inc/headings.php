@@ -11,7 +11,7 @@
  * component gate is unchanged), a repeat gets `-2`, `-3`, … (skipping any id already used). Inner blocks render before
  * their parent group, so the section label reads the de-duplicated id and stays consistent.
  *
- * Scope: ids of `core/heading` blocks only, per request. The used ids live in a non-persistent object-cache group, so
+ * Scope: ids of `core/heading` blocks (and the portfolio gallery's title, below) only, per request. The used ids live in a non-persistent object-cache group, so
  * they never outlive the request (and the test framework's cache flush resets them per test). A heading rendered while
  * core trims an excerpt (`get_the_excerpt`, whose tags are stripped) reserves nothing, so a meta description built
  * before or after the page body cannot shift the page's ids.
@@ -61,3 +61,7 @@ function ishot_theme_unique_heading_id( string $content ): string {
 	return $tags->get_updated_html();
 }
 add_filter( 'render_block_core/heading', 'ishot_theme_unique_heading_id' );
+
+// The portfolio gallery's screen-reader title (`h2#gallery-title`, ishot-blocks ishot/project-gallery, Task 2.3a) is the
+// first element of its output, so the same filter keeps it unique when the block is used twice on a page.
+add_filter( 'render_block_ishot/project-gallery', 'ishot_theme_unique_heading_id' );

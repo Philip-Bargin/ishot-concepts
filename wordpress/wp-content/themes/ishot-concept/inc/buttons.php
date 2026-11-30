@@ -76,3 +76,42 @@ function ishot_theme_render_text_links( string $content ): string {
 }
 add_filter( 'render_block_core/paragraph', 'ishot_theme_render_text_links' );
 add_filter( 'render_block_core/button', 'ishot_theme_render_text_links' );
+
+/**
+ * `render_block_core/button` filter: a button whose link address is bound (block bindings) is not printed when that
+ * address resolves empty, so a bound link is never a dead link (Task 2.3a: the recent-work heading's Instagram button,
+ * bound to the ishot-blocks `ishot/studio` source, Home.jsx:130-133). It also covers a source that is not registered
+ * (ishot-blocks not active): core then leaves the saved link, which carries no address. Buttons without a bound `url`,
+ * and button-element buttons, are returned unchanged.
+ *
+ * @param string               $content Rendered button (after bindings were applied).
+ * @param array<string, mixed> $block   Parsed block.
+ */
+function ishot_theme_drop_empty_bound_button( string $content, array $block ): string {
+	$bindings = $block['attrs']['metadata']['bindings'] ?? null;
+	if ( ! is_array( $bindings ) || ! isset( $bindings['url'] ) ) {
+		return $content;
+	}
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag( array( 'tag_name' => 'A' ) ) ) {
+		return $content;
+	}
+	$href = $tags->get_attribute( 'href' );
+	return is_string( $href ) && '' !== trim( $href ) ? $content : '';
+}
+add_filter( 'render_block_core/button', 'ishot_theme_drop_empty_bound_button', 5, 2 );
+
+/**
+ * `render_block_core/buttons` filter: a Buttons block whose every button printed nothing (above) is not printed either,
+ * so no empty wrapper is left in an action row (inc/groups.php then drops an action row left with no child).
+ *
+ * @param string $content Rendered Buttons block.
+ */
+function ishot_theme_drop_empty_buttons( string $content ): string {
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag() || ! $tags->has_class( 'wp-block-buttons' ) ) {
+		return $content;
+	}
+	return $tags->next_tag() || '' !== trim( wp_strip_all_tags( $content ) ) ? $content : '';
+}
+add_filter( 'render_block_core/buttons', 'ishot_theme_drop_empty_buttons' );

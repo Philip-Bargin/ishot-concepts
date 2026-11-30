@@ -180,3 +180,21 @@ body { margin: 0; }
 /* The slideshow controls are printed hidden until the block's module starts (without JavaScript they could do nothing,
    as the marquee toggle above); app.css `.ish-hero__controls { display: flex }` would otherwise beat [hidden]. */
 .ish-hero__controls[hidden] { display: none; }
+
+/* Action rows (Task 2.3a): a Buttons block in `.ish-actions` (the recent-work heading's bound Instagram button,
+   Home.jsx:127-135) generates no box, nor does its button wrapper, so the link is an .ish-actions flex item beside the
+   paragraph links, as in the prototype (the `.ish-actions > p` rule above; Task 2.1c concern 1: the Buttons wrapper's
+   line box). The link keeps its text-button styling: the selectors above still match it. */
+.ish-actions > .wp-block-buttons,
+.ish-actions > .wp-block-buttons > .wp-block-button { display: contents; }
+
+/* Filter chips are links (ishot/project-gallery, ruling R-2-11). theme.json's link element would underline them and
+   turn them accent on hover; bundle.css `.fo-chip` and `.fo-chip:hover` do neither, so those two link styles are undone. */
+a.fo-chip { text-decoration: none; }
+a.fo-chip:hover { color: var(--ink); }
+
+/* R-2-11: the active chip carries aria-current="page" (aria-pressed is invalid on a link). Mirrors bundle.css
+   `.fo-chip[aria-pressed="true"]`: the same declarations, tokens only. The :hover form outranks the rule above, as the
+   prototype's pressed rule outranks `.fo-chip:hover`. */
+.fo-chip[aria-current="page"],
+.fo-chip[aria-current="page"]:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
