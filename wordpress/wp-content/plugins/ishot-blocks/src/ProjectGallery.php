@@ -90,14 +90,14 @@ final class ProjectGallery {
 
 	/**
 	 * How many photos the server shows: the `?shown=` value (a whole number), at least PAGE_SIZE, capped at the total.
-	 * Anything else (missing, empty, negative, not a whole number) gives PAGE_SIZE.
+	 * Anything else (missing, empty, negative, not a whole number, a trailing newline) gives PAGE_SIZE.
 	 *
 	 * @param mixed $value The raw `shown` parameter.
 	 * @param int   $total Number of photos.
 	 */
 	public static function shown( mixed $value, int $total ): int {
 		$n = self::PAGE_SIZE;
-		if ( is_int( $value ) || ( is_string( $value ) && 1 === preg_match( '/^\d{1,9}$/', $value ) ) ) {
+		if ( is_int( $value ) || ( is_string( $value ) && 1 === preg_match( '/^\d{1,9}\z/', $value ) ) ) {
 			$n = max( self::PAGE_SIZE, (int) $value );
 		}
 		return max( 0, min( $n, $total ) );

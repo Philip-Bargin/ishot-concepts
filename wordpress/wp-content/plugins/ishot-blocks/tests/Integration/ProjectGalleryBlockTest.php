@@ -410,6 +410,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			'decimal'          => array( '16.5' ),
 			'exponent'         => array( '1e3' ),
 			'spaces'           => array( ' 32' ),
+			'trailing newline' => array( "32\n" ),
 			'array'            => array( array( '32' ) ),
 			'below a page'     => array( '5' ),
 			'too many digits'  => array( '99999999999999999999' ),
