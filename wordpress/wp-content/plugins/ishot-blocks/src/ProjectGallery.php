@@ -42,7 +42,8 @@ final class ProjectGallery {
 	 * @param array<string, mixed>      $attributes Block attributes.
 	 * @param array<string, mixed>|null $request    Query parameters (null: the current request's `$_GET`).
 	 * @param string                    $taxonomy   The categories' taxonomy (a test seam for "plugin not active").
-	 * @param string|null               $uri        The address Load more builds on (null: the current request URI).
+	 * @param string|null               $uri        The address Load more builds on (null: the current request URI); a
+	 *                                              leading run of slashes or backslashes becomes one slash.
 	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string}
 	 */
 	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY, ?string $uri = null ): array {
@@ -87,7 +88,11 @@ final class ProjectGallery {
 			$request       = $request ?? $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- a read-only paging parameter; shown() accepts digits only.
 			$data['shown'] = self::shown( $request[ self::SHOWN_PARAM ] ?? null, $data['total'] );
 			if ( $data['shown'] < $data['total'] ) {
-				$uri              = $uri ?? ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+				$uri = $uri ?? ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+				if ( 1 === preg_match( '#^[/\\\\]#', $uri ) ) {
+					// A path always stays on this site: `//host/…` or `\host/…` would be protocol-relative (r1 hardening).
+					$uri = '/' . ltrim( $uri, '/\\' );
+				}
 				$data['more_url'] = add_query_arg( self::SHOWN_PARAM, $data['shown'] + self::PAGE_SIZE, $uri );
 			}
 		} else {

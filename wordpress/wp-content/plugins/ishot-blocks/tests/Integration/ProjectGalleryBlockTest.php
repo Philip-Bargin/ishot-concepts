@@ -446,6 +446,42 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="/portfolio/?foo=bar&#038;shown=32"', ProjectGallery::render( ProjectGallery::data( array( 'mode' => 'portfolio' ), array(), Portfolio::TAXONOMY, '/portfolio/?foo=bar' ) ) );
 	}
 
+	/** Fix round 2 (spec M3, quality m1): a protocol-relative request URI never makes Load more leave the site. */
+	public function test_load_more_stays_on_this_site_for_a_protocol_relative_request_uri(): void {
+		$this->seedMany( 20 );
+		foreach ( array(
+			'//evil.example/portfolio/'      => '/evil.example/portfolio/?shown=32',
+			'///evil.example/portfolio/?a=1' => '/evil.example/portfolio/?a=1&shown=32',
+			'\\evil.example/portfolio/'    => '/evil.example/portfolio/?shown=32',
+			'/\\evil.example/'             => '/evil.example/?shown=32',
+		) as $uri => $expected ) {
+			$data = ProjectGallery::data( array( 'mode' => 'portfolio' ), array(), Portfolio::TAXONOMY, $uri );
+			$this->assertSame( $expected, $data['more_url'], $uri );
+			$this->assertStringStartsNotWith( '//', $data['more_url'] );
+		}
+	}
+
+	/** Fix round 2 (spec M7): the production path, `$_SERVER['REQUEST_URI']` through wp_unslash and esc_url_raw, via do_blocks. */
+	public function test_load_more_reads_the_real_request_uri_through_do_blocks(): void {
+		$this->seedMany( 20 );
+		$saved = $_SERVER['REQUEST_URI'] ?? null;
+		try {
+			$_SERVER['REQUEST_URI'] = '/portfolio/?foo=bar';
+			$html                   = do_blocks( '<!-- wp:ishot/project-gallery {"mode":"portfolio"} /-->' );
+			$_SERVER['REQUEST_URI'] = '//evil.example/portfolio/';
+			$evil                   = do_blocks( '<!-- wp:ishot/project-gallery {"mode":"portfolio"} /-->' );
+		} finally {
+			if ( null === $saved ) {
+				unset( $_SERVER['REQUEST_URI'] );
+			} else {
+				$_SERVER['REQUEST_URI'] = $saved;
+			}
+		}
+		$this->assertStringContainsString( 'href="/portfolio/?foo=bar&#038;shown=32"', $html );
+		$this->assertStringContainsString( 'Showing 16 / 20', $html );
+		$this->assertStringContainsString( 'href="/evil.example/portfolio/?shown=32"', $evil );
+	}
+
 	/** @return array<string, array{mixed}> */
 	public static function invalidShown(): array {
 		return array(
