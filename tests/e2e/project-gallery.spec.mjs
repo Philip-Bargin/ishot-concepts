@@ -3,21 +3,28 @@
 // filter chips as links that navigate without JavaScript (R-2-11), the aria-live count with no Load more at 6 photos,
 // Load more with and without JavaScript on 17 photos (11 seeded by wordpress/dev/e2e-gallery-dev.php and removed in
 // afterAll), and the recent-work heading's bound Instagram button with and without a studio address (the site's own
-// value restored afterwards). Pages and posts made here are created through the REST API or the editor and deleted with wp-cli in
-// afterAll. Screenshots go to ISHOT_EVIDENCE_DIR when it is set, else to the test's output folder.
+// stored value snapshotted and restored exactly). Pages and posts made here are created through the REST API or the
+// editor and deleted with wp-cli in afterAll. Screenshots go to ISHOT_EVIDENCE_DIR when it is set, else to the test's
+// output folder.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/project-gallery.spec.mjs --workers=1
-import { execSync } from 'node:child_process';
+// After an interrupted run (seeded photos left on the dev site), clean up with:
+//   npx wp-env run cli wp eval-file wp-content/ishot-dev/e2e-gallery-dev.php remove
+// (the spec also runs it first, so a later run heals on its own).
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
 const saveShot = (page, testInfo, name) =>
   page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
 
-const wp = (args) =>
-  execSync(`npx wp-env run cli wp ${args}`, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
+/** wp-cli on the dev site through the local wp-env, as an argument list: no shell, so no value is ever re-parsed. */
+const WP_ENV = createRequire(import.meta.url).resolve('@wordpress/env/bin/wp-env');
+const wp = (...args) =>
+  execFileSync(process.execPath, [WP_ENV, 'run', 'cli', 'wp', ...args], { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
 
 /** The dev-only e2e data script (wordpress/dev/e2e-gallery-dev.php, guarded like every dev script). */
-const devGallery = (args) => wp(`eval-file wp-content/ishot-dev/e2e-gallery-dev.php ${args}`);
+const devGallery = (...args) => wp('eval-file', 'wp-content/ishot-dev/e2e-gallery-dev.php', ...args);
 const INSTAGRAM = 'https://www.instagram.com/ishot_concept/';
 
 const UNSUPPORTED = /doesn.t include support|This block contains unexpected or invalid content|has encountered an error/i;
@@ -27,8 +34,30 @@ const created = [];
 /** The prototype's categories (src/data.js), in order: the chips after "All". */
 const CATEGORIES = ['Portraits', 'Weddings', 'Corporate', 'Creative concepts', 'Studio', 'Outdoor', 'Reels & films'];
 
+// Fix round 2 (spec M2, quality m3): seeded photos left by an interrupted run would break the 6-photo tests; remove only
+// what carries the e2e marker before anything else.
+test.beforeAll(() => {
+  test.setTimeout(120_000);
+  devGallery('remove');
+});
+
+/** The studio's stored Instagram entry while the Instagram test has changed it (b64 snapshot), else null. */
+let instagramSnapshot = null;
+const restoreInstagram = () => {
+  if (instagramSnapshot !== null) {
+    devGallery('instagram', 'restore', instagramSnapshot);
+    instagramSnapshot = null;
+  }
+};
+
 test.afterAll(() => {
-  for (const id of created) wp(`post delete ${id} --force`);
+  test.setTimeout(120_000);
+  try {
+    // A timed-out Instagram test may never reach its finally (fix round 2, quality m2).
+    restoreInstagram();
+  } finally {
+    for (const id of created) wp('post', 'delete', String(id), '--force');
+  }
 });
 
 test.use({ viewport: VIEWPORT });
@@ -205,11 +234,15 @@ test.describe('front end', () => {
     }
   });
 
-  // Fix round 1 (spec M6): both states are set explicitly through the dev script, and the site's own value is restored.
+  // Fix round 1 (spec M6): both states are set explicitly through the dev script. Fix round 2 (spec M1, quality m4): the
+  // site's stored entry is snapshotted raw (base64) and restored exactly, here and again in the file's afterAll.
   test('the bound Instagram button is a real new-tab link when the studio has an address, and is not printed without one', async ({ browser }) => {
-    const original = devGallery('instagram');
+    test.setTimeout(120_000);
+    const snapshot = devGallery('instagram', 'snapshot');
+    expect(snapshot).toMatch(/^b64:[A-Za-z0-9+/=]*$/);
+    instagramSnapshot = snapshot;
     try {
-      devGallery(`instagram set ${INSTAGRAM}`);
+      devGallery('instagram', 'set', INSTAGRAM);
       const context = await browser.newContext({ viewport: VIEWPORT, javaScriptEnabled: false });
       const page = await context.newPage();
       await page.goto(actionsUrl);
@@ -225,7 +258,7 @@ test.describe('front end', () => {
       // The Buttons wrappers generate no box: the link is an .ish-actions flex item beside the portfolio link.
       expect(await instagram.evaluate((a) => getComputedStyle(a.closest('.wp-block-buttons')).display)).toBe('contents');
 
-      devGallery('instagram clear');
+      devGallery('instagram', 'clear');
       await page.goto(actionsUrl);
       await expect(actions.getByRole('link', { name: /Full portfolio/ })).toBeVisible();
       await expect(actions.locator('a', { hasText: 'Instagram' })).toHaveCount(0);
@@ -233,7 +266,7 @@ test.describe('front end', () => {
       await expect(actions.locator('a:not([href]), a[href=""]')).toHaveCount(0);
       await context.close();
     } finally {
-      devGallery(original === '' ? 'instagram clear' : `instagram set ${original}`);
+      restoreInstagram();
     }
   });
 });
@@ -243,13 +276,15 @@ test.describe('front end', () => {
 let pagedUrl;
 test.describe('Load more', () => {
   test.beforeAll(async ({ browser }) => {
-    devGallery('seed 11');
+    test.setTimeout(120_000);
+    devGallery('seed', '11');
     const page = await browser.newPage();
     pagedUrl = await publishPage(page, 'e2e portfolio gallery paging', portfolioSection({ mode: 'portfolio' }));
     await page.close();
   });
 
   test.afterAll(() => {
+    test.setTimeout(120_000);
     let removed = '';
     try {
       removed = devGallery('remove');
