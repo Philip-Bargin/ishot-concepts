@@ -20,8 +20,9 @@ import { Button, PanelBody, SelectControl, TextControl, ToolbarButton, ToolbarGr
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { Fragment } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import metadata from './block.json';
+import { focusOf, removeSlides, replaceFirstSlide } from './edit-helpers.js';
 
 const NO_FORMATS = [];
 
@@ -37,7 +38,8 @@ function Cover( { media } ) {
 		return null;
 	}
 	const url = media.media_details?.sizes?.large?.source_url || media.source_url;
-	return <img className="ish-cover" src={ url } alt={ media.alt_text || '' } />;
+	const objectPosition = focusOf( media );
+	return <img className="ish-cover" src={ url } alt={ media.alt_text || '' } style={ objectPosition ? { objectPosition } : undefined } />;
 }
 
 function ButtonLink( { label, value, onChange } ) {
@@ -49,7 +51,7 @@ function ButtonLink( { label, value, onChange } ) {
 				onChange={ ( next ) => onChange( { ...value, url: next?.url ?? '' } ) }
 				onRemove={ () => onChange( { ...value, url: '' } ) }
 			/>
-			<p className="components-base-control__help">{ __( 'Edit the button text on the hero itself. A button with no text or no link is not shown.', 'ishot-blocks' ) }</p>
+			<p className="components-base-control__help">{ __( 'Edit the button text on the hero itself. A button is not shown on the site when it has no text, or when its link is not a page on this site, a web address, an email address or a phone number (tel:).', 'ishot-blocks' ) }</p>
 		</PanelBody>
 	);
 }
@@ -61,10 +63,7 @@ function Edit( { attributes, setAttributes } ) {
 	const media = useSelect( ( select ) => ids.map( ( id ) => select( coreStore ).getMedia( id, { context: 'view' } ) ), [ ids.join( ',' ) ] );
 	const lines = titleLines.length ? titleLines : [ '' ];
 	const setLine = ( i, value ) => setAttributes( { titleLines: lines.map( ( l, j ) => ( j === i ? value : l ) ) } );
-	const blockProps = useBlockProps( {
-		className: 'fo-hero ish-on-photo',
-		'aria-label': isStatic ? undefined : label || __( 'Featured work', 'ishot-blocks' ),
-	} );
+	const blockProps = useBlockProps( { className: 'fo-hero ish-on-photo' } );
 
 	const picker = ( render ) => (
 		<MediaUploadCheck>
@@ -75,6 +74,11 @@ function Edit( { attributes, setAttributes } ) {
 				value={ isStatic ? slides[ 0 ] : slides }
 				title={ isStatic ? __( 'Hero image', 'ishot-blocks' ) : __( 'Hero slides', 'ishot-blocks' ) }
 				onSelect={ ( picked ) => {
+					if ( isStatic ) {
+						// The chosen image replaces slide 1; the other slides are kept for a switch back to the slideshow.
+						setAttributes( { slides: replaceFirstSlide( slides, picked?.id ) } );
+						return;
+					}
 					const list = Array.isArray( picked ) ? picked : [ picked ];
 					setAttributes( { slides: list.map( ( m ) => m.id ).filter( Boolean ) } );
 				} }
@@ -107,6 +111,7 @@ function Edit( { attributes, setAttributes } ) {
 			</BlockControls>
 			<InspectorControls>
 				<PanelBody title={ __( 'Hero', 'ishot-blocks' ) }>
+					<p className="components-base-control__help">{ __( 'Use once per page, at the top: its title is the page’s main heading.', 'ishot-blocks' ) }</p>
 					<SelectControl
 						__nextHasNoMarginBottom
 						__next40pxDefaultSize
@@ -116,6 +121,7 @@ function Edit( { attributes, setAttributes } ) {
 							{ value: 'slideshow', label: __( 'Slideshow', 'ishot-blocks' ) },
 							{ value: 'static', label: __( 'Static image', 'ishot-blocks' ) },
 						] }
+						help={ __( 'Switching keeps your slides and title lines: the static image is the first slide and its title is the lines joined. Editing the static title makes it one line.', 'ishot-blocks' ) }
 						onChange={ ( next ) => setAttributes( { variant: next } ) }
 					/>
 					{ ! isStatic && (
@@ -139,13 +145,27 @@ function Edit( { attributes, setAttributes } ) {
 								slides.length
 							) }
 					</p>
+					{ isStatic && slides.length > 1 && (
+						<p className="components-base-control__help ish-hero-kept-slides">
+							{ sprintf(
+								/* translators: %d: number of slideshow slides kept besides the static image. */
+								_n(
+									'%d more slide is kept for the slideshow variant. Replace image keeps it; Remove image removes it too.',
+									'%d more slides are kept for the slideshow variant. Replace image keeps them; Remove image removes them too.',
+									slides.length - 1,
+									'ishot-blocks'
+								),
+								slides.length - 1
+							) }
+						</p>
+					) }
 					{ picker( ( { open } ) => (
 						<Button variant="secondary" onClick={ open }>
 							{ pickLabel }
 						</Button>
 					) ) }
 					{ slides.length > 0 && (
-						<Button variant="tertiary" isDestructive onClick={ () => setAttributes( { slides: [] } ) }>
+						<Button variant="tertiary" isDestructive onClick={ () => setAttributes( { slides: removeSlides() } ) }>
 							{ isStatic ? __( 'Remove image', 'ishot-blocks' ) : __( 'Remove all slides', 'ishot-blocks' ) }
 						</Button>
 					) }
@@ -197,7 +217,11 @@ function Edit( { attributes, setAttributes } ) {
 								disableLineBreaks
 								placeholder={ __( 'Title', 'ishot-blocks' ) }
 								aria-label={ __( 'Title', 'ishot-blocks' ) }
-								onChange={ ( next ) => setAttributes( { titleLines: [ next ] } ) }
+								onChange={ ( next ) => {
+									if ( next !== titleLines.join( ' ' ) ) {
+										setAttributes( { titleLines: [ next ] } );
+									}
+								} }
 							/>
 						) : (
 							<h1 className="fo-hero__title">

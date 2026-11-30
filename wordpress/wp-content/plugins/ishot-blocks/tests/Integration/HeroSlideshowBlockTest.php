@@ -246,6 +246,24 @@ final class HeroSlideshowBlockTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/removeAttribute\(\s*\'hidden\'\s*\)/', $view, 'the module reveals the controls when it starts' );
 	}
 
+	/**
+	 * Fix round 1 (quality M1), round 2 (r1 quality M3): data-wp-init's returned function is its effect cleanup. start()
+	 * returns it on every path after the element check (the only bare `return;` is that check, so a reduced-motion
+	 * early return cannot skip it), and the cleanup clears both timers. Whitespace-tolerant source checks: the module
+	 * needs the Interactivity runtime, so it is not loaded here; e2e covers its behaviour.
+	 */
+	public function test_the_module_start_callback_returns_a_cleanup_that_clears_its_timers(): void {
+		$view = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/hero-slideshow/view.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local plugin file.
+		$this->assertSame( 1, preg_match( '/\bstart\s*\(\s*\)\s*\{(.*?)\n\t\t\},/s', $view, $m ), 'callbacks.start found' );
+		$body = $m[1];
+		$this->assertSame( 1, preg_match_all( '/\breturn\s*;/', $body ), 'one bare return: the missing-element check' );
+		$this->assertMatchesRegularExpression( '/if\s*\(\s*!\s*ref\s*\)\s*\{\s*return\s*;/', $body );
+		$this->assertMatchesRegularExpression( '/return\s*\(\s*\)\s*=>\s*stop\s*\(\s*ref\s*\)\s*;\s*$/', $body, 'the cleanup is the last statement' );
+		$this->assertSame( 1, preg_match( '/function\s+stop\s*\(\s*section\s*\)\s*\{(.*?)\n\}/s', $view, $stop ), 'stop() found' );
+		$this->assertMatchesRegularExpression( '/clearInterval\s*\(\s*s\.timer\s*\)/', $stop[1] );
+		$this->assertMatchesRegularExpression( '/clearTimeout\s*\(\s*s\.stop\s*\)/', $stop[1] );
+	}
+
 	public function test_no_slides_prints_an_empty_media_box_no_controls_and_still_the_h1(): void {
 		$x = self::xpath( self::html( self::home( array() ) ) );
 		$this->assertSame( 1, $x->query( '//div[@class="fo-hero__media"]' )->length );
@@ -346,6 +364,76 @@ final class HeroSlideshowBlockTest extends WP_UnitTestCase {
 		$static            = $attrs;
 		$static['variant'] = 'static';
 		$this->assertStringNotContainsString( '<script', self::html( $static ) );
+	}
+
+	/** @return array<string, array{string, string}> URL typed in the link control => expected href ('' = no button). */
+	public static function buttonUrls(): array {
+		return array(
+			'root-relative'        => array( '/book/', '/book/' ),
+			'bare word'            => array( 'book', '/book' ),
+			'bare path'            => array( 'book/?service=s4', '/book/?service=s4' ),
+			'fragment'             => array( '#contact', '#contact' ),
+			'query'                => array( '?service=s4', '?service=s4' ),
+			'https'                => array( 'https://example.com/a', 'https://example.com/a' ),
+			'http'                 => array( 'http://example.com', 'http://example.com' ),
+			'mailto'               => array( 'mailto:studio@example.com', 'mailto:studio@example.com' ),
+			'tel'                  => array( 'tel:+231881405259', 'tel:+231881405259' ),
+			'javascript'           => array( 'javascript:alert(1)', '' ),
+			'other scheme'         => array( 'ftp://example.com', '' ),
+			'data'                 => array( 'data:text/html,x', '' ),
+			'protocol-relative'    => array( '//evil.example/x', '' ),
+			'whitespace only'      => array( '   ', '' ),
+			// Fix round 2 (r1 spec I-1, quality M1).
+			'domain, no scheme'    => array( 'wa.me/231881405259', 'https://wa.me/231881405259' ),
+			'domain with path'     => array( 'instagram.com/ishotconcept', 'https://instagram.com/ishotconcept' ),
+			'bare domain'          => array( 'example.com', 'https://example.com' ),
+			'localhost with port'  => array( 'localhost:8888/x', 'https://localhost:8888/x' ),
+			'capitalised word'     => array( 'Book', '/Book' ),
+			'uppercase scheme'     => array( 'HTTPS://example.com/a', 'https://example.com/a' ),
+			'empty mailto'         => array( 'mailto:', '' ),
+			'empty tel'            => array( 'tel:', '' ),
+			'empty https'          => array( 'https://', '' ),
+			'backslash bypass'     => array( '/\/evil.example', '' ),
+			'tab bypass'           => array( "/\t/evil.example", '' ),
+			// Fix round 2 verification (owner brief 2026-11-30): one case per remaining category.
+			'contact path'         => array( '/contact', '/contact' ),
+			'www, no scheme'       => array( 'www.example.com/a', 'https://www.example.com/a' ),
+			'mixed-case script'    => array( 'JavaScript:alert(1)', '' ),
+			'vbscript'             => array( 'vbscript:msgbox(1)', '' ),
+			'userinfo trick'       => array( 'instagram.com@evil.example', 'mailto:instagram.com@evil.example' ),
+			'tab inside a scheme'  => array( "java\tscript:alert(1)", '' ),
+			'protocol-relative 3'  => array( '///evil.example', '' ),
+			// r2 review: character references (quality N1) and bare email addresses (spec N-2).
+			'entity slash'         => array( '/&#47;evil.example', '' ),
+			'entity backslash'     => array( '/&#92;evil.example', '' ),
+			'entity tab'           => array( '/&#9;/evil.example', '' ),
+			'named entity slash'   => array( '&sol;&sol;evil.example', '' ),
+			'leading backslashes'  => array( '\\\\evil.example', '' ),
+			'bare email'           => array( 'studio@example.com', 'mailto:studio@example.com' ),
+			'query with amp'       => array( '/book/?a=1&amp;b=2', '/book/?a=1&#038;b=2' ),
+		);
+	}
+
+	/**
+	 * Fix round 1 (quality M3), round 2 (r1 spec I-1, quality M1): a bare word is a path on this site (esc_url alone would
+	 * make `book` into `http://book`), an address without a scheme gets https, only http(s), mailto and tel are allowed as
+	 * schemes, and nothing may come out protocol-relative.
+	 *
+	 * @dataProvider buttonUrls
+	 */
+	public function test_button_urls_are_site_relative_or_an_allowed_scheme( string $typed, string $href ): void {
+		$attrs            = self::home( array() );
+		$attrs['primary'] = array(
+			'text' => 'Book a session',
+			'url'  => $typed,
+		);
+		unset( $attrs['secondary'] );
+		$html = self::html( $attrs );
+		if ( '' === $href ) {
+			$this->assertStringNotContainsString( '<a ', $html );
+			return;
+		}
+		$this->assertStringContainsString( '<a class="fo-btn fo-btn--primary" href="' . esc_attr( $href ) . '">Book a session</a>', $html );
 	}
 
 	public function test_an_unknown_variant_falls_back_to_the_slideshow(): void {

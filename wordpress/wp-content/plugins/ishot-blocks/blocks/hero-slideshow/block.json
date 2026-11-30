@@ -4,7 +4,7 @@
 	"name": "ishot/hero-slideshow",
 	"title": "Photo hero",
 	"category": "media",
-	"description": "The full-screen photo hero with the page's one main heading: a slideshow (pause button and dots; it stops itself after 5 minutes and never moves for visitors who prefer reduced motion) or one static image. A whole section, so it is offered in the inserter.",
+	"description": "The full-screen photo hero. Use once per page, at the top: its title is the page's main heading. A slideshow (pause button and dots; it stops itself after 5 minutes and never moves for visitors who prefer reduced motion) or one static image. A whole section, so it is offered in the inserter.",
 	"keywords": [ "hero", "slideshow", "carousel", "banner" ],
 	"attributes": {
 		"variant": {

@@ -134,7 +134,7 @@ final class HeroSlideshow {
 			'primary'   => 'fo-btn--primary',
 			'secondary' => 'fo-btn--outline',
 		) as $key => $modifier ) {
-			$url = esc_url( $data[ $key ]['url'] );
+			$url = self::href( $data[ $key ]['url'] );
 			if ( '' === $data[ $key ]['text'] || '' === $url ) {
 				continue;
 			}
@@ -159,6 +159,48 @@ final class HeroSlideshow {
 			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Play slideshow', 'ishot-blocks' ) . '" data-wp-on--click="actions.toggle">' . Icons::svg( 'play' ) . '</button>'
 			. '<div class="fo-dots" role="group" aria-label="' . esc_attr__( 'Choose a slide', 'ishot-blocks' ) . '">' . $dots . '</div>'
 			. '</div>';
+	}
+
+	/** The schemes a hero button may link to. */
+	private const SCHEMES = array( 'http', 'https', 'mailto', 'tel' );
+
+	/**
+	 * A button href, as an owner types it in the link control:
+	 * - an allowed scheme (any case) is kept (`HTTPS://x` → `https://x`); a scheme with nothing after it (`mailto:`) is
+	 *   refused;
+	 * - an address without a scheme (`wa.me/231…`, `instagram.com/x`, `localhost:8888/x`) gets `https://`, as esc_url's
+	 *   own `http://` default would, but secure;
+	 * - any other value without a scheme is a path on this site: `book` is `/book` (esc_url alone would give
+	 *   `http://book`), and `/…`, `#…`, `?…` are kept;
+	 * - a whole-value email address (`studio@example.com`) becomes `mailto:`;
+	 * - any other scheme, and anything protocol-relative (`//host`, `/\/host` once esc_url strips the backslash, and the
+	 *   same written with character references or control characters, which are resolved first), is refused.
+	 * '' when refused or empty: the button is then not printed.
+	 */
+	private static function href( string $url ): string {
+		// Character references and control characters are resolved first, so `/&#47;host` or `/<TAB>/host` cannot
+		// reach the browser as `//host` (r2 quality N1); a value that starts with two slashes or backslashes is refused.
+		$url = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		if ( '' === $url || 1 === preg_match( '#^[/\\\\]{2}#', $url ) ) {
+			return '';
+		}
+		// A whole-value email address is a mail link, not a site path (r2 spec N-2).
+		if ( 1 === preg_match( '/^[^\s\/@:?#]+@[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}$/i', $url ) && is_email( $url ) ) {
+			return esc_url( 'mailto:' . $url, self::SCHEMES );
+		}
+		if ( 1 === preg_match( '/^([a-z][a-z0-9+.\-]*):(.*)$/is', $url, $m ) && in_array( strtolower( $m[1] ), self::SCHEMES, true ) ) {
+			if ( '' === trim( $m[2], ' /' ) ) {
+				return '';
+			}
+			$out = esc_url( strtolower( $m[1] ) . ':' . $m[2], self::SCHEMES );
+		} elseif ( 1 === preg_match( '#^(localhost|[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,})(:\d+)?([/?\#]|$)#i', $url ) ) {
+			$out = esc_url( 'https://' . $url, self::SCHEMES );
+		} elseif ( 1 === preg_match( '/^[a-z][a-z0-9+.\-]*:/i', $url ) ) {
+			return '';
+		} else {
+			$out = esc_url( in_array( $url[0], array( '/', '#', '?' ), true ) ? $url : '/' . $url );
+		}
+		return str_starts_with( $out, '//' ) ? '' : $out;
 	}
 
 	/** A plain-text value: tags dropped, entities decoded, whitespace trimmed; '' for anything that is not a string. */
