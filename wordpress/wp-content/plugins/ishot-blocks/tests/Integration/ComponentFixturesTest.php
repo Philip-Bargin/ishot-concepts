@@ -378,8 +378,12 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			$this->assertSame( 'fo-container', $blocks[0]['innerBlocks'][0]['attrs']['className'] );
 			$this->assertSame( 'ishot/project-gallery', $blocks[0]['innerBlocks'][0]['innerBlocks'][0]['blockName'] );
 			$this->assertStringContainsString( '<!-- wp:ishot/project-gallery ' . $attributes . ' /-->', $page->post_content );
+			// Each fixture page renders alone in production; here both render in one request, so the theme's per-request
+			// heading ids (inc/headings.php) are forgotten first, or the second page would print gallery-title-2 (r0 I1).
+			wp_cache_delete( ISHOT_THEME_HEADING_IDS_KEY, ISHOT_THEME_HEADING_IDS_GROUP );
 			$html = do_blocks( $page->post_content );
 			$this->assertStringContainsString( 'aria-labelledby="gallery-title"', $html, "{$slug}: the section is named by the gallery's title" );
+			$this->assertStringContainsString( '<h2 id="gallery-title" class="fo-sr">', $html );
 			$this->assertStringContainsString( 'aria-label="Filter by category"', $html );
 		}
 	}
