@@ -1,0 +1,35 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/project-gallery",
+	"title": "Portfolio gallery",
+	"category": "media",
+	"description": "The portfolio masonry: the photos tagged with a portfolio category, in their media-library order. \"Recent work\" shows the photos only; \"Portfolio\" adds the category filter, the count and Load more. Part of the recent-work and portfolio sections, so it is not offered in the inserter: it arrives with those sections.",
+	"keywords": [ "portfolio", "gallery", "masonry", "photos" ],
+	"attributes": {
+		"mode": {
+			"type": "string",
+			"enum": [ "recent", "portfolio" ],
+			"default": "recent"
+		},
+		"category": {
+			"type": "string",
+			"default": ""
+		},
+		"limit": {
+			"type": "integer",
+			"default": 0
+		}
+	},
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false,
+		"interactivity": true
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": [ "file:./index.js", "file:./studio-bindings.js" ],
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
+}

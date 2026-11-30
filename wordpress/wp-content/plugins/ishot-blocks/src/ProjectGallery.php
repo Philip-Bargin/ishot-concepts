@@ -1,0 +1,200 @@
+<?php
+namespace IShot\Blocks;
+
+/**
+ * The portfolio masonry (Task 2.3a), used by the `ishot/project-gallery` block, in two modes:
+ * - `recent`: the prototype's Gallery (src/components/Gallery.jsx:1-27 at eafae59) as Home's recent work prints it
+ *   (Home.jsx:137): every portfolio photo (or the first `limit`), nothing at all when there is none;
+ * - `portfolio`: the Portfolio page's gallery section body (src/pages/Portfolio.jsx:29-64): the screen-reader title,
+ *   the category filter, the masonry (or the empty state), and the count with Load more.
+ * The revision 3 "project" mode is not built (ruling R-2-12).
+ *
+ * Tiles are `button.ish-tile[aria-haspopup=dialog]`, as in the prototype; the lightbox they open is Task 2.3b.
+ * Filter chips are links to the category archives (`/portfolio/{slug}/`) with `aria-current="page"` on the active one
+ * (ruling R-2-11), so filtering works without JavaScript. Paging works without JavaScript too: the server prints the
+ * first `?shown=` photos (default 16, capped at the total) and the rest `hidden`, and Load more is a link to the next
+ * `?shown=`; with JavaScript the block's Interactivity API module reveals the next 16 in place instead (view.js).
+ *
+ * data() reads the attributes, the request and the portfolio into plain values (photos already rendered by
+ * Media::photo()); render() is pure apart from the locale.
+ */
+final class ProjectGallery {
+
+	public const MODES = array( 'recent', 'portfolio' );
+
+	/** Portfolio.jsx PAGE_SIZE: photos shown first, and revealed per Load more. */
+	public const PAGE_SIZE = 16;
+
+	/** Gallery.jsx: the tiles' `sizes`. */
+	public const SIZES = '(min-width: 1280px) 25vw, (min-width: 768px) 33vw, 50vw';
+
+	/** The request parameter holding how many photos are shown. */
+	public const SHOWN_PARAM = 'shown';
+
+	/**
+	 * The gallery's values. `available` is false when the categories' taxonomy is not registered (iShot Booking, which
+	 * owns it, is not active): render() then prints nothing. The active category is, in order: the queried term on an
+	 * `ishot_category` archive, the `category` attribute, or none (all work); an unknown slug means all work, as in the
+	 * prototype.
+	 *
+	 * @param array<string, mixed>      $attributes Block attributes.
+	 * @param array<string, mixed>|null $request    Query parameters (null: the current request's `$_GET`).
+	 * @param string                    $taxonomy   The categories' taxonomy (a test seam for "plugin not active").
+	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int}
+	 */
+	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY ): array {
+		$mode = in_array( $attributes['mode'] ?? '', self::MODES, true ) ? (string) $attributes['mode'] : 'recent';
+		$data = array(
+			'available' => taxonomy_exists( $taxonomy ),
+			'mode'      => $mode,
+			'active'    => null,
+			'chips'     => array(),
+			'all_url'   => home_url( '/portfolio/' ),
+			'items'     => array(),
+			'total'     => 0,
+			'shown'     => 0,
+		);
+		if ( ! $data['available'] ) {
+			return $data;
+		}
+
+		$data['chips'] = Portfolio::categories( $taxonomy );
+		$slug          = self::queriedSlug( $taxonomy ) ?? ( is_string( $attributes['category'] ?? null ) ? trim( $attributes['category'] ) : '' );
+		foreach ( $data['chips'] as $chip ) {
+			if ( '' !== $slug && $chip['slug'] === $slug ) {
+				$data['active'] = $chip;
+				break;
+			}
+		}
+
+		$photos = Portfolio::photos( null === $data['active'] ? null : $data['active']['slug'], $taxonomy );
+		if ( 'recent' === $mode ) {
+			$limit  = is_numeric( $attributes['limit'] ?? null ) ? max( 0, (int) $attributes['limit'] ) : 0;
+			$photos = $limit > 0 ? array_slice( $photos, 0, $limit ) : $photos;
+		}
+		foreach ( $photos as $i => $photo ) {
+			$data['items'][] = array(
+				'img'   => Media::photo( $photo['id'], self::ratio( $i ), self::SIZES ),
+				'label' => $photo['label'],
+			);
+		}
+		$data['total'] = count( $data['items'] );
+		if ( 'portfolio' === $mode ) {
+			$request       = $request ?? $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- a read-only paging parameter; shown() accepts digits only.
+			$data['shown'] = self::shown( $request[ self::SHOWN_PARAM ] ?? null, $data['total'] );
+		} else {
+			$data['shown'] = $data['total'];
+		}
+		return $data;
+	}
+
+	/**
+	 * How many photos the server shows: the `?shown=` value (a whole number), at least PAGE_SIZE, capped at the total.
+	 * Anything else (missing, empty, negative, not a whole number) gives PAGE_SIZE.
+	 *
+	 * @param mixed $value The raw `shown` parameter.
+	 * @param int   $total Number of photos.
+	 */
+	public static function shown( mixed $value, int $total ): int {
+		$n = self::PAGE_SIZE;
+		if ( is_int( $value ) || ( is_string( $value ) && 1 === preg_match( '/^\d{1,9}$/', $value ) ) ) {
+			$n = max( self::PAGE_SIZE, (int) $value );
+		}
+		return max( 0, min( $n, $total ) );
+	}
+
+	/** Gallery.jsx ratioFor: 4:5, 4:5, 1:1, repeated (never two squares adjacent). */
+	public static function ratio( int $index ): string {
+		return 2 === $index % 3 ? 'square' : 'portrait';
+	}
+
+	/** Portfolio.jsx pad2: at least two digits. */
+	public static function pad2( int $n ): string {
+		return str_pad( (string) $n, 2, '0', STR_PAD_LEFT );
+	}
+
+	/**
+	 * The gallery's markup. Photos are already-escaped Media::photo() markup; every other value is escaped here.
+	 *
+	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int} $data From data().
+	 */
+	public static function render( array $data ): string {
+		if ( ! $data['available'] ) {
+			return '';
+		}
+		if ( 'recent' === $data['mode'] ) {
+			return array() === $data['items'] ? '' : self::masonry( $data['items'], $data['shown'], '' );
+		}
+
+		$title = null === $data['active'] ? __( 'All work', 'ishot-blocks' ) : $data['active']['label'];
+		$out   = '<h2 id="gallery-title" class="fo-sr">' . esc_html( $title ) . '</h2>' . self::filters( $data );
+		$out  .= array() === $data['items']
+			? '<div class="ish-empty"><p class="body-lg">' . esc_html__( 'No work in this category yet.', 'ishot-blocks' ) . '</p>'
+				. '<a class="fo-btn fo-btn--text" href="' . esc_url( $data['all_url'] ) . '">' . esc_html__( 'See all work', 'ishot-blocks' ) . '</a></div>'
+			: self::masonry( $data['items'], $data['shown'], 'ish-masonry--page' );
+		return $out . self::count( $data['shown'], $data['total'] );
+	}
+
+	/**
+	 * `ul.fo-masonry.ish-plain`: one tile per photo; tiles after the first $shown are printed `hidden`.
+	 *
+	 * @param list<array{img: string, label: string}> $items Rendered photos and their category labels.
+	 */
+	private static function masonry( array $items, int $shown, string $modifier ): string {
+		$tiles = '';
+		foreach ( $items as $i => $item ) {
+			$tiles .= '<li' . ( $i < $shown ? '' : ' hidden' ) . '><button type="button" class="ish-tile" aria-haspopup="dialog">'
+				. $item['img'] . '<span class="ish-tile__cap fo-eyebrow">' . esc_html( $item['label'] ) . '</span></button></li>';
+		}
+		return '<ul class="fo-masonry ish-plain' . ( '' === $modifier ? '' : ' ' . $modifier ) . '">' . $tiles . '</ul>';
+	}
+
+	/**
+	 * The filter row: "All", then one chip per category, each a link; the active one carries `aria-current="page"`.
+	 *
+	 * @param array{active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string} $data From data().
+	 */
+	private static function filters( array $data ): string {
+		$active = null === $data['active'] ? '' : $data['active']['slug'];
+		$chips  = self::chip( __( 'All', 'ishot-blocks' ), $data['all_url'], '' === $active );
+		foreach ( $data['chips'] as $chip ) {
+			$chips .= self::chip( $chip['label'], $chip['url'], $chip['slug'] === $active );
+		}
+		return '<div class="fo-filters ish-filters" role="group" aria-label="' . esc_attr__( 'Filter by category', 'ishot-blocks' ) . '">' . $chips . '</div>';
+	}
+
+	private static function chip( string $label, string $url, bool $current ): string {
+		return '<a class="fo-chip" href="' . esc_url( $url ) . '"' . ( $current ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+	}
+
+	/**
+	 * `div.ish-count`: "Showing NN / NN" (aria-live) and, while photos are hidden, Load more: a link to the next
+	 * `?shown=` that the module turns into an in-place reveal.
+	 */
+	private static function count( int $shown, int $total ): string {
+		/* translators: 1: number of photos shown (two digits), 2: number of photos (two digits). */
+		$template = __( 'Showing %1$s / %2$s', 'ishot-blocks' );
+		$text     = '<p class="small fo-muted" aria-live="polite">' . esc_html( sprintf( $template, self::pad2( $shown ), self::pad2( $total ) ) ) . '</p>';
+		if ( $shown >= $total ) {
+			return '<div class="ish-count">' . $text . '</div>';
+		}
+		$context = wp_interactivity_data_wp_context(
+			array(
+				'step'          => self::PAGE_SIZE,
+				'param'         => self::SHOWN_PARAM,
+				'countTemplate' => $template,
+			)
+		);
+		return '<div class="ish-count" data-wp-interactive="ishot/project-gallery" ' . $context . '>' . $text
+			. '<a class="fo-btn fo-btn--secondary" href="' . esc_url( '?' . self::SHOWN_PARAM . '=' . ( $shown + self::PAGE_SIZE ) ) . '" data-wp-on--click="actions.more">' . esc_html__( 'Load more', 'ishot-blocks' ) . '</a></div>';
+	}
+
+	/** The slug of the queried `ishot_category` term on its archive, or null elsewhere. */
+	private static function queriedSlug( string $taxonomy ): ?string {
+		if ( ! is_tax( $taxonomy ) ) {
+			return null;
+		}
+		$term = get_queried_object();
+		return $term instanceof \WP_Term && $term->taxonomy === $taxonomy ? $term->slug : null;
+	}
+}

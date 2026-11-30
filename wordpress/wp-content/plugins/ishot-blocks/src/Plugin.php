@@ -37,6 +37,7 @@ final class Plugin {
 		add_action( 'admin_notices', array( self::class, 'maybeShowBookingNotice' ) );
 		add_action( 'admin_notices', array( self::class, 'renderSkippedNotice' ) );
 		Reveal::boot();
+		StudioBinding::boot();
 	}
 
 	/** Absolute path of the compiled blocks folder, always inside this plugin (never a theme). */
