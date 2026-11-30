@@ -108,10 +108,19 @@ add_filter( 'render_block_core/button', 'ishot_theme_drop_empty_bound_button', 5
  * @param string $content Rendered Buttons block.
  */
 function ishot_theme_drop_empty_buttons( string $content ): string {
-	$tags = new WP_HTML_Tag_Processor( $content );
-	if ( ! $tags->next_tag() || ! $tags->has_class( 'wp-block-buttons' ) ) {
+	// Count up to two tags: the wrapper itself and its first child (a single repeated next_tag() call reads as
+	// "always true" to PHPStan, although each call advances the processor).
+	$tags  = new WP_HTML_Tag_Processor( $content );
+	$found = 0;
+	while ( $found < 2 && $tags->next_tag() ) {
+		if ( 0 === $found && ! $tags->has_class( 'wp-block-buttons' ) ) {
+			return $content;
+		}
+		++$found;
+	}
+	if ( 0 === $found ) {
 		return $content;
 	}
-	return $tags->next_tag() || '' !== trim( wp_strip_all_tags( $content ) ) ? $content : '';
+	return 2 === $found || '' !== trim( wp_strip_all_tags( $content ) ) ? $content : '';
 }
 add_filter( 'render_block_core/buttons', 'ishot_theme_drop_empty_buttons' );

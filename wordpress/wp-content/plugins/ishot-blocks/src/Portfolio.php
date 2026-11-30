@@ -36,6 +36,7 @@ final class Portfolio {
 				'field'    => 'slug',
 				'terms'    => array( $category_slug ),
 			);
+
 		$posts = get_posts(
 			array(
 				'post_type'      => 'attachment',
