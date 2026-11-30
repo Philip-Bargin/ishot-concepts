@@ -325,6 +325,65 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'aria-roledescription', $html );
 	}
 
+	/**
+	 * Task 2.3a, Home.jsx:119-139: the recent-work fixture holds the section-heading pattern inline with the recent-work
+	 * copy and anchor, the pattern's link edited to the prototype's "Full portfolio", and the Instagram text button bound
+	 * to `ishot/studio` added beside it. Apart from that it must stay the pattern's markup, so a pattern edit reaches the gate.
+	 */
+	public function test_the_recent_work_fixture_holds_the_section_heading_pattern_with_the_prototype_actions(): void {
+		$button   = '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text","linkTarget":"_blank","rel":"noreferrer noopener","metadata":{"bindings":{"url":{"source":"ishot/studio","args":{"key":"instagram_url"}}}}} --><div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" target="_blank" rel="noreferrer noopener">Instagram</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
+		$expected = strtr(
+			self::comparable( self::patternContent( 'section-heading' ) ),
+			array(
+				'<p class="fo-eyebrow">How we work</p>'                                => '<p class="fo-eyebrow">Recent work</p>',
+				'"anchor":"process-title"'                                             => '"anchor":"recent-title"',
+				'id="process-title">Our process</h2>'                                  => 'id="recent-title">Selected frames</h2>',
+				'href="/portfolio/">View all</a></p><!-- /wp:paragraph -->'            => 'href="/portfolio/">Full portfolio</a></p><!-- /wp:paragraph -->' . $button,
+			)
+		);
+		$this->assertStringContainsString( 'Selected frames', $expected, 'every replacement applied' );
+		$this->assertStringContainsString( 'Full portfolio', $expected );
+		$fixture = self::comparable( ComponentFixtures::PAGES['recent-work'] );
+		$this->assertStringContainsString( $expected, $fixture );
+		$this->assertStringStartsWith( '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->', $fixture, 'Home.jsx:121: a mist section' );
+		$this->assertStringContainsString( '<!-- wp:ishot/project-gallery {"mode":"recent"} /-->', $fixture );
+	}
+
+	/** Task 2.3a: the recent-work page renders its labelled section, the heading's portfolio link and, with no studio Instagram set, no Instagram link. */
+	public function test_the_recent_work_page_leaves_the_instagram_link_out_without_an_address(): void {
+		delete_option( \IShot\Booking\Settings::OPTION );
+		self::exec( 'development', true, self::LOCAL );
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/recent-work' )->post_content );
+		$this->assertStringContainsString( 'aria-labelledby="recent-title"', $html );
+		$this->assertStringContainsString( 'Full portfolio', $html );
+		$this->assertStringNotContainsString( 'Instagram', $html, 'never a dead link' );
+		\IShot\Booking\Settings::update( array( 'studio_instagram_url' => 'https://www.instagram.com/ishot_concept/' ) );
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/recent-work' )->post_content );
+		$this->assertStringContainsString( 'href="https://www.instagram.com/ishot_concept/"', $html );
+		$this->assertStringContainsString( '<span class="fo-sr"> (opens in a new tab)</span>', $html );
+	}
+
+	/** Task 2.3a, Portfolio.jsx:29-64: all work and the portraits category, each a section around the gallery in `portfolio` mode. */
+	public function test_the_portfolio_pages_hold_the_gallery_in_portfolio_mode(): void {
+		self::exec( 'development', true, self::LOCAL );
+		foreach ( array(
+			'portfolio'           => '{"mode":"portfolio"}',
+			'portfolio-portraits' => '{"mode":"portfolio","category":"portraits"}',
+		) as $slug => $attributes ) {
+			$page = self::page( ComponentFixtures::PARENT . '/' . $slug );
+			$this->assertNotNull( $page, $slug );
+			$blocks = array_values( array_filter( parse_blocks( $page->post_content ), static fn( $b ) => null !== $b['blockName'] ) );
+			$this->assertSame( 'core/group', $blocks[0]['blockName'] );
+			$this->assertSame( 'section', $blocks[0]['attrs']['tagName'] );
+			$this->assertSame( 'fo-container', $blocks[0]['innerBlocks'][0]['attrs']['className'] );
+			$this->assertSame( 'ishot/project-gallery', $blocks[0]['innerBlocks'][0]['innerBlocks'][0]['blockName'] );
+			$this->assertStringContainsString( '<!-- wp:ishot/project-gallery ' . $attributes . ' /-->', $page->post_content );
+			$html = do_blocks( $page->post_content );
+			$this->assertStringContainsString( 'aria-labelledby="gallery-title"', $html, "{$slug}: the section is named by the gallery's title" );
+			$this->assertStringContainsString( 'aria-label="Filter by category"', $html );
+		}
+	}
+
 	public function test_a_missing_hero_photo_skips_the_hero_static_page(): void {
 		delete_post_meta( $this->photos['gownStair'], Importer::KEY_META );
 		$result = self::exec( 'development', true, self::LOCAL );

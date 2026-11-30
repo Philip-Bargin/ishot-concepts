@@ -41,7 +41,7 @@ final class ComponentFixtures {
 	 */
 	public const PAGES = array(
 		// Home.jsx:17-23, 71-75 (the About strip). Task 2.1b's gallery `strip` style prints the prototype markup.
-		'strip'            => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'strip'               => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:gallery {"linkTo":"none","className":"is-style-strip"} -->
 <figure class="wp-block-gallery has-nested-images columns-default is-cropped is-style-strip">{{image:denimSmile}}{{image:burgundyLounge}}{{image:graduate}}{{image:redFurSofa}}{{image:gownStair}}</figure>
@@ -51,7 +51,7 @@ final class ComponentFixtures {
 		// Task 2.1b block styles, each on prototype copy (Home.jsx:59-68 statement, 85-86 band, 123-124 mist) and photos;
 		// compared with the elements carrying the same design-system class on / and /journal (check C only). The query
 		// shows the newest post so `post-terms` has a post to render (pages have no categories).
-		'block-styles'     => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'block-styles'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:group {"className":"ish-stack ish-center ish-measure","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-stack ish-center ish-measure"><!-- wp:paragraph {"className":"is-style-eyebrow"} -->
@@ -111,7 +111,7 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// Task 2.1c. Home.jsx:55-78: statement copy, the text link, the strip gallery (2.1b) and the stats pattern.
-		'statement'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
+		'statement'           => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container"><!-- wp:group {"className":"ish-stack ish-center ish-measure","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-stack ish-center ish-measure"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
@@ -139,7 +139,7 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// Home.jsx:142-150: the why-us pattern with the prototype photo (redFurSofa, portrait, decorative).
-		'why-us'           => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+		'why-us'              => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container ish-split","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container ish-split"><!-- wp:group {"className":"ish-reveal","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-reveal"><!-- wp:group {"className":"fo-heading","layout":{"type":"default"}} -->
@@ -221,7 +221,7 @@ final class ComponentFixtures {
 		// Services.jsx:49-56: a mist section holding the section-heading and feature-list patterns (their default copy
 		// is the process copy) inside a reveal wrapper. The process heading has no action, so the section-heading pattern
 		// is inline with its shipped link deleted, as an owner would (ComponentFixturesTest ties it to the pattern).
-		'process'          => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
+		'process'             => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-mist"><!-- wp:group {"className":"fo-container fo-container--content","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container fo-container--content"><!-- wp:group {"className":"ish-reveal","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-reveal"><!-- wp:group {"className":"fo-heading","templateLock":"contentOnly","layout":{"type":"default"}} -->
@@ -253,9 +253,9 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// ui.jsx:76-98 with CtaBand's defaults (Home.jsx:156): the cta-band pattern as shipped.
-		'cta-band'         => '<!-- wp:pattern {"slug":"ishot-concept/cta-band"} /-->',
+		'cta-band'            => '<!-- wp:pattern {"slug":"ishot-concept/cta-band"} /-->',
 		// About.jsx:56: `<CtaBand title="Ready to tell your story?" text="" />`, the cta-band pattern with its lead emptied.
-		'cta-band-no-text' => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall fo-band","layout":{"type":"default"}} -->
+		'cta-band-no-text'    => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall fo-band","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section fo-section--tall fo-band"><!-- wp:group {"className":"fo-container fo-container--text fo-cta","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container fo-container--text fo-cta"><!-- wp:ishot/spectrum /-->
 
@@ -277,13 +277,13 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// Home.jsx:157: the category marquee, a direct child of main.
-		'marquee'          => '<!-- wp:ishot/marquee /-->',
+		'marquee'             => '<!-- wp:ishot/marquee /-->',
 		// Contact.jsx:193-218: the contact list in the first column of the prototype's split; the second column (the
 		// contact form, Stage 3) is empty, so the list keeps the prototype's column width.
 		// Task 2.2. Creative.jsx:16-42: the static hero with the Creative copy and photo (gownStair). The Home hero is
 		// compared on the real front page instead (templates/front-page.html, patterns/home-hero.php).
-		'hero-static'      => '<!-- wp:ishot/hero-slideshow {"variant":"static","slides":[{{id:gownStair}}],"eyebrow":"Creative direction","titleLines":["Ideas, directed into images"],"tagline":"From mood and styling to set and story, we direct the whole creative so every frame is intentional.","primary":{"text":"Start a concept","url":"/book/?service=s4"}} /-->',
-		'contact-list'     => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+		'hero-static'         => '<!-- wp:ishot/hero-slideshow {"variant":"static","slides":[{{id:gownStair}}],"eyebrow":"Creative direction","titleLines":["Ideas, directed into images"],"tagline":"From mood and styling to set and story, we direct the whole creative so every frame is intentional.","primary":{"text":"Start a concept","url":"/book/?service=s4"}} /-->',
+		'contact-list'        => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--content ish-split ish-split--top","layout":{"type":"default"}} -->
 <div class="wp-block-group fo-container fo-container--content ish-split ish-split--top"><!-- wp:group {"className":"ish-stack ish-stack--lg","layout":{"type":"default"}} -->
 <div class="wp-block-group ish-stack ish-stack--lg"><!-- wp:ishot/contact-details {"variant":"contact"} /--></div>
@@ -292,6 +292,56 @@ final class ComponentFixtures {
 <!-- wp:group {"layout":{"type":"default"}} -->
 <div class="wp-block-group"></div>
 <!-- /wp:group --></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Task 2.3a. Home.jsx:119-139: a mist section, the section-heading pattern inline with the recent-work copy and the
+		// prototype's two text links (the pattern's link edited to "Full portfolio"; an Instagram text button whose address is
+		// bound to the ishot-blocks `ishot/studio` source, so it follows the studio settings and is left out when they have
+		// none), then the gallery in `recent` mode (every portfolio photo, read from the media library: no photo token).
+		'recent-work'         => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-mist"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:group {"className":"fo-heading","templateLock":"contentOnly","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading"><!-- wp:group {"className":"fo-heading__row","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading__row"><!-- wp:group {"className":"ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">Recent work</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"recent-title"} -->
+<h2 class="wp-block-heading fo-h2" id="recent-title">Selected frames</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"ish-actions","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-actions"><!-- wp:paragraph {"placeholder":"Link (optional)"} -->
+<p><a class="fo-btn fo-btn--text" href="/portfolio/">Full portfolio</a></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button {"className":"is-style-text","linkTarget":"_blank","rel":"noreferrer noopener","metadata":{"bindings":{"url":{"source":"ishot/studio","args":{"key":"instagram_url"}}}}} -->
+<div class="wp-block-button is-style-text"><a class="wp-block-button__link wp-element-button" target="_blank" rel="noreferrer noopener">Instagram</a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"Lead (optional)"} -->
+<p class="body-lg fo-muted ish-measure"></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:ishot/project-gallery {"mode":"recent"} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Portfolio.jsx:29-64: the gallery section (its page title and CTA band are Stage 3), all work and one category.
+		'portfolio'           => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery {"mode":"portfolio"} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		'portfolio-portraits' => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery {"mode":"portfolio","category":"portraits"} /--></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 	);
