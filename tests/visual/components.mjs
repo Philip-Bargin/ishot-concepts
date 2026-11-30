@@ -103,6 +103,23 @@ export const COMPONENTS = [
     wpRoot: 'main .fo-hero',
     landmarks: 'hero',
   })),
+  // Task 2.3a: ishot/project-gallery. Recent work (Home.jsx:119-139: the section heading with its two text links and the
+  // masonry in `recent` mode) and the Portfolio page's gallery section (Portfolio.jsx:29-64: title, filter chips, masonry,
+  // count) for all work and for one category. Root = the section, found by its heading id (the WordPress fixtures print
+  // the same ids; the gallery's h2#gallery-title labels its section).
+  ...[
+    ['recent-work', '/', 'main section:has(#recent-title)'],
+    ['portfolio', '/portfolio', 'main section:has(#gallery-title)'],
+    ['portfolio-portraits', '/portfolio/portraits', 'main section:has(#gallery-title)'],
+  ].map(([name, prototypePath, root]) => ({
+    name,
+    task: '2.3a',
+    prototypePath,
+    prototypeRoot: root,
+    wpPath: `/ishot-fixtures/${name}/`,
+    wpRoot: root,
+    landmarks: 'gallery',
+  })),
 ];
 
 export const ROOT = 'component-root';

@@ -127,6 +127,20 @@ export const COMPONENT_EXTRAS = {
     L('hero-controls', '.ish-hero__controls'),
     L('dots', '.fo-dots'),
   ],
+  // Task 2.3a gallery sections (Gallery.jsx, Home.jsx:119-139, Portfolio.jsx:29-64): the heading row and its actions,
+  // the filter row, the masonry and each tile's caption, the empty state, and the count line (the generic list already
+  // reaches the chips, tiles, images, headings and buttons).
+  gallery: [
+    L('heading-row', '.fo-heading__row'),
+    L('actions', '.ish-actions'),
+    L('filters', '.fo-filters'),
+    L('masonry', '.fo-masonry'),
+    L('tile-item', '.fo-masonry > li', { all: true }),
+    L('caption', '.ish-tile__cap', { all: true, text: true }),
+    L('empty', '.ish-empty'),
+    L('count', '.ish-count'),
+    L('count-text', '.ish-count p', { text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

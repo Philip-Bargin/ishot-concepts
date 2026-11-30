@@ -264,3 +264,41 @@ test("landmarks: the 'hero' set adds the hero's own parts to the generic compone
   assert.equal(byName.cover.all, true);
   assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
 });
+
+test('components: the gallery rows (Task 2.3a) compare recent work on / and the portfolio sections with their fixtures', () => {
+  const pick = (name) => {
+    const c = COMPONENTS.find((x) => x.name === name);
+    assert.ok(c, name);
+    return { task: c.task, prototypePath: c.prototypePath, prototypeRoot: c.prototypeRoot, wpPath: c.wpPath, wpRoot: c.wpRoot, landmarks: c.landmarks, motion: c.motion, action: c.action, checks: c.checks };
+  };
+  const base = { task: '2.3a', landmarks: 'gallery', motion: undefined, action: undefined, checks: undefined };
+  const recent = 'main section:has(#recent-title)';
+  const gallery = 'main section:has(#gallery-title)';
+  assert.deepEqual(pick('recent-work'), { ...base, prototypePath: '/', prototypeRoot: recent, wpPath: '/ishot-fixtures/recent-work/', wpRoot: recent });
+  assert.deepEqual(pick('portfolio'), { ...base, prototypePath: '/portfolio', prototypeRoot: gallery, wpPath: '/ishot-fixtures/portfolio/', wpRoot: gallery });
+  assert.deepEqual(pick('portfolio-portraits'), { ...base, prototypePath: '/portfolio/portraits', prototypeRoot: gallery, wpPath: '/ishot-fixtures/portfolio-portraits/', wpRoot: gallery });
+});
+
+test("landmarks: the 'gallery' set adds the gallery's own parts to the generic component list", () => {
+  const specs = componentLandmarksFor('gallery');
+  const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+  for (const [name, selector] of [
+    ['heading-row', '.fo-heading__row'],
+    ['actions', '.ish-actions'],
+    ['filters', '.fo-filters'],
+    ['masonry', '.fo-masonry'],
+    ['tile-item', '.fo-masonry > li'],
+    ['caption', '.ish-tile__cap'],
+    ['empty', '.ish-empty'],
+    ['count', '.ish-count'],
+    ['count-text', '.ish-count p'],
+  ]) {
+    assert.ok(byName[name], name);
+    assert.equal(byName[name].selector, selector, name);
+  }
+  assert.equal(byName.caption.text, true);
+  assert.equal(byName.caption.all, true);
+  assert.equal(byName['tile-item'].all, true);
+  assert.equal(byName['count-text'].text, true);
+  assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});
