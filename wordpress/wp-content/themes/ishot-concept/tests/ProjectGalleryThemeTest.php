@@ -116,6 +116,17 @@ final class ProjectGalleryThemeTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'bundle.css', $css );
 	}
 
+	/**
+	 * Fix round 1 (spec I2): Load more is `a.fo-btn.fo-btn--secondary`; theme.json's link hover would make its text accent,
+	 * while bundle.css `.fo-btn--secondary` keeps it ink on hover (its :hover sets no colour).
+	 */
+	public function test_theme_css_keeps_the_load_more_link_ink_on_hover(): void {
+		$bundle = (string) file_get_contents( get_theme_file_path( 'assets/css/bundle.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertMatchesRegularExpression( '/\.fo-btn--secondary\s*\{[^}]*color: var\(--ink\);/', $bundle );
+		$this->assertDoesNotMatchRegularExpression( '/\.fo-btn--secondary:hover\s*\{[^}]*[^-]color:/', $bundle, 'the design system keeps the text colour on hover' );
+		$this->assertMatchesRegularExpression( '/a\.fo-btn--secondary:hover\s*\{\s*color: var\(--ink\);\s*\}/', self::css() );
+	}
+
 	public function test_theme_css_undoes_the_link_underline_and_hover_colour_on_chips(): void {
 		$css = self::css();
 		$this->assertMatchesRegularExpression( '/a\.fo-chip\s*\{\s*text-decoration: none;\s*\}/', $css );

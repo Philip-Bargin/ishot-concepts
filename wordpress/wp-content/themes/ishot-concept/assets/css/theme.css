@@ -198,3 +198,9 @@ a.fo-chip:hover { color: var(--ink); }
    prototype's pressed rule outranks `.fo-chip:hover`. */
 .fo-chip[aria-current="page"],
 .fo-chip[aria-current="page"]:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* Load more is a link (ishot/project-gallery, Task 2.3a; a button in the prototype, Portfolio.jsx:58-60). bundle.css
+   `.fo-btn--secondary { color: var(--ink) }` with `.fo-btn--secondary:hover` changing only background and border: the
+   text stays ink. theme.json's link hover (0,1,1) would turn it accent, so the ink colour is restated for the hover. The
+   other button variants set their own hover colour (0,2,0), which already outranks it. */
+a.fo-btn--secondary:hover { color: var(--ink); }
