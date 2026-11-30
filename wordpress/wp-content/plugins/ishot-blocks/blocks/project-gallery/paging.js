@@ -7,8 +7,10 @@
 export const pad2 = ( n ) => String( n ).padStart( 2, '0' );
 
 /**
- * ProjectGallery::shown(): a `?shown=` value (digits only, at most 9) rounded up to a whole page (a multiple of `step`,
- * at least `step`: 17 → 32, 33 → 48), capped at the total; anything else gives one page.
+ * Test-only mirror of ProjectGallery::shown() (view.js does not import it, so it is not in the build): a `?shown=` value
+ * (digits only, at most 9) rounded up to a whole page (a multiple of `step`, at least `step`: 17 → 32, 33 → 48), capped
+ * at the total; anything else gives one page. It documents and pins the server rule next to nextPage(), which the
+ * module uses and which must land on the same whole pages; keep the two in step.
  */
 export function shownFor( raw, total, step ) {
 	let n = step;
