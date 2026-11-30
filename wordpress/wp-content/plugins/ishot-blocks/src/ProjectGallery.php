@@ -12,8 +12,10 @@ namespace IShot\Blocks;
  * Tiles are `button.ish-tile[aria-haspopup=dialog]`, as in the prototype; the lightbox they open is Task 2.3b.
  * Filter chips are links to the category archives (`/portfolio/{slug}/`) with `aria-current="page"` on the active one
  * (ruling R-2-11), so filtering works without JavaScript. Paging works without JavaScript too: the server prints the
- * first `?shown=` photos (default 16, capped at the total) and the rest `hidden`, and Load more is a link to the next
- * `?shown=`; with JavaScript the block's Interactivity API module reveals the next 16 in place instead (view.js).
+ * first `?shown=` photos (default 16, rounded up to a whole page, capped at the total) and the rest `hidden`, and Load
+ * more is a link to the current address with the next `?shown=` (the page's other query arguments kept); with
+ * JavaScript the block's Interactivity API module reveals the next 16 in place instead (view.js). Every portfolio
+ * gallery on a page reads the same `?shown=` (one gallery per page is the design; documented in the acceptance list).
  *
  * data() reads the attributes, the request and the portfolio into plain values (photos already rendered by
  * Media::photo()); render() is pure apart from the locale.
@@ -40,9 +42,10 @@ final class ProjectGallery {
 	 * @param array<string, mixed>      $attributes Block attributes.
 	 * @param array<string, mixed>|null $request    Query parameters (null: the current request's `$_GET`).
 	 * @param string                    $taxonomy   The categories' taxonomy (a test seam for "plugin not active").
-	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int}
+	 * @param string|null               $uri        The address Load more builds on (null: the current request URI).
+	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string}
 	 */
-	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY ): array {
+	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY, ?string $uri = null ): array {
 		$mode = in_array( $attributes['mode'] ?? '', self::MODES, true ) ? (string) $attributes['mode'] : 'recent';
 		$data = array(
 			'available' => taxonomy_exists( $taxonomy ),
@@ -53,6 +56,7 @@ final class ProjectGallery {
 			'items'     => array(),
 			'total'     => 0,
 			'shown'     => 0,
+			'more_url'  => '',
 		);
 		if ( ! $data['available'] ) {
 			return $data;
@@ -82,6 +86,10 @@ final class ProjectGallery {
 		if ( 'portfolio' === $mode ) {
 			$request       = $request ?? $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- a read-only paging parameter; shown() accepts digits only.
 			$data['shown'] = self::shown( $request[ self::SHOWN_PARAM ] ?? null, $data['total'] );
+			if ( $data['shown'] < $data['total'] ) {
+				$uri              = $uri ?? ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+				$data['more_url'] = add_query_arg( self::SHOWN_PARAM, $data['shown'] + self::PAGE_SIZE, $uri );
+			}
 		} else {
 			$data['shown'] = $data['total'];
 		}
@@ -89,8 +97,9 @@ final class ProjectGallery {
 	}
 
 	/**
-	 * How many photos the server shows: the `?shown=` value (a whole number), at least PAGE_SIZE, capped at the total.
-	 * Anything else (missing, empty, negative, not a whole number, a trailing newline) gives PAGE_SIZE.
+	 * How many photos the server shows: the `?shown=` value (a whole number) rounded up to a whole page (a multiple of
+	 * PAGE_SIZE, at least PAGE_SIZE: 17 → 32, 33 → 48), capped at the total. Anything else (missing, empty, negative,
+	 * not a whole number, a trailing newline) gives PAGE_SIZE. paging.js shownFor() applies the same rule.
 	 *
 	 * @param mixed $value The raw `shown` parameter.
 	 * @param int   $total Number of photos.
@@ -98,7 +107,7 @@ final class ProjectGallery {
 	public static function shown( mixed $value, int $total ): int {
 		$n = self::PAGE_SIZE;
 		if ( is_int( $value ) || ( is_string( $value ) && 1 === preg_match( '/^\d{1,9}\z/', $value ) ) ) {
-			$n = max( self::PAGE_SIZE, (int) $value );
+			$n = max( self::PAGE_SIZE, (int) ( ceil( (int) $value / self::PAGE_SIZE ) * self::PAGE_SIZE ) );
 		}
 		return max( 0, min( $n, $total ) );
 	}
@@ -116,7 +125,7 @@ final class ProjectGallery {
 	/**
 	 * The gallery's markup. Photos are already-escaped Media::photo() markup; every other value is escaped here.
 	 *
-	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int} $data From data().
+	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string} $data From data().
 	 */
 	public static function render( array $data ): string {
 		if ( ! $data['available'] ) {
@@ -132,7 +141,7 @@ final class ProjectGallery {
 			? '<div class="ish-empty"><p class="body-lg">' . esc_html__( 'No work in this category yet.', 'ishot-blocks' ) . '</p>'
 				. '<a class="fo-btn fo-btn--text" href="' . esc_url( $data['all_url'] ) . '">' . esc_html__( 'See all work', 'ishot-blocks' ) . '</a></div>'
 			: self::masonry( $data['items'], $data['shown'], 'ish-masonry--page' );
-		return $out . self::count( $data['shown'], $data['total'] );
+		return $out . self::count( $data['shown'], $data['total'], $data['more_url'] );
 	}
 
 	/**
@@ -168,10 +177,11 @@ final class ProjectGallery {
 	}
 
 	/**
-	 * `div.ish-count`: "Showing NN / NN" (aria-live) and, while photos are hidden, Load more: a link to the next
-	 * `?shown=` that the module turns into an in-place reveal.
+	 * `div.ish-count`: "Showing NN / NN" (aria-live) and, while photos are hidden, Load more: a link to the current
+	 * address with the next `?shown=` (data()'s `more_url`; a bare `?shown=N` when none was given) that the module turns
+	 * into an in-place reveal.
 	 */
-	private static function count( int $shown, int $total ): string {
+	private static function count( int $shown, int $total, string $more_url ): string {
 		/* translators: 1: number of photos shown (two digits), 2: number of photos (two digits). */
 		$template = __( 'Showing %1$s / %2$s', 'ishot-blocks' );
 		$text     = '<p class="small fo-muted" aria-live="polite">' . esc_html( sprintf( $template, self::pad2( $shown ), self::pad2( $total ) ) ) . '</p>';
@@ -186,7 +196,7 @@ final class ProjectGallery {
 			)
 		);
 		return '<div class="ish-count" data-wp-interactive="ishot/project-gallery" ' . $context . '>' . $text
-			. '<a class="fo-btn fo-btn--secondary" href="' . esc_url( '?' . self::SHOWN_PARAM . '=' . ( $shown + self::PAGE_SIZE ) ) . '" data-wp-on--click="actions.more">' . esc_html__( 'Load more', 'ishot-blocks' ) . '</a></div>';
+			. '<a class="fo-btn fo-btn--secondary" href="' . esc_url( '' === $more_url ? '?' . self::SHOWN_PARAM . '=' . ( $shown + self::PAGE_SIZE ) : $more_url ) . '" data-wp-on--click="actions.more">' . esc_html__( 'Load more', 'ishot-blocks' ) . '</a></div>';
 	}
 
 	/** The slug of the queried `ishot_category` term on its archive, or null elsewhere. */

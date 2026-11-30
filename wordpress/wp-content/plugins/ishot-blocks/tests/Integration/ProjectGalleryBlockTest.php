@@ -151,8 +151,9 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			. '<div class="ish-count"><p class="small fo-muted" aria-live="polite">Showing ' . $n . ' / ' . $n . '</p></div>';
 	}
 
+	/** Rendered with no request address, so Load more is the bare `?shown=N` (the address is tested on its own). */
 	private static function html( array $attributes, array $request = array() ): string {
-		return ProjectGallery::render( ProjectGallery::data( $attributes, $request ) );
+		return ProjectGallery::render( ProjectGallery::data( $attributes, $request, Portfolio::TAXONOMY, '' ) );
 	}
 
 	private static function xpath( string $html ): \DOMXPath {
@@ -207,6 +208,16 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( $html ) );
+	}
+
+	/** Fix round 1 (spec M7): MarkupNormaliser drops `type`, so the tiles' `type="button"` (Gallery.jsx:17) is asserted here. */
+	public function test_tiles_are_type_button_dialog_buttons(): void {
+		$this->seedPortfolio();
+		foreach ( array( 'recent', 'portfolio' ) as $mode ) {
+			$xpath = self::xpath( self::html( array( 'mode' => $mode ) ) );
+			$this->assertSame( 6, $xpath->query( '//li/button[@type="button"][@class="ish-tile"][@aria-haspopup="dialog"]' )->length, $mode );
+			$this->assertSame( 0, $xpath->query( '//button[not(@type="button")]' )->length, $mode );
+		}
 	}
 
 	public function test_tiles_cycle_portrait_portrait_square(): void {
@@ -362,6 +373,10 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$count = $xpath->query( '//div[@class="ish-count"]/p[@class="small fo-muted"][@aria-live="polite"]' );
 		$this->assertSame( 1, $count->length );
 		$this->assertSame( 'Showing 06 / 06', trim( $count->item( 0 )->textContent ) );
+		// Fix round 1 (quality M9): at 6 photos there is nothing to load and nothing for the module to do.
+		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length, 'no Load more' );
+		$this->assertSame( 0, $xpath->query( '//ul/li[@hidden]' )->length );
+		$this->assertSame( 0, $xpath->query( '//*[@data-wp-interactive]' )->length );
 		$this->assertSame( '06', ProjectGallery::pad2( 6 ) );
 		$this->assertSame( '120', ProjectGallery::pad2( 120 ) );
 	}
@@ -397,6 +412,38 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Showing 20 / 20' ), self::texts( $xpath, '//div[@class="ish-count"]/p' ) );
 		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length, 'nothing left to load' );
 		$this->assertSame( 20, ProjectGallery::shown( '999', 20 ) );
+	}
+
+	/** Fix round 1 (quality M4): `?shown=` is rounded up to a whole page of 16, then capped at the total. */
+	public function test_shown_rounds_up_to_a_whole_page_and_is_capped(): void {
+		$this->assertSame( 20, ProjectGallery::shown( '20', 20 ), '20 → 32, capped at 20' );
+		$this->assertSame( 32, ProjectGallery::shown( '20', 40 ) );
+		$this->assertSame( 32, ProjectGallery::shown( '17', 100 ) );
+		$this->assertSame( 48, ProjectGallery::shown( '33', 100 ) );
+		$this->assertSame( 32, ProjectGallery::shown( '32', 100 ), 'a whole page stays' );
+		$this->assertSame( 32, ProjectGallery::shown( 17, 100 ) );
+
+		$this->seedMany( 40 );
+		$xpath = self::xpath( self::html( array( 'mode' => 'portfolio' ), array( 'shown' => '20' ) ) );
+		$this->assertSame( 32, $xpath->query( '//ul/li[not(@hidden)]' )->length );
+		$this->assertSame( array( 'Showing 32 / 40' ), self::texts( $xpath, '//div[@class="ish-count"]/p' ) );
+		$this->assertSame( '?shown=48', $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->item( 0 )->getAttribute( 'href' ), 'the next whole page' );
+	}
+
+	/** Fix round 1 (quality M1 / spec M2): Load more keeps the page's other query arguments. */
+	public function test_load_more_keeps_the_other_query_arguments(): void {
+		$this->seedMany( 20 );
+		foreach ( array(
+			'/portfolio/?foo=bar&shown=16'   => '/portfolio/?foo=bar&shown=32',
+			'/?ishot_category=portraits'     => '/?ishot_category=portraits&shown=32',
+			'/?page_id=7&preview=true#top'   => '/?page_id=7&preview=true&shown=32#top',
+		) as $uri => $expected ) {
+			$data = ProjectGallery::data( array( 'mode' => 'portfolio' ), array(), Portfolio::TAXONOMY, $uri );
+			$this->assertSame( $expected, $data['more_url'], $uri );
+			$more = self::xpath( ProjectGallery::render( $data ) )->query( '//a[contains(@class,"fo-btn--secondary")]' );
+			$this->assertSame( $expected, $more->item( 0 )->getAttribute( 'href' ), "{$uri}: printed escaped, read back the same" );
+		}
+		$this->assertStringContainsString( 'href="/portfolio/?foo=bar&#038;shown=32"', ProjectGallery::render( ProjectGallery::data( array( 'mode' => 'portfolio' ), array(), Portfolio::TAXONOMY, '/portfolio/?foo=bar' ) ) );
 	}
 
 	/** @return array<string, array{mixed}> */
@@ -523,6 +570,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 				),
 				'total'     => 1,
 				'shown'     => 1,
+				'more_url'  => '',
 			)
 		);
 		$this->assertStringNotContainsString( '<script>', $html );
