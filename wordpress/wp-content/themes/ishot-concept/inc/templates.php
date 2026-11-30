@@ -73,33 +73,35 @@ add_filter( 'render_block_core/paragraph', 'ishot_theme_render_title_paragraph',
 
 /**
  * The attachments imported from the prototype under `photo:{key}` (the iShot Booking importer's key meta), in the order
- * of $keys; a key with no imported photo is left out, and a key imported twice gives its oldest attachment. Empty when
- * the iShot Booking plugin (which owns the importer) is not active. Used by the home-hero pattern (Task 2.2).
+ * of $keys; a key with no imported photo is left out, and a key imported twice gives its oldest attachment. One query
+ * for all keys (the front page renders this on every request). Empty, with no query, when the iShot Booking plugin (which
+ * owns the importer) is not active. Used by the home-hero pattern (Task 2.2).
  *
- * @param list<string> $keys Photo keys as in src/assets.js (`phoneBirthday`, ...).
+ * @param list<string> $keys     Photo keys as in src/assets.js (`phoneBirthday`, ...).
+ * @param string       $importer The importer class. Only for tests ("plugin not active", "no KEY_META"); callers pass nothing.
  * @return list<int>
  */
-function ishot_theme_imported_photo_ids( array $keys ): array {
-	if ( ! class_exists( '\IShot\Booking\Content\Importer' ) ) {
+function ishot_theme_imported_photo_ids( array $keys, string $importer = '\IShot\Booking\Content\Importer' ): array {
+	$meta_key = ltrim( $importer, '\\' ) . '::KEY_META';
+	if ( array() === $keys || ! class_exists( $importer ) || ! defined( $meta_key ) ) {
 		return array();
 	}
+	global $wpdb;
+	$values = array_map( static fn( string $key ): string => 'photo:' . $key, $keys );
+	$rows   = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one query per front-page request for the hero photos (meta_key is indexed, meta_value is not; a handful of rows); the result changes only when the importer runs, so it is not cached.
+		$wpdb->prepare(
+			"SELECT pm.post_id, pm.meta_value FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = 'attachment' AND p.post_status = 'inherit' AND pm.meta_value IN (" . implode( ', ', array_fill( 0, count( $values ), '%s' ) ) . ') ORDER BY pm.post_id ASC', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the placeholder list is built from count( $values ); table names come from $wpdb.
+			array_merge( array( (string) constant( $meta_key ) ), $values )
+		)
+	);
+	$by_key = array();
+	foreach ( (array) $rows as $row ) {
+		$by_key[ (string) $row->meta_value ] ??= (int) $row->post_id; // rows are in ID order: the first is the oldest
+	}
 	$ids = array();
-	foreach ( $keys as $key ) {
-		$found = get_posts(
-			array(
-				'post_type'        => 'attachment',
-				'post_status'      => 'inherit',
-				'posts_per_page'   => 1,
-				'fields'           => 'ids',
-				'orderby'          => 'ID',
-				'order'            => 'ASC',
-				'meta_key'         => \IShot\Booking\Content\Importer::KEY_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one lookup per hero photo (four), when the pattern is read.
-				'meta_value'       => 'photo:' . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same lookup, by value.
-				'suppress_filters' => true,
-			)
-		);
-		if ( array() !== $found ) {
-			$ids[] = (int) $found[0];
+	foreach ( $values as $value ) {
+		if ( isset( $by_key[ $value ] ) ) {
+			$ids[] = $by_key[ $value ];
 		}
 	}
 	return $ids;

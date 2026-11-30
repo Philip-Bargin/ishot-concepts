@@ -485,4 +485,40 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( ':where(.fo-hero) :is(h1, h2, h3, h4, h5, h6):not(svg) { color: inherit; }', $css );
 		$this->assertMatchesRegularExpression( '#\.ish-hero__controls\[hidden\]\s*\{\s*display: none;\s*\}#', $css );
 	}
+
+	/** Fix round 1 (quality M2): one query for every key, whatever the number of keys, in the order the keys are listed. */
+	public function test_imported_photo_ids_runs_one_query_in_the_listed_order(): void {
+		global $wpdb;
+		$ids = $this->importPhotos( array_reverse( self::HOME_SLIDES ) );
+		$this->importPhotos( array( 'gownStair' ) ); // a later duplicate: the oldest one is used
+		$before = $wpdb->num_queries;
+		$found  = ishot_theme_imported_photo_ids( array_merge( self::HOME_SLIDES, array( 'notImported' ) ) );
+		$this->assertSame( 1, $wpdb->num_queries - $before, 'one query' );
+		$this->assertSame( array_map( static fn( string $k ): int => $ids[ $k ], self::HOME_SLIDES ), $found );
+		$this->assertSame( array(), ishot_theme_imported_photo_ids( array() ) );
+	}
+
+	/** Fix round 1 (spec M5a): without the iShot Booking importer the lookup returns nothing (and runs no query). */
+	public function test_imported_photo_ids_returns_nothing_without_the_importer(): void {
+		global $wpdb;
+		$this->importPhotos( array( 'graduate' ) );
+		$before = $wpdb->num_queries;
+		$this->assertSame( array(), ishot_theme_imported_photo_ids( array( 'graduate' ), '\IShot\Booking\Content\NoSuchImporter' ) );
+		$this->assertSame( 0, $wpdb->num_queries - $before );
+	}
+
+	/** Fix round 2 (r1 quality M4): an importer class without KEY_META gives nothing instead of a fatal error. */
+	public function test_imported_photo_ids_returns_nothing_when_the_importer_has_no_key_meta(): void {
+		global $wpdb;
+		$this->importPhotos( array( 'graduate' ) );
+		$before = $wpdb->num_queries;
+		$this->assertSame( array(), ishot_theme_imported_photo_ids( array( 'graduate' ), '\WP_Query' ) );
+		$this->assertSame( 0, $wpdb->num_queries - $before );
+	}
+
+	/** Fix round 1 (spec M6): the rule's comment states its (0,0,2) intent, so `:not(svg)` is not "simplified" away. */
+	public function test_theme_css_states_why_the_hero_heading_rule_has_not_svg(): void {
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertMatchesRegularExpression( '#\(0,0,2\)[^*]*:not\(svg\)[^*]*\*/\s*:where\(\.fo-hero\)#s', $css );
+	}
 }
