@@ -1,8 +1,9 @@
 // Task 2.3a on the wp-env dev site (admin / password, the prototype photos imported by npm run wp:import): the
 // ishot/project-gallery block in the post editor (valid, not in the inserter, rendered through ServerSideRender), the
-// filter chips as links that navigate without JavaScript (R-2-11), the aria-live count with no Load more at 6 photos
-// (paging itself is covered by ProjectGalleryBlockTest), and the recent-work heading's bound Instagram button (never a
-// dead link). Pages and posts made here are created through the REST API or the editor and deleted with wp-cli in
+// filter chips as links that navigate without JavaScript (R-2-11), the aria-live count with no Load more at 6 photos,
+// Load more with and without JavaScript on 17 photos (11 seeded by wordpress/dev/e2e-gallery-dev.php and removed in
+// afterAll), and the recent-work heading's bound Instagram button with and without a studio address (the site's own
+// value restored afterwards). Pages and posts made here are created through the REST API or the editor and deleted with wp-cli in
 // afterAll. Screenshots go to ISHOT_EVIDENCE_DIR when it is set, else to the test's output folder.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/project-gallery.spec.mjs --workers=1
 import { execSync } from 'node:child_process';
@@ -14,6 +15,10 @@ const saveShot = (page, testInfo, name) =>
 
 const wp = (args) =>
   execSync(`npx wp-env run cli wp ${args}`, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
+
+/** The dev-only e2e data script (wordpress/dev/e2e-gallery-dev.php, guarded like every dev script). */
+const devGallery = (args) => wp(`eval-file wp-content/ishot-dev/e2e-gallery-dev.php ${args}`);
+const INSTAGRAM = 'https://www.instagram.com/ishot_concept/';
 
 const UNSUPPORTED = /doesn.t include support|This block contains unexpected or invalid content|has encountered an error/i;
 const VIEWPORT = { width: 1440, height: 900 };
@@ -200,24 +205,110 @@ test.describe('front end', () => {
     }
   });
 
-  test('the bound Instagram button is either a real new-tab link or not printed (never a dead link)', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: VIEWPORT, javaScriptEnabled: false });
-    const page = await context.newPage();
-    await page.goto(actionsUrl);
-    const actions = page.locator('main .ish-actions');
-    await expect(actions.getByRole('link', { name: /Full portfolio/ })).toHaveAttribute('href', /\/portfolio\/$/);
-    const instagram = actions.locator('a', { hasText: 'Instagram' });
-    if ((await instagram.count()) > 0) {
-      await expect(instagram).toHaveAttribute('href', /^https:\/\/(www\.)?instagram\.com\//);
+  // Fix round 1 (spec M6): both states are set explicitly through the dev script, and the site's own value is restored.
+  test('the bound Instagram button is a real new-tab link when the studio has an address, and is not printed without one', async ({ browser }) => {
+    const original = devGallery('instagram');
+    try {
+      devGallery(`instagram set ${INSTAGRAM}`);
+      const context = await browser.newContext({ viewport: VIEWPORT, javaScriptEnabled: false });
+      const page = await context.newPage();
+      await page.goto(actionsUrl);
+      const actions = page.locator('main .ish-actions');
+      await expect(actions.getByRole('link', { name: /Full portfolio/ })).toHaveAttribute('href', /\/portfolio\/$/);
+      const instagram = actions.locator('a', { hasText: 'Instagram' });
+      await expect(instagram).toHaveCount(1);
+      await expect(instagram).toHaveAttribute('href', INSTAGRAM);
       await expect(instagram).toHaveAttribute('target', '_blank');
       await expect(instagram).toHaveClass(/(^|\s)fo-btn--text(\s|$)/);
+      await expect(instagram.locator('span[aria-hidden="true"]')).toHaveText('↗');
       await expect(instagram.locator('.fo-sr')).toHaveText(' (opens in a new tab)', { useInnerText: false });
       // The Buttons wrappers generate no box: the link is an .ish-actions flex item beside the portfolio link.
       expect(await instagram.evaluate((a) => getComputedStyle(a.closest('.wp-block-buttons')).display)).toBe('contents');
-    } else {
+
+      devGallery('instagram clear');
+      await page.goto(actionsUrl);
+      await expect(actions.getByRole('link', { name: /Full portfolio/ })).toBeVisible();
+      await expect(actions.locator('a', { hasText: 'Instagram' })).toHaveCount(0);
       await expect(actions.locator('.wp-block-buttons, .wp-block-button')).toHaveCount(0);
+      await expect(actions.locator('a:not([href]), a[href=""]')).toHaveCount(0);
+      await context.close();
+    } finally {
+      devGallery(original === '' ? 'instagram clear' : `instagram set ${original}`);
     }
-    await expect(actions.locator('a:not([href]), a[href=""]')).toHaveCount(0);
+  });
+});
+
+// Fix round 1 (quality M8): Load more with JavaScript, on the dev site's 6 photos plus 11 seeded ones (17: one page of
+// 16 and one more). The seeded photos are removed in afterAll whatever happens, so the dev data returns to 6 photos.
+let pagedUrl;
+test.describe('Load more', () => {
+  test.beforeAll(async ({ browser }) => {
+    devGallery('seed 11');
+    const page = await browser.newPage();
+    pagedUrl = await publishPage(page, 'e2e portfolio gallery paging', portfolioSection({ mode: 'portfolio' }));
+    await page.close();
+  });
+
+  test.afterAll(() => {
+    let removed = '';
+    try {
+      removed = devGallery('remove');
+    } finally {
+      // A second attempt if the first failed half-way; it deletes only what carries the e2e marker.
+      if (removed === '') devGallery('remove');
+    }
+  });
+
+  test('without JavaScript, Load more is a link to the next page that keeps the other query arguments', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: VIEWPORT, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${pagedUrl}?foo=bar`);
+    await expect(page.locator('main ul.fo-masonry > li')).toHaveCount(17);
+    await expect(page.locator('main ul.fo-masonry > li[hidden]')).toHaveCount(1);
+    await expect(page.locator('main .ish-count p')).toHaveText('Showing 16 / 17');
+    const more = page.getByRole('link', { name: 'Load more' });
+    const href = new URL(await more.getAttribute('href'), page.url());
+    expect(href.searchParams.get('shown')).toBe('32');
+    expect(href.searchParams.get('foo')).toBe('bar');
+    await more.click();
+    await expect(page).toHaveURL(/[?&]shown=32(&|$)/);
+    await expect(page.locator('main ul.fo-masonry > li[hidden]')).toHaveCount(0);
+    await expect(page.locator('main .ish-count p')).toHaveText('Showing 17 / 17');
+    await expect(page.getByRole('link', { name: 'Load more' })).toHaveCount(0);
+    await context.close();
+  });
+
+  test('with JavaScript, Load more reveals in place, updates the count, focuses the first new tile and replaces the address', async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    const moduleLoaded = page.waitForResponse((r) => r.url().includes('/project-gallery/view.js'));
+    await page.goto(`${pagedUrl}?foo=bar`);
+    await moduleLoaded;
+    await page.waitForLoadState('networkidle');
+    const before = page.url();
+    const historyLength = await page.evaluate(() => history.length);
+    const count = page.locator('main .ish-count p');
+    await expect(count).toHaveText('Showing 16 / 17');
+    await expect(count).toHaveAttribute('aria-live', 'polite');
+
+    // A modified click is left to the browser: it opens the link elsewhere and nothing is revealed here.
+    const popup = context.waitForEvent('page');
+    await page.getByRole('link', { name: 'Load more' }).click({ modifiers: ['ControlOrMeta'] });
+    await (await popup).close();
+    await expect(page.locator('main ul.fo-masonry > li[hidden]')).toHaveCount(1);
+    expect(page.url()).toBe(before);
+
+    await page.getByRole('link', { name: 'Load more' }).click();
+    expect(page.url().split('?')[0], 'no navigation: same page').toBe(before.split('?')[0]);
+    await expect(page.locator('main ul.fo-masonry > li[hidden]')).toHaveCount(0);
+    await expect(count).toHaveText('Showing 17 / 17');
+    await expect(page.getByRole('link', { name: 'Load more' })).toHaveCount(0, { timeout: 5000 });
+    await expect(page.locator('main ul.fo-masonry > li:nth-child(17) > button.ish-tile')).toBeFocused();
+    const url = new URL(page.url());
+    expect(url.searchParams.get('shown')).toBe('32');
+    expect(url.searchParams.get('foo'), 'other query arguments are kept').toBe('bar');
+    expect(await page.evaluate(() => history.length), 'the address is replaced, not pushed').toBe(historyLength);
+    await saveShot(page, testInfo, 'task-2.3a-load-more-revealed.png');
     await context.close();
   });
 });
