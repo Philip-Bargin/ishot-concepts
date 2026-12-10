@@ -184,7 +184,7 @@ final class NotificationAdminTest extends TestCase {
 
 	public function test_the_booking_screen_shows_each_email_and_any_delivery_failure(): void {
 		Settings::update( array( 'email_from_address' => 'bookings@ishot.example' ) );
-		$id = $this->bookingAt( '2026-12-14 10:00:00', array( 'email' => 'ada@example.com' ) );
+		$id = $this->bookingAt( '2037-12-14 10:00:00', array( 'email' => 'ada@example.com' ) );
 		add_filter(
 			'pre_wp_mail',
 			static function () {
@@ -192,11 +192,13 @@ final class NotificationAdminTest extends TestCase {
 				return false;
 			}
 		);
-		( new Dispatcher() )->sendDue( new DateTimeImmutable( '2026-12-01 08:00:00', new DateTimeZone( 'UTC' ) ) );
+		// The outbox stamps the email with the real time, so the send runs just after it (a fixed date goes stale).
+		$now = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '+2 minutes' );
+		( new Dispatcher() )->sendDue( $now );
 		$this->actAs( 'ishot_manager' );
 
 		ob_start();
-		BookingScreen::render( $id, new DateTimeImmutable( '2026-12-01 08:00:00', new DateTimeZone( 'UTC' ) ) );
+		BookingScreen::render( $id, $now );
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Emails', $html );

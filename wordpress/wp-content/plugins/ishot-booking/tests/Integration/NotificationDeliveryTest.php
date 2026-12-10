@@ -21,8 +21,13 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 	/** @var array<int, array<string, mixed>> Messages as PHPMailer was about to send them. */
 	private array $sent = array();
 
+	/** See now(). */
+	private static DateTimeImmutable $base;
+
 	public function set_up(): void {
 		parent::set_up();
+		$real       = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
+		self::$base = $real->setTime( (int) $real->format( 'H' ), (int) $real->format( 'i' ) )->modify( '+2 minutes' );
 		$this->resetBookings();
 		$this->sent = array();
 		Settings::update(
@@ -55,8 +60,18 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 		);
 	}
 
-	private static function now( string $utc = '2026-12-01 08:00:00' ): DateTimeImmutable {
-		return new DateTimeImmutable( $utc, new DateTimeZone( 'UTC' ) );
+	/**
+	 * The test's clock: an offset from a base taken from the real clock in set_up(). Outbox stamps a queued email with the
+	 * real time, so a fixed "now" goes stale once the calendar passes it (every delivery test failed once it had); the
+	 * base is the next whole minute plus one, always after the emails these tests queue.
+	 */
+	private static function now( string $offset = '+0 minutes' ): DateTimeImmutable {
+		return self::$base->modify( $offset );
+	}
+
+	/** A moment on the test's clock as the outbox stores it (UTC, MySQL DATETIME). */
+	private static function sql( string $offset = '+0 minutes' ): string {
+		return self::now( $offset )->format( 'Y-m-d H:i:s' );
 	}
 
 	/** @return array<string, array<string, mixed>> template => outbox row */
@@ -91,7 +106,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_due_emails_are_sent_once_to_the_right_people(): void {
-		$id = $this->bookingAt( '2026-12-14 10:00:00', array( 'name' => 'Ada Test', 'email' => 'ada@example.com' ) );
+		$id = $this->bookingAt( '2037-12-14 10:00:00', array( 'name' => 'Ada Test', 'email' => 'ada@example.com' ) );
 
 		$this->assertSame( 2, ( new Dispatcher() )->sendDue( self::now() ) );
 		$this->assertSame( 0, ( new Dispatcher() )->sendDue( self::now() ), 'a second run sends nothing again' );
@@ -109,7 +124,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_every_email_has_an_html_body_and_a_plain_text_alternative(): void {
-		$this->bookingAt( '2026-12-14 10:00:00', array( 'name' => '<script>alert(1)</script> Ada' ) );
+		$this->bookingAt( '2037-12-14 10:00:00', array( 'name' => '<script>alert(1)</script> Ada' ) );
 		( new Dispatcher() )->sendDue( self::now() );
 
 		foreach ( $this->sent as $m ) {
@@ -123,7 +138,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 
 	public function test_the_client_link_is_a_fresh_working_token_that_is_never_stored_in_clear(): void {
 		global $wpdb;
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		( new Dispatcher() )->sendDue( self::now() );
 
 		$client = $this->message( 'ada@example.com' );
@@ -145,27 +160,27 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_failed_send_is_retried_later_with_the_error_logged_without_personal_data(): void {
-		$id = $this->bookingAt( '2026-12-14 10:00:00', array( 'email' => 'ada@example.com' ) );
+		$id = $this->bookingAt( '2037-12-14 10:00:00', array( 'email' => 'ada@example.com' ) );
 		$this->failNextSends( 'SMTP Error: The following recipients failed: ada@example.com' );
 
 		$this->assertSame( 0, ( new Dispatcher() )->sendDue( self::now() ) );
 		$row = $this->rows( $id )['request_received'];
 		$this->assertSame( 'pending', $row['status'] );
 		$this->assertSame( '1', $row['attempts'] );
-		$this->assertGreaterThan( '2026-12-01 08:00:00', $row['next_attempt_at'], 'backed off' );
+		$this->assertGreaterThan( self::sql(), $row['next_attempt_at'], 'backed off' );
 		$this->assertStringContainsString( 'recipients failed', $row['last_error'] );
 		$this->assertStringNotContainsString( 'ada@example.com', $row['last_error'] );
 
 		remove_all_filters( 'pre_wp_mail' );
-		$this->assertSame( 0, ( new Dispatcher() )->sendDue( self::now( '2026-12-01 08:01:00' ) ), 'not before its retry time' );
-		$this->assertSame( 2, ( new Dispatcher() )->sendDue( self::now( '2026-12-01 09:00:00' ) ) );
+		$this->assertSame( 0, ( new Dispatcher() )->sendDue( self::now( '+1 minute' ) ), 'not before its retry time' );
+		$this->assertSame( 2, ( new Dispatcher() )->sendDue( self::now( '+60 minutes' ) ) );
 		$this->assertSame( 'sent', $this->rows( $id )['request_received']['status'] );
 		$this->assertSame( '2', $this->rows( $id )['request_received']['attempts'] );
 	}
 
 	public function test_an_email_that_keeps_failing_is_marked_failed_and_recorded_in_the_audit_log(): void {
 		global $wpdb;
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		$this->failNextSends( 'Could not connect to SMTP host.' );
 
 		$at = self::now();
@@ -184,39 +199,39 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 
 	public function test_an_email_claimed_by_another_worker_is_not_sent_twice(): void {
 		global $wpdb;
-		$id  = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id  = $this->bookingAt( '2037-12-14 10:00:00' );
 		$row = $this->rows( $id )['request_received'];
-		$wpdb->update( Schema::notifications(), array( 'status' => 'sending', 'claimed_at' => '2026-12-01 07:59:00' ), array( 'id' => $row['id'] ) );
+		$wpdb->update( Schema::notifications(), array( 'status' => 'sending', 'claimed_at' => self::sql( '-1 minute' ) ), array( 'id' => $row['id'] ) );
 
 		( new Dispatcher() )->sendDue( self::now() );
 		$this->assertCount( 1, $this->sent, 'only the unclaimed studio email' );
 
-		$this->assertSame( 0, ( new Dispatcher() )->recoverStale( self::now( '2026-12-01 08:05:00' ) ), 'a recent claim is left alone' );
-		$this->assertSame( 1, ( new Dispatcher() )->recoverStale( self::now( '2026-12-01 09:00:00' ) ), 'an abandoned claim is requeued' );
-		( new Dispatcher() )->sendDue( self::now( '2026-12-01 09:00:00' ) );
+		$this->assertSame( 0, ( new Dispatcher() )->recoverStale( self::now( '+5 minutes' ) ), 'a recent claim is left alone' );
+		$this->assertSame( 1, ( new Dispatcher() )->recoverStale( self::now( '+60 minutes' ) ), 'an abandoned claim is requeued' );
+		( new Dispatcher() )->sendDue( self::now( '+60 minutes' ) );
 		$this->assertSame( 'sent', $this->rows( $id )['request_received']['status'] );
 	}
 
 	public function test_a_later_email_waits_while_an_earlier_one_to_the_same_person_is_retrying(): void {
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		$this->failNextSends( 'temporary failure' );
 		( new Dispatcher() )->sendDue( self::now() );
 		remove_all_filters( 'pre_wp_mail' );
 
 		$this->repo->transition( $id, BookingStatus::Confirmed, 1, 1 );
-		( new Dispatcher() )->sendDue( self::now( '2026-12-01 08:01:00' ) );
+		( new Dispatcher() )->sendDue( self::now( '+1 minute' ) );
 		$this->assertSame( 'pending', $this->rows( $id )['confirmed']['status'], 'held behind the unsent request email' );
 
-		( new Dispatcher() )->sendDue( self::now( '2026-12-01 10:00:00' ) );
+		( new Dispatcher() )->sendDue( self::now( '+120 minutes' ) );
 		$subjects = array_column( array_filter( $this->sent, static fn( $m ) => in_array( 'ada@example.com', $m['to'], true ) ), 'subject' );
 		$this->assertCount( 2, $subjects );
 		$this->assertSame( 'sent', $this->rows( $id )['confirmed']['status'] );
 	}
 
 	public function test_confirmation_reschedule_and_cancellation_share_one_calendar_event(): void {
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		$this->repo->transition( $id, BookingStatus::Confirmed, 1, 1 );
-		$this->repo->reschedule( $id, new DateTimeImmutable( '2026-12-15 13:00:00', new DateTimeZone( 'UTC' ) ), 2, 1 );
+		$this->repo->reschedule( $id, new DateTimeImmutable( '2037-12-15 13:00:00', new DateTimeZone( 'UTC' ) ), 2, 1 );
 		$this->repo->transition( $id, BookingStatus::Cancelled, 3, 1, array(), array( 'by' => 'studio' ) );
 		( new Dispatcher() )->sendDue( self::now() );
 
@@ -229,10 +244,10 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 		[ $confirmed, $moved, $cancelled ] = array_map( array( self::class, 'calendarOf' ), array_slice( $client, 1 ) );
 
 		$this->assertStringContainsString( 'METHOD:REQUEST', $confirmed );
-		$this->assertStringContainsString( 'DTSTART:20261214T100000Z', $confirmed );
+		$this->assertStringContainsString( 'DTSTART:20371214T100000Z', $confirmed );
 		$this->assertStringContainsString( 'SEQUENCE:2', $confirmed );
 		$this->assertStringContainsString( 'METHOD:REQUEST', $moved );
-		$this->assertStringContainsString( 'DTSTART:20261215T130000Z', $moved );
+		$this->assertStringContainsString( 'DTSTART:20371215T130000Z', $moved );
 		$this->assertStringContainsString( 'SEQUENCE:3', $moved );
 		$this->assertStringContainsString( 'METHOD:CANCEL', $cancelled );
 		$this->assertStringContainsString( 'STATUS:CANCELLED', $cancelled );
@@ -247,7 +262,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 
 	public function test_deposit_emails_give_instructions_and_never_claim_payment_was_received(): void {
 		global $wpdb;
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		( new \IShot\Booking\Application\StaffActions( $this->repo ) )->perform( $id, 'request_deposit', 1, 1, array( 'deposit_amount' => 50.0 ) );
 		( new Dispatcher() )->sendDue( self::now() );
 
@@ -264,7 +279,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_confirming_without_a_deposit_does_not_mention_one_received(): void {
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		$this->repo->transition( $id, BookingStatus::Confirmed, 1, 1 );
 		( new Dispatcher() )->sendDue( self::now() );
 
@@ -273,7 +288,7 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 
 	public function test_a_disabled_template_is_skipped_not_sent(): void {
 		Settings::update( array( 'templates' => array( 'new_request' => array( 'enabled' => false ) ) ) );
-		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		$id = $this->bookingAt( '2037-12-14 10:00:00' );
 		( new Dispatcher() )->sendDue( self::now() );
 
 		$this->assertCount( 1, $this->sent );
@@ -291,12 +306,12 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 				),
 			)
 		);
-		$this->bookingAt( '2026-12-14 10:00:00', array( 'name' => "Ada\r\nBcc: evil@example.com" ) );
+		$this->bookingAt( '2037-12-14 10:00:00', array( 'name' => "Ada\r\nBcc: evil@example.com" ) );
 		( new Dispatcher() )->sendDue( self::now() );
 
 		$client = $this->message( 'ada@example.com' );
 		$this->assertStringStartsWith( 'Thanks Ada', $client['subject'] );
 		$this->assertStringNotContainsString( "\n", $client['subject'], 'no header injection through a name' );
-		$this->assertStringContainsString( 'request for Monday 14 December 2026', $client['text'] );
+		$this->assertStringContainsString( 'request for Monday 14 December 2037', $client['text'] );
 	}
 }
