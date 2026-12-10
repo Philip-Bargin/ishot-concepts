@@ -10,8 +10,9 @@ namespace IShot\Blocks;
  * The revision 3 "project" mode is not built (ruling R-2-12).
  *
  * Tiles are `button.ish-tile[aria-haspopup=dialog]`, as in the prototype; the lightbox they open is Task 2.3b.
- * Filter chips are links to the category archives (`/portfolio/{slug}/`) with `aria-current="page"` on the active one
- * (ruling R-2-11), so filtering works without JavaScript. Paging works without JavaScript too: the server prints the
+ * Filter chips are links to the category archives (`/portfolio/{slug}/`), so filtering works without JavaScript; the
+ * active one carries `aria-current` (ruling R-2-11, owner decision D13): "page" when its address is the page being
+ * viewed (the category archive, or "All" on `/portfolio/`), "true" (the current item of the set) on any other page. Paging works without JavaScript too: the server prints the
  * first `?shown=` photos (default 16, rounded up to a whole page, capped at the total) and the rest `hidden`, and Load
  * more is a link to the current address with the next `?shown=` (the page's other query arguments kept); with
  * JavaScript the block's Interactivity API module reveals the next 16 in place instead (view.js). Every portfolio
@@ -37,14 +38,15 @@ final class ProjectGallery {
 	 * The gallery's values. `available` is false when the categories' taxonomy is not registered (iShot Booking, which
 	 * owns it, is not active): render() then prints nothing. The active category is, in order: the queried term on an
 	 * `ishot_category` archive, the `category` attribute, or none (all work); an unknown slug means all work, as in the
-	 * prototype.
+	 * prototype. `current` is the active chip's `aria-current` value (D13): "page" on the queried archive, or when the
+	 * active chip's address has the request's path; "true" otherwise.
 	 *
 	 * @param array<string, mixed>      $attributes Block attributes.
 	 * @param array<string, mixed>|null $request    Query parameters (null: the current request's `$_GET`).
 	 * @param string                    $taxonomy   The categories' taxonomy (a test seam for "plugin not active").
 	 * @param string|null               $uri        The address Load more builds on (null: the current request URI); a
 	 *                                              leading run of slashes or backslashes becomes one slash.
-	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string}
+	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string}
 	 */
 	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY, ?string $uri = null ): array {
 		$mode = in_array( $attributes['mode'] ?? '', self::MODES, true ) ? (string) $attributes['mode'] : 'recent';
@@ -58,6 +60,7 @@ final class ProjectGallery {
 			'total'     => 0,
 			'shown'     => 0,
 			'more_url'  => '',
+			'current'   => 'true',
 		);
 		if ( ! $data['available'] ) {
 			return $data;
@@ -87,12 +90,14 @@ final class ProjectGallery {
 		if ( 'portfolio' === $mode ) {
 			$request       = $request ?? $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- a read-only paging parameter; shown() accepts digits only.
 			$data['shown'] = self::shown( $request[ self::SHOWN_PARAM ] ?? null, $data['total'] );
+			$uri           = $uri ?? ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+			if ( 1 === preg_match( '#^[/\\\\]#', $uri ) ) {
+				// A path always stays on this site: `//host/…` or `\host/…` would be protocol-relative (r1 hardening).
+				$uri = '/' . ltrim( $uri, '/\\' );
+			}
+			$active_url      = null === $data['active'] ? $data['all_url'] : $data['active']['url'];
+			$data['current'] = null !== self::queriedSlug( $taxonomy ) || self::samePath( $active_url, $uri ) ? 'page' : 'true';
 			if ( $data['shown'] < $data['total'] ) {
-				$uri = $uri ?? ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
-				if ( 1 === preg_match( '#^[/\\\\]#', $uri ) ) {
-					// A path always stays on this site: `//host/…` or `\host/…` would be protocol-relative (r1 hardening).
-					$uri = '/' . ltrim( $uri, '/\\' );
-				}
 				$data['more_url'] = add_query_arg( self::SHOWN_PARAM, $data['shown'] + self::PAGE_SIZE, $uri );
 			}
 		} else {
@@ -130,7 +135,7 @@ final class ProjectGallery {
 	/**
 	 * The gallery's markup. Photos are already-escaped Media::photo() markup; every other value is escaped here.
 	 *
-	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string} $data From data().
+	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string} $data From data().
 	 */
 	public static function render( array $data ): string {
 		if ( ! $data['available'] ) {
@@ -164,21 +169,29 @@ final class ProjectGallery {
 	}
 
 	/**
-	 * The filter row: "All", then one chip per category, each a link; the active one carries `aria-current="page"`.
+	 * The filter row: "All", then one chip per category, each a link; the active one carries `aria-current` (data()'s
+	 * `current`: "page" or "true", D13).
 	 *
-	 * @param array{active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string} $data From data().
+	 * @param array{active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string} $data From data().
 	 */
 	private static function filters( array $data ): string {
 		$active = null === $data['active'] ? '' : $data['active']['slug'];
-		$chips  = self::chip( __( 'All', 'ishot-blocks' ), $data['all_url'], '' === $active );
+		$chips  = self::chip( __( 'All', 'ishot-blocks' ), $data['all_url'], '' === $active ? $data['current'] : '' );
 		foreach ( $data['chips'] as $chip ) {
-			$chips .= self::chip( $chip['label'], $chip['url'], $chip['slug'] === $active );
+			$chips .= self::chip( $chip['label'], $chip['url'], $chip['slug'] === $active ? $data['current'] : '' );
 		}
 		return '<div class="fo-filters ish-filters" role="group" aria-label="' . esc_attr__( 'Filter by category', 'ishot-blocks' ) . '">' . $chips . '</div>';
 	}
 
-	private static function chip( string $label, string $url, bool $current ): string {
-		return '<a class="fo-chip" href="' . esc_url( $url ) . '"' . ( $current ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+	/** One chip; `$current` is its aria-current value ("page" or "true"), or '' for none. */
+	private static function chip( string $label, string $url, string $current ): string {
+		return '<a class="fo-chip" href="' . esc_url( $url ) . '"' . ( '' === $current ? '' : ' aria-current="' . esc_attr( $current ) . '"' ) . '>' . esc_html( $label ) . '</a>';
+	}
+
+	/** Whether two addresses have the same path (query, fragment and a trailing slash ignored); '' never matches. */
+	private static function samePath( string $a, string $b ): bool {
+		$path = static fn( string $url ): string => untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		return '' !== $b && $path( $a ) === $path( $b );
 	}
 
 	/**

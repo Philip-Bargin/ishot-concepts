@@ -193,11 +193,14 @@ body { margin: 0; }
 a.fo-chip { text-decoration: none; }
 a.fo-chip:hover { color: var(--ink); }
 
-/* R-2-11: the active chip carries aria-current="page" (aria-pressed is invalid on a link). Mirrors bundle.css
-   `.fo-chip[aria-pressed="true"]`: the same declarations, tokens only. The :hover form outranks the rule above, as the
-   prototype's pressed rule outranks `.fo-chip:hover`. */
+/* R-2-11, D13: the active chip carries aria-current (aria-pressed is invalid on a link): "page" on its own address,
+   "true" on any other page; both look the same. Mirrors bundle.css `.fo-chip[aria-pressed="true"]`: the same
+   declarations, tokens only. The :hover forms outrank the rule above, as the prototype's pressed rule outranks
+   `.fo-chip:hover`. */
 .fo-chip[aria-current="page"],
-.fo-chip[aria-current="page"]:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.fo-chip[aria-current="true"],
+.fo-chip[aria-current="page"]:hover,
+.fo-chip[aria-current="true"]:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 /* Load more is a link (ishot/project-gallery, Task 2.3a; a button in the prototype, Portfolio.jsx:58-60). bundle.css
    `.fo-btn--secondary { color: var(--ink) }` with `.fo-btn--secondary:hover` changing only background and border: the

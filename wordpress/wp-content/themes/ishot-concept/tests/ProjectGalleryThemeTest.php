@@ -106,12 +106,12 @@ final class ProjectGalleryThemeTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/\.ish-actions > \.wp-block-buttons,\s*\.ish-actions > \.wp-block-buttons > \.wp-block-button\s*\{\s*display: contents;\s*\}/', self::css() );
 	}
 
-	/** R-2-11: the active chip link mirrors bundle.css `.fo-chip[aria-pressed="true"]`, tokens only. */
+	/** R-2-11, D13: the active chip link ("page" or "true") mirrors bundle.css `.fo-chip[aria-pressed="true"]`, tokens only. */
 	public function test_theme_css_aliases_the_pressed_chip_to_aria_current(): void {
 		$css    = self::css();
 		$bundle = (string) file_get_contents( get_theme_file_path( 'assets/css/bundle.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
 		$this->assertSame( 1, preg_match( '/\.fo-chip\[aria-pressed="true"\]\s*\{([^}]*)\}/', $bundle, $pressed ) );
-		$this->assertSame( 1, preg_match( '/\.fo-chip\[aria-current="page"\],\s*\.fo-chip\[aria-current="page"\]:hover\s*\{([^}]*)\}/', $css, $alias ) );
+		$this->assertSame( 1, preg_match( '/\.fo-chip\[aria-current="page"\],\s*\.fo-chip\[aria-current="true"\],\s*\.fo-chip\[aria-current="page"\]:hover,\s*\.fo-chip\[aria-current="true"\]:hover\s*\{([^}]*)\}/', $css, $alias ) );
 		$this->assertSame( trim( $pressed[1] ), trim( $alias[1] ), 'the same declarations as the design system' );
 		$this->assertStringContainsString( 'bundle.css', $css );
 	}

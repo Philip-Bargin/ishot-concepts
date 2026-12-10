@@ -151,9 +151,12 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			. '<div class="ish-count"><p class="small fo-muted" aria-live="polite">Showing ' . $n . ' / ' . $n . '</p></div>';
 	}
 
-	/** Rendered with no request address, so Load more is the bare `?shown=N` (the address is tested on its own). */
-	private static function html( array $attributes, array $request = array() ): string {
-		return ProjectGallery::render( ProjectGallery::data( $attributes, $request, Portfolio::TAXONOMY, '' ) );
+	/**
+	 * Rendered with no request address unless one is given, so Load more is the bare `?shown=N` (the address is tested
+	 * on its own); the prototype-parity tests pass the page's own address, which is where the prototype section lives (D13).
+	 */
+	private static function html( array $attributes, array $request = array(), string $uri = '' ): string {
+		return ProjectGallery::render( ProjectGallery::data( $attributes, $request, Portfolio::TAXONOMY, $uri ) );
 	}
 
 	private static function xpath( string $html ): \DOMXPath {
@@ -196,7 +199,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 
 	public function test_portfolio_mode_matches_the_prototype_portfolio_section(): void {
 		$this->seedPortfolio();
-		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::html( array( 'mode' => 'portfolio' ) ) ) );
+		$here = (string) wp_parse_url( home_url( '/portfolio/' ), PHP_URL_PATH ); // The prototype's Portfolio page (D13: "page" on its own address).
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::html( array( 'mode' => 'portfolio' ), array(), $here ) ) );
 	}
 
 	public function test_portfolio_mode_for_a_category_matches_the_prototype_category_page(): void {
@@ -205,7 +209,9 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			array(
 				'mode'     => 'portfolio',
 				'category' => 'portraits',
-			)
+			),
+			array(),
+			(string) wp_parse_url( get_term_link( $this->terms['portraits'], self::TAXONOMY ), PHP_URL_PATH ) // The category page's own address (D13).
 		);
 		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( $html ) );
 	}
@@ -299,7 +305,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		);
 		$this->assertCount( 6, $unknown->query( '//li' ) );
 		$this->assertSame( array( 'All work' ), self::texts( $unknown, '//h2[@id="gallery-title"]' ) );
-		$this->assertSame( array( 'All' ), self::texts( $unknown, '//a[@aria-current="page"]' ) );
+		$this->assertSame( array( 'All' ), self::texts( $unknown, '//a[@aria-current="true"]' ), 'D13: not /portfolio/ itself, so the current item of the set' );
 
 		$this->assertCount( 2, self::xpath( self::html( array( 'mode' => 'recent', 'category' => 'portraits' ) ) )->query( '//li' ), 'recent mode filters too' );
 	}
@@ -321,6 +327,38 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Portraits', 'Portraits' ), self::texts( $xpath, '//span[@class="ish-tile__cap fo-eyebrow"]' ) );
 	}
 
+	/**
+	 * Owner decision D13: the chips are navigation links, so the active one is aria-current="page" only when its address is
+	 * the page being viewed (path compared; query, fragment and a trailing slash ignored), and "true" on any other page.
+	 */
+	public function test_d13_aria_current_is_page_only_on_the_chips_own_address(): void {
+		$this->seedPortfolio();
+		$current = static function ( array $attributes, string $uri ): array {
+			$xpath = self::xpath( ProjectGallery::render( ProjectGallery::data( $attributes, array(), Portfolio::TAXONOMY, $uri ) ) );
+			$out   = array();
+			foreach ( $xpath->query( '//a[@class="fo-chip"][@aria-current]' ) as $chip ) {
+				$out[] = trim( $chip->textContent ) . '=' . $chip->getAttribute( 'aria-current' );
+			}
+			return $out;
+		};
+		$portfolio = (string) wp_parse_url( home_url( '/portfolio/' ), PHP_URL_PATH );
+		$outdoor   = (string) wp_parse_url( get_term_link( $this->terms['outdoor'], self::TAXONOMY ), PHP_URL_PATH );
+		$all       = array( 'mode' => 'portfolio' );
+		$cat       = array(
+			'mode'     => 'portfolio',
+			'category' => 'outdoor',
+		);
+
+		$this->assertSame( array( 'All=page' ), $current( $all, $portfolio ), '"All" on /portfolio/' );
+		$this->assertSame( array( 'All=page' ), $current( $all, untrailingslashit( $portfolio ) . '?shown=32#x' ), 'query, fragment and trailing slash ignored' );
+		$this->assertSame( array( 'All=true' ), $current( $all, '/about/' ), '"All" on another page' );
+		$this->assertSame( array( 'All=true' ), $current( $all, $portfolio . 'outdoor/extra/' ), 'a longer path is another page' );
+		$this->assertSame( array( 'All=true' ), $current( $all, '' ), 'no request address' );
+		$this->assertSame( array( 'Outdoor=page' ), $current( $cat, $outdoor ), 'the category chip on its own archive address' );
+		$this->assertSame( array( 'Outdoor=true' ), $current( $cat, $portfolio ), 'the category attribute on /portfolio/' );
+		$this->assertSame( array( 'Outdoor=true' ), $current( $cat, '//evil.example' . $outdoor ), 'a protocol-relative address is normalised to a path first' );
+	}
+
 	public function test_chips_are_real_term_links_every_term_listed_and_exactly_one_current(): void {
 		$this->seedPortfolio();
 		$xpath = self::xpath(
@@ -336,7 +374,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$chips = $xpath->query( './a[@class="fo-chip"]', $group->item( 0 ) );
 		$this->assertSame( 8, $chips->length, 'All + seven categories, the empty ones (weddings, corporate, reels) included' );
 		$this->assertSame( 0, $xpath->query( '//*[@aria-pressed]' )->length, 'aria-pressed is invalid on a link (R-2-11)' );
-		$this->assertSame( array( 'Outdoor' ), self::texts( $xpath, '//a[@class="fo-chip"][@aria-current="page"]' ) );
+		$this->assertSame( array( 'Outdoor' ), self::texts( $xpath, '//a[@class="fo-chip"][@aria-current]' ) );
+		$this->assertSame( array( 'Outdoor' ), self::texts( $xpath, '//a[@class="fo-chip"][@aria-current="true"]' ), 'D13: the attribute on another page is "true", not "page"' );
 
 		$this->assertSame( 'All', trim( $chips->item( 0 )->textContent ) );
 		$this->assertSame( home_url( '/portfolio/' ), $chips->item( 0 )->getAttribute( 'href' ) );
@@ -348,7 +387,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		}
 
 		$all = self::xpath( self::html( array( 'mode' => 'portfolio' ) ) );
-		$this->assertSame( array( 'All' ), self::texts( $all, '//a[@aria-current="page"]' ), 'no category: "All" is current' );
+		$this->assertSame( array( 'All' ), self::texts( $all, '//a[@aria-current]' ), 'no category: "All" is current' );
+		$this->assertSame( array( 'All' ), self::texts( $all, '//a[@aria-current="true"]' ), 'D13: off /portfolio/ it is "true"' );
 	}
 
 	public function test_a_category_with_no_photo_shows_the_empty_state(): void {
@@ -607,6 +647,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 				'total'     => 1,
 				'shown'     => 1,
 				'more_url'  => '',
+				'current'   => '"><script>',
 			)
 		);
 		$this->assertStringNotContainsString( '<script>', $html );
@@ -618,8 +659,14 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 	public function test_the_module_reveals_in_place_moves_focus_and_replaces_the_address(): void {
 		$view = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/project-gallery/view.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local plugin file.
 		$this->assertMatchesRegularExpression( '/preventDefault\(\)/', $view );
+		// D15: from WordPress 6.8 an action that calls preventDefault() synchronously is wrapped in withSyncEvent(); the
+		// namespace import keeps the module loading on 6.7, which has no such export (a named import would not link).
+		$this->assertMatchesRegularExpression( "/import \* as \w+ from '@wordpress\/interactivity'/", $view );
+		$this->assertMatchesRegularExpression( '/more: syncEvent\(/', $view );
 		$this->assertMatchesRegularExpression( "/removeAttribute\(\s*'hidden'\s*\)/", $view );
-		$this->assertMatchesRegularExpression( '/\.focus\(\)/', $view );
+		// D11: focus without the browser's own scroll, then scrolled clear of the sticky bars (WCAG 2.4.11).
+		$this->assertMatchesRegularExpression( '/\.focus\(\s*\{\s*preventScroll: true\s*\}\s*\)/', $view );
+		$this->assertMatchesRegularExpression( '/clearOfStickyBars\(\s*tile\s*\)/', $view );
 		$this->assertMatchesRegularExpression( '/history\.replaceState/', $view );
 		$this->assertStringContainsString( "store( 'ishot/project-gallery'", $view );
 	}
