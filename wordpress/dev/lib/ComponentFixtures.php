@@ -344,6 +344,12 @@ final class ComponentFixtures {
 <div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery {"mode":"portfolio","category":"portraits"} /--></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
+		// Task 2.3b: the studio category (one prototype photo), for the single-photo lightbox (previous and next disabled).
+		'portfolio-studio'    => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery {"mode":"portfolio","category":"studio"} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
 	);
 
 	/** Parent page title (shown by the page-title pattern on /ishot-fixtures/). */

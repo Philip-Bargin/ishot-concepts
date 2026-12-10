@@ -231,7 +231,9 @@ test.describe('front end', () => {
       await page.goto(galleryUrl);
       await expect(page.locator('main ul.fo-masonry > li')).toHaveCount(6);
       await expect(page.locator('main ul.fo-masonry > li[hidden]')).toHaveCount(0);
-      await expect(page.locator('main ul.fo-masonry button.ish-tile[aria-haspopup="dialog"]')).toHaveCount(6);
+      await expect(page.locator('main ul.fo-masonry button.ish-tile')).toHaveCount(6);
+      // Task 2.3b, D12: the tiles announce a dialog only when the module runs and can open it.
+      await expect(page.locator('main ul.fo-masonry button.ish-tile[aria-haspopup="dialog"]')).toHaveCount(js ? 6 : 0);
       const count = page.locator('main .ish-count p');
       await expect(count).toHaveText('Showing 06 / 06');
       await expect(count).toHaveAttribute('aria-live', 'polite');

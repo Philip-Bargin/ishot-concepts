@@ -19,7 +19,14 @@ use WP_UnitTestCase;
  * - brief 2.3a: "See all work" and Load more are links (to /portfolio/ and to `?shown=N`), so both work without
  *   JavaScript; the server prints every photo, those after the first `shown` with `hidden` (the prototype renders only
  *   the visible ones), so parity is compared at 16 photos or fewer;
- * - Interactivity directives and `hidden` are WordPress-only attributes (MarkupNormaliser drops them).
+ * - Interactivity directives and `hidden` are WordPress-only attributes (MarkupNormaliser drops them);
+ * - Task 2.3b: the server prints the lightbox dialog (`div.fo-lightbox`) after the masonry, `hidden`, and the module
+ *   shows it; the prototype mounts it only while open. The section parity tests compare the markup without it, and the
+ *   dialog has its own parity test (open at the first photo, Lightbox.jsx). Its figure is empty until it opens (the
+ *   module adds the image, so a closed lightbox never downloads a full-size photo);
+ * - Task 2.3b, D12: without JavaScript the tiles open nothing, so the server prints them without
+ *   `aria-haspopup="dialog"` (never announced as opening a dialog that cannot open); the module adds it when it starts
+ *   (a `data-wp-bind--aria-haspopup` directive whose value only the browser store defines).
  */
 final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 
@@ -120,7 +127,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		foreach ( $keys as $i => $key ) {
 			list( $alt, $cat, $focus ) = self::PHOTOS[ $key ];
 			$ratio                     = 2 === $i % 3 ? 'square' : 'portrait';
-			$tiles                    .= '<li><button type="button" class="ish-tile" aria-haspopup="dialog">'
+			// D12 (Task 2.3b): the server form has no aria-haspopup; the module adds it (see the class doc).
+			$tiles                    .= '<li><button type="button" class="ish-tile">'
 				. '<span class="fo-img ish-r-' . $ratio . '"><img src="x" srcset="x" sizes="' . ProjectGallery::SIZES . '" alt="' . esc_attr( $alt ) . '" loading="lazy" decoding="async" style="object-position:' . $focus . '"></span>'
 				. '<span class="ish-tile__cap fo-eyebrow">' . esc_html( self::CATEGORIES[ $cat ] ) . '</span></button></li>';
 		}
@@ -177,6 +185,60 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		return $out;
 	}
 
+	/** The lightbox dialog (`div.fo-lightbox`) in rendered markup, as HTML ('' when there is none). */
+	private static function lightboxHtml( string $html ): string {
+		$xpath = self::xpath( $html );
+		$node  = $xpath->query( '//div[contains(concat(" ", @class, " "), " fo-lightbox ")]' )->item( 0 );
+		return null === $node ? '' : (string) $node->ownerDocument->saveHTML( $node );
+	}
+
+	/** Rendered markup without the lightbox dialog (the prototype mounts it only while open; see the class doc). */
+	private static function withoutLightbox( string $html ): string {
+		$lightbox = self::lightboxHtml( $html );
+		$doc      = new \DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
+		libxml_clear_errors();
+		$xpath = new \DOMXPath( $doc );
+		foreach ( iterator_to_array( $xpath->query( '//div[contains(concat(" ", @class, " "), " fo-lightbox ")]' ) ) as $node ) {
+			$node->parentNode->removeChild( $node );
+		}
+		$out = '';
+		foreach ( $xpath->query( '//body' )->item( 0 )->childNodes as $child ) {
+			$out .= $doc->saveHTML( $child );
+		}
+		return '' === $lightbox ? $html : $out;
+	}
+
+	/**
+	 * Lightbox.jsx open at photo $index of these keys, as React serialises it, in the WordPress form: the figure is empty
+	 * (the module adds the image when the dialog opens; see the class doc).
+	 *
+	 * @param list<string> $keys Photo keys, in order.
+	 */
+	private static function prototypeLightbox( array $keys, int $index ): string {
+		list( $alt, $cat ) = self::PHOTOS[ $keys[ $index ] ];
+		$label             = self::CATEGORIES[ $cat ];
+		$total             = count( $keys );
+		$pad               = static fn( int $n ): string => str_pad( (string) $n, 2, '0', STR_PAD_LEFT );
+		$disabled          = $total < 2 ? ' disabled=""' : '';
+		return '<div class="fo-lightbox" role="dialog" aria-modal="true" aria-label="' . esc_attr( $label . ' photograph, ' . ( $index + 1 ) . ' of ' . $total ) . '">'
+			. '<div class="fo-lightbox__bar"><span>' . $pad( $index + 1 ) . ' / ' . $pad( $total ) . ' · ' . esc_html( $label ) . '</span>'
+			. '<button type="button" class="fo-icon-btn" aria-label="Close" data-autofocus="">' . \IShot\Blocks\Icons::svg( 'x' ) . '</button></div>'
+			. '<div class="fo-lightbox__stage">'
+			. '<button type="button" class="fo-icon-btn" aria-label="Previous photograph"' . $disabled . '>' . \IShot\Blocks\Icons::svg( 'chevron-left' ) . '</button>'
+			. '<figure class="ish-lb__figure"></figure>'
+			. '<button type="button" class="fo-icon-btn" aria-label="Next photograph"' . $disabled . '>' . \IShot\Blocks\Icons::svg( 'chevron-right' ) . '</button>'
+			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $alt ) . '</p></div>';
+	}
+
+	/** The masonry's Interactivity context (data-wp-context on `ul.fo-masonry`), decoded. */
+	private static function galleryContext( string $html ): array {
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$tags->next_tag( array( 'class_name' => 'fo-masonry' ) );
+		return (array) json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+	}
+
 	public function test_block_is_registered_as_a_section_part_not_offered_in_the_inserter(): void {
 		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/project-gallery' );
 		$this->assertNotNull( $type );
@@ -195,13 +257,13 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 
 	public function test_recent_mode_matches_the_prototype_gallery(): void {
 		$this->seedPortfolio();
-		$this->assertSame( MarkupNormaliser::normalise( self::prototypeRecent( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::html( array( 'mode' => 'recent' ) ) ) );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypeRecent( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::withoutLightbox( self::html( array( 'mode' => 'recent' ) ) ) ) );
 	}
 
 	public function test_portfolio_mode_matches_the_prototype_portfolio_section(): void {
 		$this->seedPortfolio();
 		$here = (string) wp_parse_url( home_url( '/portfolio/' ), PHP_URL_PATH ); // The prototype's Portfolio page (D13: "page" on its own address).
-		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::html( array( 'mode' => 'portfolio' ), array(), $here ) ) );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( self::PORTFOLIO ) ), MarkupNormaliser::normalise( self::withoutLightbox( self::html( array( 'mode' => 'portfolio' ), array(), $here ) ) ) );
 	}
 
 	public function test_portfolio_mode_for_a_category_matches_the_prototype_category_page(): void {
@@ -214,15 +276,20 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			array(),
 			(string) wp_parse_url( get_term_link( $this->terms['portraits'], self::TAXONOMY ), PHP_URL_PATH ) // The category page's own address (D13).
 		);
-		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( $html ) );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( self::withoutLightbox( $html ) ) );
 	}
 
-	/** Fix round 1 (spec M7): MarkupNormaliser drops `type`, so the tiles' `type="button"` (Gallery.jsx:17) is asserted here. */
+	/**
+	 * Fix round 1 (spec M7): MarkupNormaliser drops `type`, so the tiles' `type="button"` (Gallery.jsx:17) is asserted here.
+	 * Task 2.3b, D12: each tile opens the lightbox (`actions.open`), and `aria-haspopup="dialog"` comes from the module
+	 * (a bind directive), never from the server, so a page without JavaScript does not announce a dialog it cannot open.
+	 */
 	public function test_tiles_are_type_button_dialog_buttons(): void {
 		$this->seedPortfolio();
 		foreach ( array( 'recent', 'portfolio' ) as $mode ) {
 			$xpath = self::xpath( self::html( array( 'mode' => $mode ) ) );
-			$this->assertSame( 6, $xpath->query( '//li/button[@type="button"][@class="ish-tile"][@aria-haspopup="dialog"]' )->length, $mode );
+			$this->assertSame( 6, $xpath->query( '//li/button[@type="button"][@class="ish-tile"][@data-wp-bind--aria-haspopup="state.tilePopup"][@data-wp-on--click="actions.open"]' )->length, $mode );
+			$this->assertSame( 0, $xpath->query( '//li/button[@aria-haspopup]' )->length, "{$mode}: no static aria-haspopup (D12)" );
 			$this->assertSame( 0, $xpath->query( '//button[not(@type="button")]' )->length, $mode );
 		}
 	}
@@ -417,7 +484,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		// Fix round 1 (quality M9): at 6 photos there is nothing to load and nothing for the module to do.
 		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length, 'no Load more' );
 		$this->assertSame( 0, $xpath->query( '//ul/li[@hidden]' )->length );
-		$this->assertSame( 0, $xpath->query( '//*[@data-wp-interactive]' )->length );
+		$this->assertSame( 0, $xpath->query( '//div[@class="ish-count"][@data-wp-interactive]' )->length, 'no Load more context (the masonry is interactive for the lightbox, Task 2.3b)' );
 		$this->assertSame( '06', ProjectGallery::pad2( 6 ) );
 		$this->assertSame( '120', ProjectGallery::pad2( 120 ) );
 	}
@@ -565,7 +632,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $xpath->query( '//ul/li[@hidden]' )->length );
 		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length );
 		$this->assertSame( array( 'Showing 16 / 16' ), self::texts( $xpath, '//div[@class="ish-count"]/p' ) );
-		$this->assertStringNotContainsString( 'data-wp-interactive', $html, 'nothing for the module to do' );
+		$this->assertSame( 0, $xpath->query( '//div[@class="ish-count"][@data-wp-interactive]' )->length, 'no Load more for the module (the masonry is interactive for the lightbox, Task 2.3b)' );
 	}
 
 	public function test_recent_mode_shows_every_photo_or_the_first_limit(): void {
@@ -618,7 +685,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 	public function test_the_block_renders_through_do_blocks(): void {
 		$this->seedPortfolio();
 		$html = do_blocks( '<!-- wp:ishot/project-gallery {"mode":"portfolio","category":"portraits"} /-->' );
-		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( trim( $html ) ) );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypePortfolio( array( 'burgundyLounge', 'redFurSofa' ), 'portraits' ) ), MarkupNormaliser::normalise( self::withoutLightbox( trim( $html ) ) ) );
 	}
 
 	public function test_values_are_escaped(): void {
@@ -641,8 +708,14 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 				'all_url'   => '/portfolio/',
 				'items'     => array(
 					array(
-						'img'   => '<span class="fo-img ish-r-portrait"></span>',
-						'label' => '"><script>',
+						'img'      => '<span class="fo-img ish-r-portrait"></span>',
+						'label'    => '"><script>',
+						'lightbox' => array(
+							'src'    => 'javascript:alert(1)',
+							'srcset' => '"><script>',
+							'alt'    => '<script>alt</script>',
+							'label'  => '"><script>',
+						),
 					),
 				),
 				'total'     => 1,
@@ -654,6 +727,120 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<script>', $html );
 		$this->assertStringNotContainsString( '<b>', $html );
 		$this->assertStringNotContainsString( 'javascript:', $html );
+	}
+
+	/** Task 2.3b (Lightbox.jsx, brief): the hidden dialog shell is the prototype's lightbox open at the first photo. */
+	public function test_the_lightbox_shell_matches_the_prototype_lightbox_at_the_first_photo(): void {
+		$this->seedPortfolio();
+		$html     = self::html( array( 'mode' => 'recent' ) );
+		$lightbox = self::lightboxHtml( $html );
+		$this->assertNotSame( '', $lightbox );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypeLightbox( self::PORTFOLIO, 0 ) ), MarkupNormaliser::normalise( $lightbox ) );
+
+		$xpath  = self::xpath( $html );
+		$dialog = $xpath->query( '//div[@class="fo-lightbox"]' );
+		$this->assertSame( 1, $dialog->length, 'one dialog per gallery' );
+		$dialog = $dialog->item( 0 );
+		$this->assertTrue( $dialog->hasAttribute( 'hidden' ), 'server-rendered hidden' );
+		$this->assertSame( 'ishot/project-gallery', $dialog->getAttribute( 'data-wp-interactive' ) );
+		$this->assertSame( 'actions.backdrop', $dialog->getAttribute( 'data-wp-on--click' ) );
+		$this->assertSame( 'actions.keydown', $dialog->getAttribute( 'data-wp-on-document--keydown' ) );
+		$this->assertSame( self::galleryContext( $html )['lightbox'], $dialog->getAttribute( 'id' ), 'the masonry names its dialog' );
+		$this->assertSame( 'ul', $dialog->previousSibling->nodeName, 'after the masonry, as the prototype (Gallery.jsx)' );
+		$this->assertSame( 3, $xpath->query( '//div[@class="fo-lightbox"]//button[@type="button"][@class="fo-icon-btn"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//div[@class="fo-lightbox"]//button[@disabled]' )->length, 'six photos: previous and next work' );
+		$close = $xpath->query( '//div[@class="fo-lightbox__bar"]/button' )->item( 0 );
+		$this->assertTrue( $close->hasAttribute( 'data-autofocus' ), 'focus goes to Close' );
+		$this->assertSame( 'actions.close', $close->getAttribute( 'data-wp-on--click' ) );
+		$this->assertSame( array( 'actions.prev', 'actions.next' ), array_map( static fn( $b ) => $b->getAttribute( 'data-wp-on--click' ), iterator_to_array( $xpath->query( '//div[@class="fo-lightbox__stage"]/button' ) ) ) );
+		$stage = $xpath->query( '//div[@class="fo-lightbox__stage"]' )->item( 0 );
+		$this->assertSame( 'actions.swipeStart', $stage->getAttribute( 'data-wp-on--pointerdown' ) );
+		$this->assertSame( 'actions.swipeEnd', $stage->getAttribute( 'data-wp-on--pointerup' ) );
+		$this->assertSame( 0, $xpath->query( '//figure[@class="ish-lb__figure"]/*' )->length, 'no image until it opens' );
+	}
+
+	/** Task 2.3b: the masonry's context holds one lightbox item per tile, in tile order, with the tile's alt and caption. */
+	public function test_the_context_items_match_the_tiles(): void {
+		$this->seedPortfolio();
+		foreach ( array( 'recent', 'portfolio' ) as $mode ) {
+			$html    = self::html( array( 'mode' => $mode ) );
+			$context = self::galleryContext( $html );
+			$xpath   = self::xpath( $html );
+			$this->assertSame( 'ishot/project-gallery', $xpath->query( '//ul[contains(@class,"fo-masonry")]' )->item( 0 )->getAttribute( 'data-wp-interactive' ), $mode );
+			$tiles = $xpath->query( '//button[@class="ish-tile"]' );
+			$this->assertCount( $tiles->length, $context['items'], $mode );
+			foreach ( self::PORTFOLIO as $i => $key ) {
+				$item = $context['items'][ $i ];
+				$this->assertSame( array( 'src', 'srcset', 'alt', 'label' ), array_keys( $item ) );
+				$this->assertSame( $tiles->item( $i )->getElementsByTagName( 'img' )->item( 0 )->getAttribute( 'alt' ), $item['alt'], "{$mode} {$key}" );
+				$this->assertSame( self::PHOTOS[ $key ][0], $item['alt'] );
+				$this->assertSame( trim( $tiles->item( $i )->getElementsByTagName( 'span' )->item( 1 )->textContent ), $item['label'] );
+				$this->assertSame( (string) wp_get_attachment_image_url( $this->ids[ $key ], 'full' ), $item['src'], 'the full-size image (Lightbox.jsx srcFor 1600)' );
+				$this->assertNotSame( '', $item['src'] );
+				$this->assertSame( (string) wp_get_attachment_image_srcset( $this->ids[ $key ], 'full' ), $item['srcset'] );
+			}
+			$this->assertSame( '%1$s / %2$s · %3$s', $context['counter'] );
+			$this->assertSame( '%1$s photograph, %2$s of %3$s', $context['name'] );
+		}
+	}
+
+	/** Task 2.3b (Lightbox.jsx `disabled={total < 2}`): one photo, the studio category of the portfolio-studio fixture. */
+	public function test_a_single_photo_lightbox_disables_previous_and_next(): void {
+		$this->seedPortfolio();
+		$html  = self::html(
+			array(
+				'mode'     => 'portfolio',
+				'category' => 'studio',
+			)
+		);
+		$xpath = self::xpath( $html );
+		$this->assertSame( MarkupNormaliser::normalise( self::prototypeLightbox( array( 'graduate' ), 0 ) ), MarkupNormaliser::normalise( self::lightboxHtml( $html ) ) );
+		$this->assertSame( 2, $xpath->query( '//div[@class="fo-lightbox__stage"]/button[@disabled]' )->length );
+		$this->assertSame( array( '01 / 01 · Studio' ), self::texts( $xpath, '//div[@class="fo-lightbox__bar"]/span' ) );
+		$this->assertCount( 1, self::galleryContext( $html )['items'] );
+	}
+
+	/** Task 2.3b: the shell counts the photos shown (Load more adds to them); the context still holds every tile's item. */
+	public function test_the_portfolio_lightbox_counts_the_shown_photos_and_sits_before_the_count(): void {
+		$this->seedMany( 20 );
+		$html  = self::html( array( 'mode' => 'portfolio' ) );
+		$xpath = self::xpath( $html );
+		$this->assertSame( array( '01 / 16 · Portraits' ), self::texts( $xpath, '//div[@class="fo-lightbox__bar"]/span' ) );
+		$this->assertSame( 'Portraits photograph, 1 of 16', $xpath->query( '//div[@class="fo-lightbox"]' )->item( 0 )->getAttribute( 'aria-label' ) );
+		$this->assertCount( 20, self::galleryContext( $html )['items'], 'one item per tile, hidden ones too: the module uses the shown ones' );
+		$dialog = $xpath->query( '//div[@class="fo-lightbox"]' )->item( 0 );
+		$this->assertSame( 'ul', $dialog->previousSibling->nodeName );
+		$this->assertSame( 'ish-count', $dialog->nextSibling->getAttribute( 'class' ), 'Gallery.jsx renders it before the count (Portfolio.jsx)' );
+	}
+
+	public function test_no_lightbox_without_photos(): void {
+		$this->seedPortfolio();
+		$this->assertSame( '', self::lightboxHtml( self::html( array( 'mode' => 'portfolio', 'category' => 'weddings' ) ) ), 'the empty state has nothing to open' );
+		$this->assertSame( '', self::html( array( 'mode' => 'recent', 'category' => 'weddings' ) ) );
+	}
+
+	/**
+	 * Task 2.3b, D12 (no JavaScript): through do_blocks (the server's directive processing) the tiles carry no
+	 * aria-haspopup, because only the browser store defines `state.tilePopup`; the dialog stays hidden.
+	 */
+	public function test_d12_without_javascript_tiles_do_not_announce_a_dialog(): void {
+		$this->seedPortfolio();
+		$html  = do_blocks( '<!-- wp:ishot/project-gallery {"mode":"recent"} /-->' );
+		$xpath = self::xpath( $html );
+		$this->assertSame( 6, $xpath->query( '//button[@class="ish-tile"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//*[@aria-haspopup]' )->length );
+		$this->assertSame( 1, $xpath->query( '//div[@class="fo-lightbox"][@hidden]' )->length );
+		$view = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/project-gallery/view.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local plugin file.
+		$this->assertMatchesRegularExpression( "/tilePopup: 'dialog'/", $view, 'the module announces the dialog once it can open it' );
+	}
+
+	/** Two galleries on one page each name their own dialog. */
+	public function test_each_gallery_has_its_own_dialog(): void {
+		$this->seedPortfolio();
+		$a = self::galleryContext( self::html( array( 'mode' => 'recent' ) ) )['lightbox'];
+		$b = self::galleryContext( self::html( array( 'mode' => 'recent' ) ) )['lightbox'];
+		$this->assertMatchesRegularExpression( '/^ish-lightbox-\d+$/', $a );
+		$this->assertNotSame( $a, $b );
 	}
 
 	/** The module (view.js) does what the brief asks of Load more with JavaScript; its pure rules are node-tested (tests/blocks/gallery-paging.test.mjs). */
@@ -670,5 +857,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/clearOfStickyBars\(\s*tile\s*\)/', $view );
 		$this->assertMatchesRegularExpression( '/history\.replaceState/', $view );
 		$this->assertStringContainsString( "store( 'ishot/project-gallery'", $view );
+		// Task 2.3b, D15: the lightbox's keyboard handler (Escape, Tab wrap) and backdrop click are synchronous too.
+		$this->assertMatchesRegularExpression( '/keydown: syncEvent\(/', $view );
+		$this->assertMatchesRegularExpression( '/document\.body\.style\.overflow = .hidden./', $view, 'body scroll lock' );
 	}
 }

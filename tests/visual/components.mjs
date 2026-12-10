@@ -120,6 +120,18 @@ export const COMPONENTS = [
     wpRoot: root,
     landmarks: 'gallery',
   })),
+  // Task 2.3b: the gallery lightbox (Lightbox.jsx), open at the first tile of recent work: on / in the prototype and on
+  // the recent-work fixture in WordPress. Root = the dialog (fixed, the whole viewport).
+  {
+    name: 'lightbox',
+    task: '2.3b',
+    prototypePath: '/',
+    prototypeRoot: '.fo-lightbox',
+    wpPath: '/ishot-fixtures/recent-work/',
+    wpRoot: '.fo-lightbox',
+    landmarks: 'lightbox',
+    action: 'open-first-tile',
+  },
 ];
 
 export const ROOT = 'component-root';
@@ -144,6 +156,11 @@ export const ACTIONS = {
   'open-first-tile': async (page) => {
     await page.locator('main .ish-tile').first().click();
     await page.locator('.fo-lightbox').first().waitFor({ state: 'visible' });
+    // The photo's box depends on its natural size: capture only once it has loaded (both sides).
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.fo-lightbox .ish-lb__img');
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
   },
 };
 

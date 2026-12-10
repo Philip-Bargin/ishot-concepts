@@ -9,7 +9,12 @@ namespace IShot\Blocks;
  *   the category filter, the masonry (or the empty state), and the count with Load more.
  * The revision 3 "project" mode is not built (ruling R-2-12).
  *
- * Tiles are `button.ish-tile[aria-haspopup=dialog]`, as in the prototype; the lightbox they open is Task 2.3b.
+ * Tiles are `button.ish-tile`, as in the prototype, and open the gallery's lightbox (Task 2.3b, Lightbox.jsx): one
+ * `div.fo-lightbox[role=dialog][aria-modal=true]` per gallery, printed `hidden` after the masonry with the prototype's
+ * markup at the first photo (its figure empty: the module adds the image on open). The masonry's Interactivity context
+ * holds one lightbox item per tile (src, srcset, alt, category label) and the dialog's id; the module (view.js) uses the
+ * items of the tiles currently shown. Without JavaScript the tiles open nothing, so `aria-haspopup="dialog"` is not
+ * printed: a bind directive whose value only the browser store defines adds it once the module runs (owner item D12).
  * Filter chips are links to the category archives (`/portfolio/{slug}/`), so filtering works without JavaScript; the
  * active one carries `aria-current` (ruling R-2-11, owner decision D13): "page" when its address is the page being
  * viewed (the category archive, or "All" on `/portfolio/`), "true" (the current item of the set) on any other page. Paging works without JavaScript too: the server prints the
@@ -46,7 +51,7 @@ final class ProjectGallery {
 	 * @param string                    $taxonomy   The categories' taxonomy (a test seam for "plugin not active").
 	 * @param string|null               $uri        The address Load more builds on (null: the current request URI); a
 	 *                                              leading run of slashes or backslashes becomes one slash.
-	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string}
+	 * @return array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string, lightbox: array{src: string, srcset: string, alt: string, label: string}}>, total: int, shown: int, more_url: string}
 	 */
 	public static function data( array $attributes, ?array $request = null, string $taxonomy = Portfolio::TAXONOMY, ?string $uri = null ): array {
 		$mode = in_array( $attributes['mode'] ?? '', self::MODES, true ) ? (string) $attributes['mode'] : 'recent';
@@ -82,8 +87,9 @@ final class ProjectGallery {
 		}
 		foreach ( $photos as $i => $photo ) {
 			$data['items'][] = array(
-				'img'   => Media::photo( $photo['id'], self::ratio( $i ), self::SIZES ),
-				'label' => $photo['label'],
+				'img'      => Media::photo( $photo['id'], self::ratio( $i ), self::SIZES ),
+				'label'    => $photo['label'],
+				'lightbox' => self::lightboxItem( $photo['id'], $photo['label'] ),
 			);
 		}
 		$data['total'] = count( $data['items'] );
@@ -122,6 +128,21 @@ final class ProjectGallery {
 		return max( 0, min( $n, $total ) );
 	}
 
+	/**
+	 * One lightbox photo (Lightbox.jsx): the full-size file (the prototype's 1600 px `srcFor`) and its srcset, shown at
+	 * `sizes="100vw"`; the alt text as core prints it on the tile; the category label.
+	 *
+	 * @return array{src: string, srcset: string, alt: string, label: string}
+	 */
+	private static function lightboxItem( int $id, string $label ): array {
+		return array(
+			'src'    => (string) wp_get_attachment_image_url( $id, 'full' ),
+			'srcset' => (string) wp_get_attachment_image_srcset( $id, 'full' ),
+			'alt'    => trim( wp_strip_all_tags( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) ) ),
+			'label'  => $label,
+		);
+	}
+
 	/** Gallery.jsx ratioFor: 4:5, 4:5, 1:1, repeated (never two squares adjacent). */
 	public static function ratio( int $index ): string {
 		return 2 === $index % 3 ? 'square' : 'portrait';
@@ -135,7 +156,7 @@ final class ProjectGallery {
 	/**
 	 * The gallery's markup. Photos are already-escaped Media::photo() markup; every other value is escaped here.
 	 *
-	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string}>, total: int, shown: int, more_url: string} $data From data().
+	 * @param array{available: bool, mode: string, active: array{slug: string, label: string, url: string}|null, chips: list<array{slug: string, label: string, url: string}>, all_url: string, current: string, items: list<array{img: string, label: string, lightbox: array{src: string, srcset: string, alt: string, label: string}}>, total: int, shown: int, more_url: string} $data From data().
 	 */
 	public static function render( array $data ): string {
 		if ( ! $data['available'] ) {
@@ -155,17 +176,62 @@ final class ProjectGallery {
 	}
 
 	/**
-	 * `ul.fo-masonry.ish-plain`: one tile per photo; tiles after the first $shown are printed `hidden`.
+	 * `ul.fo-masonry.ish-plain`: one tile per photo; tiles after the first $shown are printed `hidden`. Then the gallery's
+	 * lightbox (Gallery.jsx renders it after the list). The list is the module's region: its context names the dialog and
+	 * holds the lightbox items and the translated counter and name templates.
 	 *
-	 * @param list<array{img: string, label: string}> $items Rendered photos and their category labels.
+	 * @param list<array{img: string, label: string, lightbox: array{src: string, srcset: string, alt: string, label: string}}> $items Rendered photos, their labels and lightbox items.
 	 */
 	private static function masonry( array $items, int $shown, string $modifier ): string {
+		$id    = wp_unique_id( 'ish-lightbox-' );
 		$tiles = '';
+		$data  = array();
 		foreach ( $items as $i => $item ) {
-			$tiles .= '<li' . ( $i < $shown ? '' : ' hidden' ) . '><button type="button" class="ish-tile" aria-haspopup="dialog">'
+			$tiles .= '<li' . ( $i < $shown ? '' : ' hidden' ) . '><button type="button" class="ish-tile" data-wp-bind--aria-haspopup="state.tilePopup" data-wp-on--click="actions.open">'
 				. $item['img'] . '<span class="ish-tile__cap fo-eyebrow">' . esc_html( $item['label'] ) . '</span></button></li>';
+			$data[] = array(
+				'src'    => esc_url_raw( $item['lightbox']['src'] ),
+				'srcset' => $item['lightbox']['srcset'],
+				'alt'    => $item['lightbox']['alt'],
+				'label'  => $item['lightbox']['label'],
+			);
 		}
-		return '<ul class="fo-masonry ish-plain' . ( '' === $modifier ? '' : ' ' . $modifier ) . '">' . $tiles . '</ul>';
+		/* translators: 1: photo number (two digits), 2: number of photos (two digits), 3: category name. */
+		$counter = __( '%1$s / %2$s · %3$s', 'ishot-blocks' );
+		/* translators: 1: category name, 2: photo number, 3: number of photos. */
+		$name    = __( '%1$s photograph, %2$s of %3$s', 'ishot-blocks' );
+		$context = wp_interactivity_data_wp_context(
+			array(
+				'lightbox' => $id,
+				'items'    => $data,
+				'counter'  => $counter,
+				'name'     => $name,
+			)
+		);
+		return '<ul class="fo-masonry ish-plain' . ( '' === $modifier ? '' : ' ' . $modifier ) . '" data-wp-interactive="ishot/project-gallery" ' . $context . '>' . $tiles . '</ul>'
+			. self::lightbox( $id, $data[0], min( $shown, count( $data ) ), $counter, $name );
+	}
+
+	/**
+	 * The lightbox dialog (Lightbox.jsx), printed `hidden` at the first photo of $total: the bar with the counter and
+	 * Close (focused on open), the stage with previous and next (disabled below two photos) around an empty figure, and
+	 * the caption. The module fills it on open; Escape and Tab are handled on the document while it is open.
+	 *
+	 * @param array{src: string, srcset: string, alt: string, label: string} $first The first photo's lightbox item.
+	 */
+	private static function lightbox( string $id, array $first, int $total, string $counter, string $name ): string {
+		$disabled = $total < 2 ? ' disabled' : '';
+		$label    = sprintf( $name, $first['label'], 1, $total );
+		$count    = sprintf( $counter, self::pad2( 1 ), self::pad2( $total ), $first['label'] );
+		return '<div id="' . esc_attr( $id ) . '" class="fo-lightbox" role="dialog" aria-modal="true" aria-label="' . esc_attr( $label ) . '" hidden'
+			. ' data-wp-interactive="ishot/project-gallery" data-wp-on--click="actions.backdrop" data-wp-on-document--keydown="actions.keydown">'
+			. '<div class="fo-lightbox__bar"><span>' . esc_html( $count ) . '</span>'
+			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Close', 'ishot-blocks' ) . '" data-autofocus="" data-wp-on--click="actions.close">' . Icons::svg( 'x' ) . '</button></div>'
+			. '<div class="fo-lightbox__stage" data-wp-on--pointerdown="actions.swipeStart" data-wp-on--pointerup="actions.swipeEnd">'
+			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Previous photograph', 'ishot-blocks' ) . '"' . $disabled . ' data-wp-on--click="actions.prev">' . Icons::svg( 'chevron-left' ) . '</button>'
+			. '<figure class="ish-lb__figure"></figure>'
+			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Next photograph', 'ishot-blocks' ) . '"' . $disabled . ' data-wp-on--click="actions.next">' . Icons::svg( 'chevron-right' ) . '</button>'
+			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $first['alt'] ) . '</p></div>';
 	}
 
 	/**

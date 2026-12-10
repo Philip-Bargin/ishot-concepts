@@ -141,6 +141,17 @@ export const COMPONENT_EXTRAS = {
     L('count', '.ish-count'),
     L('count-text', '.ish-count p', { text: true }),
   ],
+  // Task 2.3b lightbox (Lightbox.jsx, index.css:204-210): the bar and its counter, the stage, the three icon buttons, the
+  // figure, the photo (required: the state is the open dialog) and the caption.
+  lightbox: [
+    L('lightbox-bar', '.fo-lightbox__bar'),
+    L('lightbox-counter', '.fo-lightbox__bar > span', { text: true }),
+    L('lightbox-stage', '.fo-lightbox__stage'),
+    L('icon-button', '.fo-icon-btn', { all: true }),
+    L('lightbox-figure', '.ish-lb__figure'),
+    L('lightbox-image', '.ish-lb__img', { required: true }),
+    L('lightbox-caption', '.ish-lb__caption', { text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

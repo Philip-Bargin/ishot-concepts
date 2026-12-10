@@ -160,7 +160,7 @@ test('actions: open-first-tile clicks the first tile and waits for the lightbox'
       waitFor: async (o) => calls.push(['waitFor', sel, o.state]),
     }),
   });
-  await ACTIONS['open-first-tile']({ locator, evaluate: async () => calls.push(['evaluate']) });
+  await ACTIONS['open-first-tile']({ locator, waitForFunction: async () => calls.push(['waitForFunction']), evaluate: async () => calls.push(['evaluate']) });
   assert.deepEqual(calls.slice(0, 2), [['click', 'main .ish-tile'], ['waitFor', '.fo-lightbox', 'visible']]);
 });
 
@@ -301,4 +301,49 @@ test("landmarks: the 'gallery' set adds the gallery's own parts to the generic c
   assert.equal(byName['tile-item'].all, true);
   assert.equal(byName['count-text'].text, true);
   assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});
+
+test('components: the lightbox row (Task 2.3b) opens the first tile of recent work on / and on its fixture', () => {
+  const c = COMPONENTS.find((x) => x.name === 'lightbox');
+  assert.ok(c, 'lightbox');
+  assert.deepEqual(
+    { task: c.task, prototypePath: c.prototypePath, prototypeRoot: c.prototypeRoot, wpPath: c.wpPath, wpRoot: c.wpRoot, landmarks: c.landmarks, action: c.action, checks: c.checks, exceptions: c.exceptions },
+    { task: '2.3b', prototypePath: '/', prototypeRoot: '.fo-lightbox', wpPath: '/ishot-fixtures/recent-work/', wpRoot: '.fo-lightbox', landmarks: 'lightbox', action: 'open-first-tile', checks: undefined, exceptions: undefined }
+  );
+});
+
+test("landmarks: the 'lightbox' set adds the dialog's parts to the generic component list", () => {
+  const specs = componentLandmarksFor('lightbox');
+  const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+  for (const [name, selector] of [
+    ['lightbox-bar', '.fo-lightbox__bar'],
+    ['lightbox-counter', '.fo-lightbox__bar > span'],
+    ['lightbox-stage', '.fo-lightbox__stage'],
+    ['icon-button', '.fo-icon-btn'],
+    ['lightbox-figure', '.ish-lb__figure'],
+    ['lightbox-image', '.ish-lb__img'],
+    ['lightbox-caption', '.ish-lb__caption'],
+  ]) {
+    assert.ok(byName[name], name);
+    assert.equal(byName[name].selector, selector, name);
+  }
+  assert.equal(byName['lightbox-counter'].text, true);
+  assert.equal(byName['lightbox-caption'].text, true);
+  assert.equal(byName['icon-button'].all, true);
+  assert.equal(byName['lightbox-image'].required, true, 'the photo must be there when the state is captured');
+  assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});
+
+test('actions: open-first-tile then waits for the lightbox photo to load', async () => {
+  const calls = [];
+  const locator = (sel) => ({
+    first: () => ({
+      click: async () => calls.push(['click', sel]),
+      waitFor: async (o) => calls.push(['waitFor', sel, o.state]),
+    }),
+  });
+  await ACTIONS['open-first-tile']({ locator, waitForFunction: async (fn) => calls.push(['waitForFunction', String(fn)]), evaluate: async () => calls.push(['evaluate']) });
+  assert.equal(calls[2]?.[0], 'waitForFunction');
+  assert.match(calls[2][1], /ish-lb__img/);
+  assert.match(calls[2][1], /naturalWidth/);
 });

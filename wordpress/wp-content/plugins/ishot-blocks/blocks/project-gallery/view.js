@@ -1,5 +1,15 @@
 /**
- * ishot/project-gallery: Load more in place (Portfolio.jsx:57-61; Task 2.3a).
+ * ishot/project-gallery: Load more in place (Portfolio.jsx:57-61; Task 2.3a) and the lightbox (Lightbox.jsx,
+ * hooks.js useFocusTrap; Task 2.3b).
+ *
+ * Lightbox: each tile opens its gallery's dialog (printed hidden by the server, named in the masonry's context) at that
+ * tile, among the tiles currently shown only (the prototype passes `visible`, so after Load more the new photos take
+ * part). Focus goes to Close; Tab and Shift+Tab wrap inside; Escape, Close and a click on the backdrop close it, and
+ * focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
+ * navigate, wrapping; the neighbours are preloaded. The focus trap is this module's own (ruling R-2-13: the theme's
+ * site-header copy cannot be shared across packages). The keyboard handler and the backdrop click call preventDefault()
+ * or read the event synchronously, so they are wrapped in withSyncEvent() too (D15). Tiles get `aria-haspopup="dialog"`
+ * from `state.tilePopup`, which only this store defines, so the server never announces a dialog that cannot open (D12).
  *
  * The server prints the first `?shown=` photos and the rest `hidden`, and Load more as a link to the current address
  * with the next `?shown=`, so paging works without JavaScript. With this module a plain click instead reveals the next
@@ -20,6 +30,7 @@
  */
 import * as interactivity from '@wordpress/interactivity';
 import { countText, isModifiedClick, nextPage, withShown } from './paging.js';
+import { FOCUSABLE, counterText, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
 
 const { store, getContext, getElement } = interactivity;
 // A computed key: a static `interactivity.withSyncEvent` would let the bundler turn the namespace back into a named import.
@@ -58,15 +69,173 @@ function clearOfStickyBars( tile ) {
 	window.scrollBy( { top: box.top - covered - FOCUS_GAP, behavior: reduce ? 'auto' : 'smooth' } );
 }
 
+/** The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX }. */
+const sessions = new WeakMap();
+
+const dialogOf = ( el ) => el?.closest( '.fo-lightbox' ) ?? null;
+
+/** Shows item `index` of the session: counter, name, caption, a new image (it fades in, as the prototype's keyed img). */
+function show( dialog, session ) {
+	const { items, index } = session;
+	const item = items[ index ];
+	const total = items.length;
+	dialog.setAttribute( 'aria-label', nameText( session.name, item.label, index, total ) );
+	const counter = dialog.querySelector( '.fo-lightbox__bar > span' );
+	if ( counter ) {
+		counter.textContent = counterText( session.counter, index, total, item.label );
+	}
+	const caption = dialog.querySelector( '.ish-lb__caption' );
+	if ( caption ) {
+		caption.textContent = item.alt;
+	}
+	dialog.querySelectorAll( '.fo-lightbox__stage > button' ).forEach( ( button ) => {
+		button.disabled = total < 2;
+	} );
+	const img = document.createElement( 'img' );
+	img.className = 'ish-lb__img';
+	img.sizes = '100vw';
+	if ( item.srcset ) {
+		img.srcset = item.srcset;
+	}
+	img.src = item.src;
+	img.alt = item.alt;
+	img.setAttribute( 'draggable', 'false' );
+	dialog.querySelector( '.ish-lb__figure' )?.replaceChildren( img );
+	if ( total > 1 ) {
+		for ( const p of [ items[ wrap( index, 1, total ) ], items[ wrap( index, -1, total ) ] ] ) {
+			const pre = new window.Image();
+			pre.sizes = '100vw';
+			if ( p.srcset ) {
+				pre.srcset = p.srcset;
+			}
+			pre.src = p.src;
+		}
+	}
+}
+
+function go( dialog, step ) {
+	const session = sessions.get( dialog );
+	if ( session ) {
+		session.index = wrap( session.index, step, session.items.length );
+		show( dialog, session );
+	}
+}
+
+function close( dialog ) {
+	const session = sessions.get( dialog );
+	if ( ! session ) {
+		return;
+	}
+	sessions.delete( dialog );
+	dialog.hidden = true;
+	dialog.querySelector( '.ish-lb__figure' )?.replaceChildren();
+	document.body.style.overflow = session.overflow;
+	if ( session.opener instanceof window.HTMLElement && session.opener.isConnected ) {
+		session.opener.focus();
+	}
+}
+
+/** The dialog's focusable controls that are rendered (hooks.js items()). */
+const controls = ( dialog ) => [ ...dialog.querySelectorAll( FOCUSABLE ) ].filter( ( el ) => el.getClientRects().length > 0 );
+
 store( 'ishot/project-gallery', {
+	state: {
+		tilePopup: 'dialog',
+	},
 	actions: {
+		open() {
+			const { ref } = getElement();
+			const context = getContext();
+			const dialog = context?.lightbox ? document.getElementById( context.lightbox ) : null;
+			const tiles = Array.from( ref?.closest( '.fo-masonry' )?.children ?? [] );
+			const position = tiles.indexOf( ref?.closest( 'li' ) );
+			if ( ! dialog || position < 0 || sessions.has( dialog ) ) {
+				return;
+			}
+			const { items, positions } = visibleItems( Array.from( context.items ), tiles.map( ( li ) => li.hidden ) );
+			const index = positions.indexOf( position );
+			if ( index < 0 ) {
+				return;
+			}
+			const session = {
+				items: items.map( ( item ) => ( { src: item.src, srcset: item.srcset, alt: item.alt, label: item.label } ) ),
+				index,
+				opener: ref,
+				overflow: document.body.style.overflow,
+				counter: context.counter,
+				name: context.name,
+				swipeX: null,
+			};
+			sessions.set( dialog, session );
+			show( dialog, session );
+			dialog.hidden = false;
+			document.body.style.overflow = 'hidden';
+			( dialog.querySelector( '[data-autofocus]' ) ?? controls( dialog )[ 0 ] )?.focus();
+		},
+		close() {
+			close( dialogOf( getElement().ref ) );
+		},
+		prev() {
+			go( dialogOf( getElement().ref ), -1 );
+		},
+		next() {
+			go( dialogOf( getElement().ref ), 1 );
+		},
+		backdrop: syncEvent( ( event ) => {
+			const { ref } = getElement();
+			if ( event.target === ref ) {
+				close( ref );
+			}
+		} ),
+		keydown: syncEvent( ( event ) => {
+			const { ref } = getElement();
+			if ( ! sessions.has( ref ) ) {
+				return;
+			}
+			if ( event.key === 'Escape' ) {
+				event.preventDefault();
+				close( ref );
+			} else if ( event.key === 'ArrowRight' ) {
+				go( ref, 1 );
+			} else if ( event.key === 'ArrowLeft' ) {
+				go( ref, -1 );
+			} else if ( event.key === 'Tab' ) {
+				const target = trapTarget( controls( ref ), document.activeElement, event.shiftKey );
+				if ( target ) {
+					event.preventDefault();
+					target.focus();
+				}
+			}
+		} ),
+		swipeStart( event ) {
+			const session = sessions.get( dialogOf( getElement().ref ) );
+			if ( session ) {
+				session.swipeX = event.clientX;
+			}
+		},
+		swipeEnd( event ) {
+			const dialog = dialogOf( getElement().ref );
+			const session = sessions.get( dialog );
+			if ( ! session || session.swipeX === null ) {
+				return;
+			}
+			const step = swipeStep( event.clientX - session.swipeX );
+			session.swipeX = null;
+			if ( step ) {
+				go( dialog, step );
+			}
+		},
 		more: syncEvent( ( event ) => {
 			if ( isModifiedClick( event ) ) {
 				return;
 			}
 			const { ref } = getElement();
 			const count = ref?.closest( '.ish-count' );
-			const list = count?.previousElementSibling;
+			// The gallery's lightbox dialog sits between the list and the count (Task 2.3b, as Gallery.jsx).
+			let list = count?.previousElementSibling;
+			while ( list && list.classList.contains( 'fo-lightbox' ) ) {
+				list = list.previousElementSibling;
+			}
 			if ( ! list || ! list.classList.contains( 'fo-masonry' ) ) {
 				return;
 			}

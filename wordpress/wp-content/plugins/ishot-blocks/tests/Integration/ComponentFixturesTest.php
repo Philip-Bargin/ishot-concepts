@@ -363,12 +363,14 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span class="fo-sr"> (opens in a new tab)</span>', $html );
 	}
 
-	/** Task 2.3a, Portfolio.jsx:29-64: all work and the portraits category, each a section around the gallery in `portfolio` mode. */
+	/** Task 2.3a, Portfolio.jsx:29-64: all work and the portraits (and, Task 2.3b, studio) category, each a section around the gallery in `portfolio` mode. */
 	public function test_the_portfolio_pages_hold_the_gallery_in_portfolio_mode(): void {
 		self::exec( 'development', true, self::LOCAL );
 		foreach ( array(
 			'portfolio'           => '{"mode":"portfolio"}',
 			'portfolio-portraits' => '{"mode":"portfolio","category":"portraits"}',
+			// Task 2.3b: the studio category has one photo, for the single-photo lightbox (previous and next disabled).
+			'portfolio-studio'    => '{"mode":"portfolio","category":"studio"}',
 		) as $slug => $attributes ) {
 			$page = self::page( ComponentFixtures::PARENT . '/' . $slug );
 			$this->assertNotNull( $page, $slug );
