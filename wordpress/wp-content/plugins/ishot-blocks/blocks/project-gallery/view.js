@@ -126,7 +126,8 @@ function show( dialog, session, announce = false ) {
 
 function go( dialog, step ) {
 	const session = sessions.get( dialog );
-	if ( session ) {
+	// With one photo nothing changes, so nothing is announced (fix round 1 re-review m1).
+	if ( session && session.items.length > 1 ) {
 		session.index = wrap( session.index, step, session.items.length );
 		show( dialog, session, true );
 	}

@@ -189,6 +189,12 @@ test.describe('six photos (recent work)', () => {
     await page.getByRole('button', { name: 'Next photograph' }).click();
     await expectShowing(page, 1, 6);
     await expect(dialog(page)).toBeVisible();
+    // Re-review m4: after close and reopen the region is empty again (opening is not announced).
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await tile(page, 3).click();
+    await expectShowing(page, 3, 6);
+    await expect(live).toHaveText('', { useInnerText: false });
     watch.check();
   });
 
@@ -285,6 +291,12 @@ test.describe('six photos (recent work)', () => {
     expect(await cancelled).toBe(true);
     await expectShowing(page, 2, 6);
     await expect(dialog(page)).toBeVisible();
+    // Re-review m3: a real pointer click after the cancelled drag runs a full pointerdown/pointerup cycle: no stale
+    // swipe start, so nothing navigates and nothing closes.
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await page.locator('.ish-lb__img').click();
+    await expectShowing(page, 2, 6);
+    await expect(dialog(page)).toBeVisible();
     // An ordinary backdrop click afterwards still closes (D22 parity).
     await dialog(page).dispatchEvent('click');
     await expect(dialog(page)).toBeHidden();
@@ -329,6 +341,8 @@ test('one photo (portfolio-studio): previous and next are disabled, focus stays 
   await expect(close).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expectShowing(page, 1, 1);
+  // Re-review m1: nothing changed, so nothing is announced.
+  await expect(dialog(page).locator('[aria-live="polite"]')).toHaveText('', { useInnerText: false });
   await saveShot(page, testInfo, 'task-2.3b-lightbox-single-photo.png');
   await page.keyboard.press('Escape');
   await expect(tile(page, 1)).toBeFocused();
