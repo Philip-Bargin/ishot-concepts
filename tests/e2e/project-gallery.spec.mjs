@@ -191,14 +191,17 @@ test.describe('front end', () => {
     await page.close();
   });
 
-  test('the filter chips are links that navigate with JavaScript off, with aria-current on the active one', async ({ browser }, testInfo) => {
+  test('the filter chips are links that navigate with JavaScript off; aria-current is "page" only on the chip’s own address (D13)', async ({ browser }, testInfo) => {
     const context = await browser.newContext({ viewport: VIEWPORT, javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto(galleryUrl);
     const group = page.getByRole('group', { name: 'Filter by category' });
     const chips = group.locator('a.fo-chip');
     await expect(chips).toHaveText(['All', ...CATEGORIES], { useInnerText: false });
-    await expect(group.locator('[aria-current="page"]')).toHaveText(['All']);
+    // D13: the fixture page is not /portfolio/, so "All" is the current item of the set, not the current page.
+    await expect(group.locator('[aria-current]')).toHaveText(['All']);
+    await expect(group.locator('[aria-current="true"]')).toHaveText(['All']);
+    await expect(group.locator('[aria-current="page"]')).toHaveCount(0);
     await expect(group.locator('[aria-pressed]')).toHaveCount(0);
     expect(new URL(await chips.first().getAttribute('href')).pathname).toBe('/portfolio/');
     await expect(page.locator('main h2#gallery-title')).toHaveText('All work');
@@ -209,9 +212,13 @@ test.describe('front end', () => {
     expect((await response).status(), 'the category archive answers').toBe(200);
     await expect(page).toHaveURL(/\/portfolio\/portraits\/?$/);
 
+    // D13: a page whose gallery has the category set by attribute is not that category's archive, so its chip is the
+    // current item ("true"), not the current page. "page" on the archive and on /portfolio/ is covered by PHPUnit
+    // (ProjectGalleryBlockTest); the archive gets its gallery with the Stage 3 templates, and this check then.
     await page.goto(portraitsUrl);
-    const current = page.getByRole('group', { name: 'Filter by category' }).locator('[aria-current="page"]');
+    const current = page.getByRole('group', { name: 'Filter by category' }).locator('[aria-current]');
     await expect(current).toHaveText(['Portraits']);
+    await expect(current).toHaveAttribute('aria-current', 'true');
     expect(new URL(await current.getAttribute('href')).pathname).toBe('/portfolio/portraits/');
     await expect(page.locator('main h2#gallery-title')).toHaveText('Portraits');
     await context.close();
@@ -316,6 +323,9 @@ test.describe('Load more', () => {
   test('with JavaScript, Load more reveals in place, updates the count, focuses the first new tile and replaces the address', async ({ browser }, testInfo) => {
     const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
     const page = await context.newPage();
+    const warnings = [];
+    page.on('console', (m) => { if (/withSyncEvent|deprecat|interactivity/i.test(m.text())) warnings.push(`${m.type()}: ${m.text()}`); });
+    page.on('pageerror', (e) => warnings.push(`pageerror: ${e.message}`));
     const moduleLoaded = page.waitForResponse((r) => r.url().includes('/project-gallery/view.js'));
     await page.goto(`${pagedUrl}?foo=bar`);
     await moduleLoaded;
@@ -343,7 +353,49 @@ test.describe('Load more', () => {
     expect(url.searchParams.get('shown')).toBe('32');
     expect(url.searchParams.get('foo'), 'other query arguments are kept').toBe('bar');
     expect(await page.evaluate(() => history.length), 'the address is replaced, not pushed').toBe(historyLength);
+    expect(warnings, 'D15: no withSyncEvent deprecation or module error').toEqual([]);
     await saveShot(page, testInfo, 'task-2.3a-load-more-revealed.png');
     await context.close();
   });
+
+  for (const [label, viewport] of [['desktop', VIEWPORT], ['phone', { width: 390, height: 844 }]]) {
+  test(`D11 (${label}): from the keyboard, Enter on Load more moves focus to the first new tile, fully visible below the sticky bars`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    const warnings = [];
+    page.on('console', (m) => { if (/withSyncEvent|deprecat|interactivity/i.test(m.text())) warnings.push(`${m.type()}: ${m.text()}`); });
+    page.on('pageerror', (e) => warnings.push(`pageerror: ${e.message}`));
+    const moduleLoaded = page.waitForResponse((r) => r.url().includes('/project-gallery/view.js'));
+    await page.goto(pagedUrl);
+    await moduleLoaded;
+    await page.waitForLoadState('networkidle');
+
+    const more = page.getByRole('link', { name: 'Load more' });
+    await more.focus();
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    const tile = page.locator('main ul.fo-masonry > li:nth-child(17) > button.ish-tile');
+    await expect(tile).toBeFocused();
+    await expect(page.locator('main .ish-count p')).toHaveText('Showing 17 / 17');
+    expect(new URL(page.url()).searchParams.get('shown'), 'no navigation, the address replaced').toBe('32');
+
+    // WCAG 2.4.11: the focused tile is not hidden under the sticky header or the sticky filter bar.
+    const box = await page.evaluate(() => {
+      const t = document.activeElement.getBoundingClientRect();
+      const bottoms = [...document.querySelectorAll('header, .ish-filters')]
+        .filter((el) => ['sticky', 'fixed'].includes(getComputedStyle(el).position))
+        .map((el) => el.getBoundingClientRect().bottom);
+      return { top: t.top, bottom: t.bottom, covered: Math.max(0, ...bottoms), viewport: innerHeight };
+    });
+    expect(box.top, `tile top ${box.top} is below the sticky bars (${box.covered})`).toBeGreaterThanOrEqual(box.covered - 1);
+    expect(box.top, 'the tile is on screen').toBeLessThan(box.viewport);
+
+    // Tab continues from the revealed tile, in document order (predictable focus): nothing is skipped or trapped.
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('main ul.fo-masonry > li:nth-child(16) > button.ish-tile')).toBeFocused();
+    expect(warnings, 'D15: no withSyncEvent deprecation or module error').toEqual([]);
+    await saveShot(page, testInfo, `task-2.3a-load-more-keyboard-${label}.png`);
+    await context.close();
+  });
+  }
 });
