@@ -389,6 +389,7 @@ test.describe('Load more', () => {
     });
     expect(box.top, `tile top ${box.top} is below the sticky bars (${box.covered})`).toBeGreaterThanOrEqual(box.covered - 1);
     expect(box.top, 'the tile is on screen').toBeLessThan(box.viewport);
+    expect(box.bottom, `tile bottom ${box.bottom} fits in the viewport (${box.viewport})`).toBeLessThanOrEqual(box.viewport);
 
     // Tab continues from the revealed tile, in document order (predictable focus): nothing is skipped or trapped.
     await page.keyboard.press('Shift+Tab');

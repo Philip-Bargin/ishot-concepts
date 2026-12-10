@@ -14,7 +14,8 @@ use WP_UnitTestCase;
  *
  * Accepted differences from the prototype's markup, by ruling or brief (the "prototype" builders below print them in
  * the WordPress form, everything else as React serialises it):
- * - R-2-11: the filter chips are links with `aria-current="page"` on the active one, not buttons with `aria-pressed`;
+ * - R-2-11, D13: the filter chips are links with `aria-current` on the active one ("page" on the chip's own address,
+ *   "true" elsewhere), not buttons with `aria-pressed`; the parity tests render at the prototype page's own address;
  * - brief 2.3a: "See all work" and Load more are links (to /portfolio/ and to `?shown=N`), so both work without
  *   JavaScript; the server prints every photo, those after the first `shown` with `hidden` (the prototype renders only
  *   the visible ones), so parity is compared at 16 photos or fewer;

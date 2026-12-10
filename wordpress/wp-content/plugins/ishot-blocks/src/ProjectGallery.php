@@ -96,7 +96,7 @@ final class ProjectGallery {
 				$uri = '/' . ltrim( $uri, '/\\' );
 			}
 			$active_url      = null === $data['active'] ? $data['all_url'] : $data['active']['url'];
-			$data['current'] = null !== self::queriedSlug( $taxonomy ) || self::samePath( $active_url, $uri ) ? 'page' : 'true';
+			$data['current'] = ( null !== $data['active'] && null !== self::queriedSlug( $taxonomy ) ) || self::samePath( $active_url, $uri ) ? 'page' : 'true';
 			if ( $data['shown'] < $data['total'] ) {
 				$data['more_url'] = add_query_arg( self::SHOWN_PARAM, $data['shown'] + self::PAGE_SIZE, $uri );
 			}

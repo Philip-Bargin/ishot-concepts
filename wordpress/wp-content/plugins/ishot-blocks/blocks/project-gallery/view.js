@@ -14,7 +14,7 @@
  * decision D15): otherwise core warns, and a later release would run it asynchronously, after the browser has followed
  * the link. WordPress 6.7 has no withSyncEvent export, and a named import of a missing export stops a module from
  * loading at all, so the API is imported as a namespace and the wrapper falls back to the plain function there
- * (the build keeps `import *`; e2e checks both core versions).
+ * (verified once on WordPress 7.2, acceptance item D15; tests/blocks/gallery-module.test.mjs guards the build).
  *
  * The changes are made directly on the elements: no directive reads reactive state, so nothing re-renders over them.
  */
