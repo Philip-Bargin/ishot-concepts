@@ -166,6 +166,9 @@ test.describe('six photos (recent work)', () => {
     page.on('request', (r) => requested.push(r.url()));
     await tile(page, 1).click();
     await expectShowing(page, 1, 6);
+    // Fix round 1 (WCAG 4.1.3): the polite live region is empty right after open (focus on Close names the dialog) …
+    const live = dialog(page).locator('[aria-live="polite"][aria-atomic="true"].fo-sr');
+    await expect(live).toHaveText('', { useInnerText: false });
     await expect.poll(() => [names[1], names[5]].every((n) => requested.some((u) => u.includes(n))), { message: 'photos 2 and 6 preloaded' }).toBe(true);
     await page.keyboard.press('ArrowLeft');
     await expectShowing(page, 6, 6);
@@ -173,6 +176,12 @@ test.describe('six photos (recent work)', () => {
     await expectShowing(page, 1, 6);
     await page.keyboard.press('ArrowRight');
     await expectShowing(page, 2, 6);
+    await page.getByRole('button', { name: 'Previous photograph' }).click();
+    await expectShowing(page, 1, 6);
+    // … and says the new name and the alt text on every change.
+    await page.getByRole('button', { name: 'Next photograph' }).click();
+    const second = await tileInfo(page, 2);
+    await expect(live).toHaveText(`${second.label} photograph, 2 of 6. ${second.alt}`, { useInnerText: false });
     await page.getByRole('button', { name: 'Previous photograph' }).click();
     await expectShowing(page, 1, 6);
     await page.getByRole('button', { name: 'Previous photograph' }).click();
@@ -220,6 +229,85 @@ test.describe('six photos (recent work)', () => {
     await swipe(50);
     await expectShowing(page, 6, 6);
     await expect(dialog(page)).toBeVisible();
+    watch.check();
+  });
+
+  test('fix round 1: arrows with Alt, Ctrl or Meta are left to the browser (Alt+← is Back)', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    const url = page.url();
+    await tile(page, 1).click();
+    await expectShowing(page, 1, 6);
+    // Blocked in the page so a real Back cannot leave it: the handler must not navigate the photos either way.
+    await page.evaluate(() => document.addEventListener('keydown', (e) => { if (e.altKey) e.preventDefault(); }, { capture: true }));
+    for (const combo of ['Alt+ArrowRight', 'Control+ArrowRight', 'Meta+ArrowRight', 'Alt+ArrowLeft']) {
+      await page.keyboard.press(combo);
+      await expectShowing(page, 1, 6);
+    }
+    expect(page.url()).toBe(url);
+    await page.keyboard.press('ArrowRight');
+    await expectShowing(page, 2, 6);
+    watch.check();
+  });
+
+  test('fix round 1: a drag of 50 px or more from the stage onto the caption navigates and leaves the dialog open', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 1).click();
+    const figure = await page.locator('.ish-lb__figure').boundingBox();
+    const caption = await page.locator('.ish-lb__caption').boundingBox();
+    const start = { x: figure.x + figure.width / 2, y: figure.y + figure.height - 4 };
+    const end = { x: start.x - 80, y: caption.y + caption.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, end)).toContain('ish-lb__caption');
+    await page.mouse.up();
+    await expectShowing(page, 2, 6);
+    await expect(dialog(page)).toBeVisible();
+    // A short drag onto the bar does not navigate and does not close either.
+    const bar = await page.locator('.fo-lightbox__bar').boundingBox();
+    const shortDrag = async () => {
+      await page.mouse.move(start.x, figure.y + 4);
+      await page.mouse.down();
+      await page.mouse.move(start.x + 10, bar.y + bar.height / 2, { steps: 8 });
+      await page.mouse.up();
+    };
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await shortDrag();
+    await expectShowing(page, 2, 6);
+    await expect(dialog(page)).toBeVisible();
+    // With a text selection in the dialog the same drag becomes a native drag and the browser cancels the pointer
+    // (pointercancel, no pointerup): the swipe is dropped, nothing navigates, and the dialog can still be closed.
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.fo-lightbox')));
+    const cancelled = page.evaluate(() => new Promise((r) => document.addEventListener('pointercancel', () => r(true), { once: true })));
+    await shortDrag();
+    expect(await cancelled).toBe(true);
+    await expectShowing(page, 2, 6);
+    await expect(dialog(page)).toBeVisible();
+    // An ordinary backdrop click afterwards still closes (D22 parity).
+    await dialog(page).dispatchEvent('click');
+    await expect(dialog(page)).toBeHidden();
+    watch.check();
+  });
+
+  // Fix round 1 (D23): a click on the photo moves focus to the focusable <main> around the dialog (the skip link's
+  // target), outside the dialog's controls; Tab and Shift+Tab bring it back in, and Escape still closes.
+  test('fix round 1 (D23): after a click on the photo, Tab reaches Close, Shift+Tab Next, and Escape still closes', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 2).click();
+    await page.locator('.ish-lb__img').click();
+    expect(await page.evaluate(() => document.activeElement.tagName), 'evidence: focus left the controls').toBe('MAIN');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Close' }), 'focus stays inside the dialog').toBeFocused();
+    await page.locator('.ish-lb__img').click();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('button', { name: 'Next photograph' })).toBeFocused();
+    await page.locator('.ish-lb__img').click();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(tile(page, 2)).toBeFocused();
     watch.check();
   });
 });
@@ -285,6 +373,63 @@ test.describe('after Load more (17 photos)', () => {
     await saveShot(page, testInfo, 'task-2.3b-lightbox-after-load-more.png');
     await page.keyboard.press('Escape');
     await expect(tile(page, 17)).toBeFocused();
+    watch.check();
+  });
+});
+
+// Fix round 1 (quality M7): two portfolio galleries on one page (published through the REST API, deleted in afterAll).
+const created = [];
+let twoUrl;
+test.describe('two galleries on one page', () => {
+  const section = (attrs) =>
+    `<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} --><section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} --><div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery ${JSON.stringify(attrs)} /--></div><!-- /wp:group --></section><!-- /wp:group -->`;
+
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    await page.goto('/wp-login.php');
+    await page.fill('#user_login', 'admin');
+    await page.fill('#user_pass', 'password');
+    await page.click('#wp-submit');
+    await page.waitForURL(/wp-admin/);
+    await page.goto('/wp-admin/post-new.php?post_type=page');
+    await page.waitForFunction(() => window.wp?.apiFetch);
+    const content = section({ mode: 'portfolio', category: 'portraits' }) + section({ mode: 'portfolio', category: 'creative' });
+    const id = await page.evaluate((c) => window.wp.apiFetch({ path: '/wp/v2/pages', method: 'POST', data: { title: 'e2e two lightboxes', status: 'publish', content: c } }).then((p) => p.id), content);
+    created.push(id);
+    twoUrl = await page.evaluate((pid) => window.wp.apiFetch({ path: `/wp/v2/pages/${pid}?_fields=link` }).then((p) => p.link), id);
+    await page.close();
+  });
+
+  test.afterAll(() => {
+    test.setTimeout(120_000);
+    for (const id of created) wp('post', 'delete', String(id), '--force');
+  });
+
+  test('each gallery opens its own dialog; arrows and Escape act on that one only', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, twoUrl);
+    const lists = page.locator('main ul.fo-masonry');
+    await expect(lists).toHaveCount(2);
+    const dialogs = page.locator('.fo-lightbox');
+    await expect(dialogs).toHaveCount(2);
+    const [first, second] = [dialogs.nth(0), dialogs.nth(1)];
+    const secondTile = lists.nth(1).locator('li:nth-child(1) > button.ish-tile');
+    const label = (await secondTile.locator('.ish-tile__cap').textContent()).trim();
+    const n = await lists.nth(1).locator('li').count();
+    await secondTile.click();
+    await expect(second).toBeVisible();
+    await expect(first).toBeHidden();
+    await expect(second.locator('.fo-lightbox__bar > span')).toHaveText(`01 / ${pad2(n)} · ${label}`);
+    await expect(second.getByRole('button', { name: 'Close' })).toBeFocused();
+    const firstCounter = await first.locator('.fo-lightbox__bar > span').textContent();
+    await page.keyboard.press('ArrowRight');
+    await expect(second.locator('.fo-lightbox__bar > span')).toHaveText(new RegExp(`^02 / ${pad2(n)} · `));
+    expect(await first.locator('.fo-lightbox__bar > span').textContent(), 'the first dialog is untouched').toBe(firstCounter);
+    await expect(first).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(second).toBeHidden();
+    await expect(first).toBeHidden();
+    await expect(secondTile).toBeFocused();
     watch.check();
   });
 });

@@ -23,7 +23,8 @@ use WP_UnitTestCase;
  * - Task 2.3b: the server prints the lightbox dialog (`div.fo-lightbox`) after the masonry, `hidden`, and the module
  *   shows it; the prototype mounts it only while open. The section parity tests compare the markup without it, and the
  *   dialog has its own parity test (open at the first photo, Lightbox.jsx). Its figure is empty until it opens (the
- *   module adds the image, so a closed lightbox never downloads a full-size photo);
+ *   module adds the image, so a closed lightbox never downloads a full-size photo); and, fix round 1 (WCAG 4.1.3), it
+ *   ends with a visually hidden polite live region that announces each photo change (not in the prototype);
  * - Task 2.3b, D12: without JavaScript the tiles open nothing, so the server prints them without
  *   `aria-haspopup="dialog"` (never announced as opening a dialog that cannot open); the module adds it when it starts
  *   (a `data-wp-bind--aria-haspopup` directive whose value only the browser store defines).
@@ -229,7 +230,8 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 			. '<button type="button" class="fo-icon-btn" aria-label="Previous photograph"' . $disabled . '>' . \IShot\Blocks\Icons::svg( 'chevron-left' ) . '</button>'
 			. '<figure class="ish-lb__figure"></figure>'
 			. '<button type="button" class="fo-icon-btn" aria-label="Next photograph"' . $disabled . '>' . \IShot\Blocks\Icons::svg( 'chevron-right' ) . '</button>'
-			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $alt ) . '</p></div>';
+			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $alt ) . '</p>'
+			. '<p class="fo-sr" aria-live="polite" aria-atomic="true"></p></div>';
 	}
 
 	/** The masonry's Interactivity context (data-wp-context on `ul.fo-masonry`), decoded. */
@@ -484,7 +486,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		// Fix round 1 (quality M9): at 6 photos there is nothing to load and nothing for the module to do.
 		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length, 'no Load more' );
 		$this->assertSame( 0, $xpath->query( '//ul/li[@hidden]' )->length );
-		$this->assertSame( 0, $xpath->query( '//div[@class="ish-count"][@data-wp-interactive]' )->length, 'no Load more context (the masonry is interactive for the lightbox, Task 2.3b)' );
+		$this->assertSame( 0, $xpath->query( '//div[contains(concat(" ", normalize-space(@class), " "), " ish-count ")][@data-wp-interactive]' )->length, 'no Load more context (the masonry is interactive for the lightbox, Task 2.3b)' );
 		$this->assertSame( '06', ProjectGallery::pad2( 6 ) );
 		$this->assertSame( '120', ProjectGallery::pad2( 120 ) );
 	}
@@ -632,7 +634,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $xpath->query( '//ul/li[@hidden]' )->length );
 		$this->assertSame( 0, $xpath->query( '//a[contains(@class,"fo-btn--secondary")]' )->length );
 		$this->assertSame( array( 'Showing 16 / 16' ), self::texts( $xpath, '//div[@class="ish-count"]/p' ) );
-		$this->assertSame( 0, $xpath->query( '//div[@class="ish-count"][@data-wp-interactive]' )->length, 'no Load more for the module (the masonry is interactive for the lightbox, Task 2.3b)' );
+		$this->assertSame( 0, $xpath->query( '//div[contains(concat(" ", normalize-space(@class), " "), " ish-count ")][@data-wp-interactive]' )->length, 'no Load more for the module (the masonry is interactive for the lightbox, Task 2.3b)' );
 	}
 
 	public function test_recent_mode_shows_every_photo_or_the_first_limit(): void {
@@ -755,7 +757,15 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'actions.prev', 'actions.next' ), array_map( static fn( $b ) => $b->getAttribute( 'data-wp-on--click' ), iterator_to_array( $xpath->query( '//div[@class="fo-lightbox__stage"]/button' ) ) ) );
 		$stage = $xpath->query( '//div[@class="fo-lightbox__stage"]' )->item( 0 );
 		$this->assertSame( 'actions.swipeStart', $stage->getAttribute( 'data-wp-on--pointerdown' ) );
-		$this->assertSame( 'actions.swipeEnd', $stage->getAttribute( 'data-wp-on--pointerup' ) );
+		// Fix round 1: a swipe that starts on the stage may end anywhere in the dialog (the bar, the caption).
+		$this->assertSame( 'actions.swipeEnd', $dialog->getAttribute( 'data-wp-on--pointerup' ) );
+		$this->assertFalse( $stage->hasAttribute( 'data-wp-on--pointerup' ) );
+		$this->assertSame( 'actions.swipeCancel', $dialog->getAttribute( 'data-wp-on--pointercancel' ), 'a cancelled pointer drops the swipe' );
+		// Fix round 1 (WCAG 4.1.3): an empty, visually hidden polite live region, last in the dialog.
+		$live = $xpath->query( '//div[@class="fo-lightbox"]/p[@class="fo-sr"][@aria-live="polite"][@aria-atomic="true"]' );
+		$this->assertSame( 1, $live->length );
+		$this->assertSame( '', $live->item( 0 )->textContent );
+		$this->assertSame( $live->item( 0 ), $dialog->lastChild );
 		$this->assertSame( 0, $xpath->query( '//figure[@class="ish-lb__figure"]/*' )->length, 'no image until it opens' );
 	}
 

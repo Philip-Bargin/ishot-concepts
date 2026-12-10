@@ -4,9 +4,11 @@
  *
  * Lightbox: each tile opens its gallery's dialog (printed hidden by the server, named in the masonry's context) at that
  * tile, among the tiles currently shown only (the prototype passes `visible`, so after Load more the new photos take
- * part). Focus goes to Close; Tab and Shift+Tab wrap inside; Escape, Close and a click on the backdrop close it, and
+ * part). Focus goes to Close; Tab and Shift+Tab wrap at the ends (as useFocusTrap) and bring stray focus back (D23); Escape, Close and a click on the backdrop close it, and
  * focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
- * navigate, wrapping; the neighbours are preloaded. The focus trap is this module's own (ruling R-2-13: the theme's
+ * (without Alt, Ctrl or Meta) navigate, wrapping; the neighbours are preloaded. Fix round 1: each photo change after the
+ * first is announced in the dialog's polite live region (WCAG 4.1.3; the caption is aria-hidden, as in the prototype),
+ * and the click that ends a pointer drag never counts as a backdrop click. The focus trap is this module's own (ruling R-2-13: the theme's
  * site-header copy cannot be shared across packages). The keyboard handler and the backdrop click call preventDefault()
  * or read the event synchronously, so they are wrapped in withSyncEvent() too (D15). Tiles get `aria-haspopup="dialog"`
  * from `state.tilePopup`, which only this store defines, so the server never announces a dialog that cannot open (D12).
@@ -30,7 +32,7 @@
  */
 import * as interactivity from '@wordpress/interactivity';
 import { countText, isModifiedClick, nextPage, withShown } from './paging.js';
-import { FOCUSABLE, counterText, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
+import { FOCUSABLE, announceText, counterText, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
 
 const { store, getContext, getElement } = interactivity;
 // A computed key: a static `interactivity.withSyncEvent` would let the bundler turn the namespace back into a named import.
@@ -69,13 +71,18 @@ function clearOfStickyBars( tile ) {
 	window.scrollBy( { top: box.top - covered - FOCUS_GAP, behavior: reduce ? 'auto' : 'smooth' } );
 }
 
-/** The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX }. */
+/** The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX, swipeY, dragged }. */
 const sessions = new WeakMap();
 
 const dialogOf = ( el ) => el?.closest( '.fo-lightbox' ) ?? null;
 
-/** Shows item `index` of the session: counter, name, caption, a new image (it fades in, as the prototype's keyed img). */
-function show( dialog, session ) {
+/**
+ * Shows item `index` of the session: counter, name, caption, a new image (it fades in, as the prototype's keyed img) and,
+ * when `announce` is set (navigation, not the first show from open: moving focus to Close already announces the dialog),
+ * the live region's text. The text and attributes are written directly, which is safe only while no directive binds
+ * these nodes (none does: the dialog's directives are event handlers only).
+ */
+function show( dialog, session, announce = false ) {
 	const { items, index } = session;
 	const item = items[ index ];
 	const total = items.length;
@@ -87,6 +94,10 @@ function show( dialog, session ) {
 	const caption = dialog.querySelector( '.ish-lb__caption' );
 	if ( caption ) {
 		caption.textContent = item.alt;
+	}
+	const live = dialog.querySelector( '[aria-live]' );
+	if ( live ) {
+		live.textContent = announce ? announceText( session.name, item, index, total ) : '';
 	}
 	dialog.querySelectorAll( '.fo-lightbox__stage > button' ).forEach( ( button ) => {
 		button.disabled = total < 2;
@@ -117,7 +128,7 @@ function go( dialog, step ) {
 	const session = sessions.get( dialog );
 	if ( session ) {
 		session.index = wrap( session.index, step, session.items.length );
-		show( dialog, session );
+		show( dialog, session, true );
 	}
 }
 
@@ -165,6 +176,8 @@ store( 'ishot/project-gallery', {
 				counter: context.counter,
 				name: context.name,
 				swipeX: null,
+				swipeY: null,
+				dragged: false,
 			};
 			sessions.set( dialog, session );
 			show( dialog, session );
@@ -183,6 +196,13 @@ store( 'ishot/project-gallery', {
 		},
 		backdrop: syncEvent( ( event ) => {
 			const { ref } = getElement();
+			const session = sessions.get( ref );
+			// Fix round 1: the click that ends a drag (a swipe from the stage onto the bar or caption lands on the dialog
+			// itself, their common ancestor) is not a backdrop click.
+			if ( session && ( session.swipeX !== null || session.dragged ) ) {
+				session.dragged = false;
+				return;
+			}
 			if ( event.target === ref ) {
 				close( ref );
 			}
@@ -195,10 +215,12 @@ store( 'ishot/project-gallery', {
 			if ( event.key === 'Escape' ) {
 				event.preventDefault();
 				close( ref );
-			} else if ( event.key === 'ArrowRight' ) {
-				go( ref, 1 );
-			} else if ( event.key === 'ArrowLeft' ) {
-				go( ref, -1 );
+			} else if ( event.key === 'ArrowRight' || event.key === 'ArrowLeft' ) {
+				// Alt+← is the browser's Back; Ctrl and Meta arrows are its shortcuts too (fix round 1).
+				const step = isArrowNavigation( event );
+				if ( step ) {
+					go( ref, step );
+				}
 			} else if ( event.key === 'Tab' ) {
 				const target = trapTarget( controls( ref ), document.activeElement, event.shiftKey );
 				if ( target ) {
@@ -207,10 +229,25 @@ store( 'ishot/project-gallery', {
 				}
 			}
 		} ),
+		// swipeStart and swipeEnd only read clientX/clientY: they never call preventDefault(), stopPropagation() or read
+		// currentTarget, so they need no withSyncEvent() (D15 scope). The swipe starts on the stage (Lightbox.jsx) and
+		// ends wherever the pointer is released inside the dialog (pointerup is bound on the dialog, fix round 1).
 		swipeStart( event ) {
 			const session = sessions.get( dialogOf( getElement().ref ) );
 			if ( session ) {
 				session.swipeX = event.clientX;
+				session.swipeY = event.clientY;
+				session.dragged = false;
+			}
+		},
+		// A pointer the browser cancels (a native drag of selected text, a touch scroll) sends no pointerup: drop the
+		// swipe, or the backdrop would wait for it forever (found by the fix round 1 e2e).
+		swipeCancel() {
+			const session = sessions.get( dialogOf( getElement().ref ) );
+			if ( session ) {
+				session.swipeX = null;
+				session.swipeY = null;
+				session.dragged = false;
 			}
 		},
 		swipeEnd( event ) {
@@ -219,8 +256,18 @@ store( 'ishot/project-gallery', {
 			if ( ! session || session.swipeX === null ) {
 				return;
 			}
-			const step = swipeStep( event.clientX - session.swipeX );
+			const dx = event.clientX - session.swipeX;
+			const dy = event.clientY - session.swipeY;
 			session.swipeX = null;
+			session.swipeY = null;
+			// The click that follows this pointerup (same task) must not close the dialog; any later click may.
+			session.dragged = isDrag( dx, dy );
+			if ( session.dragged ) {
+				window.setTimeout( () => {
+					session.dragged = false;
+				}, 0 );
+			}
+			const step = swipeStep( dx );
 			if ( step ) {
 				go( dialog, step );
 			}

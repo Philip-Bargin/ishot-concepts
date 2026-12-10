@@ -215,7 +215,9 @@ final class ProjectGallery {
 	/**
 	 * The lightbox dialog (Lightbox.jsx), printed `hidden` at the first photo of $total: the bar with the counter and
 	 * Close (focused on open), the stage with previous and next (disabled below two photos) around an empty figure, and
-	 * the caption. The module fills it on open; Escape and Tab are handled on the document while it is open.
+	 * the caption; then (fix round 1, WCAG 4.1.3, not in the prototype) an empty, visually hidden polite live region the
+	 * module fills when the photo changes. The module fills the rest on open. The document keydown listener is bound
+	 * always and acts only while this dialog is open. A swipe starts on the stage and may end anywhere in the dialog.
 	 *
 	 * @param array{src: string, srcset: string, alt: string, label: string} $first The first photo's lightbox item.
 	 */
@@ -224,14 +226,15 @@ final class ProjectGallery {
 		$label    = sprintf( $name, $first['label'], 1, $total );
 		$count    = sprintf( $counter, self::pad2( 1 ), self::pad2( $total ), $first['label'] );
 		return '<div id="' . esc_attr( $id ) . '" class="fo-lightbox" role="dialog" aria-modal="true" aria-label="' . esc_attr( $label ) . '" hidden'
-			. ' data-wp-interactive="ishot/project-gallery" data-wp-on--click="actions.backdrop" data-wp-on-document--keydown="actions.keydown">'
+			. ' data-wp-interactive="ishot/project-gallery" data-wp-on--click="actions.backdrop" data-wp-on--pointerup="actions.swipeEnd" data-wp-on--pointercancel="actions.swipeCancel" data-wp-on-document--keydown="actions.keydown">'
 			. '<div class="fo-lightbox__bar"><span>' . esc_html( $count ) . '</span>'
 			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Close', 'ishot-blocks' ) . '" data-autofocus="" data-wp-on--click="actions.close">' . Icons::svg( 'x' ) . '</button></div>'
-			. '<div class="fo-lightbox__stage" data-wp-on--pointerdown="actions.swipeStart" data-wp-on--pointerup="actions.swipeEnd">'
+			. '<div class="fo-lightbox__stage" data-wp-on--pointerdown="actions.swipeStart">'
 			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Previous photograph', 'ishot-blocks' ) . '"' . $disabled . ' data-wp-on--click="actions.prev">' . Icons::svg( 'chevron-left' ) . '</button>'
 			. '<figure class="ish-lb__figure"></figure>'
 			. '<button type="button" class="fo-icon-btn" aria-label="' . esc_attr__( 'Next photograph', 'ishot-blocks' ) . '"' . $disabled . ' data-wp-on--click="actions.next">' . Icons::svg( 'chevron-right' ) . '</button>'
-			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $first['alt'] ) . '</p></div>';
+			. '</div><p class="ish-lb__caption small" aria-hidden="true">' . esc_html( $first['alt'] ) . '</p>'
+			. '<p class="fo-sr" aria-live="polite" aria-atomic="true"></p></div>';
 	}
 
 	/**

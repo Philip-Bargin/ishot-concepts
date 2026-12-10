@@ -2,7 +2,7 @@
 // The ishot/project-gallery lightbox's pure helpers (Task 2.3b; Lightbox.jsx and hooks.js useFocusTrap at eafae59).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { counterText, format, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
+import { announceText, counterText, format, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
 
 test('format: numbered placeholders from the server’s translated templates, each used as often as it appears', () => {
   assert.equal(format('%1$s / %2$s · %3$s', '01', '06', 'Portraits'), '01 / 06 · Portraits');
@@ -59,6 +59,33 @@ test('trapTarget: Tab from the last goes to the first, Shift+Tab from the first 
   assert.equal(trapTarget([close], close, false), close, 'one control: focus stays on it');
   assert.equal(trapTarget([close], close, true), close);
   assert.equal(trapTarget([], close, false), null);
+  // D23 (kept in fix round 1 on e2e evidence: a click on the photo focuses <main>, and Tab would leave the dialog).
   assert.equal(trapTarget(list, 'outside', false), close, 'focus outside the dialog is brought back in (forward)');
   assert.equal(trapTarget(list, 'outside', true), next, '(backward)');
+});
+
+test('isDrag (fix round 1): a pointer that moved 5 px or more either way was dragged, not clicked', () => {
+  assert.equal(isDrag(0, 0), false);
+  assert.equal(isDrag(4, -4), false);
+  assert.equal(isDrag(5, 0), true);
+  assert.equal(isDrag(0, -5), true);
+  assert.equal(isDrag(-60, 2), true);
+  assert.equal(isDrag(Number.NaN, 0), false);
+});
+
+test('isArrowNavigation (fix round 1): ←/→ alone navigate; with Alt, Ctrl or Meta they are the browser’s (Alt+← is Back)', () => {
+  assert.equal(isArrowNavigation({ key: 'ArrowRight' }), 1);
+  assert.equal(isArrowNavigation({ key: 'ArrowLeft' }), -1);
+  assert.equal(isArrowNavigation({ key: 'ArrowLeft', shiftKey: true }), -1);
+  for (const mod of ['altKey', 'ctrlKey', 'metaKey']) {
+    assert.equal(isArrowNavigation({ key: 'ArrowLeft', [mod]: true }), 0, mod);
+    assert.equal(isArrowNavigation({ key: 'ArrowRight', [mod]: true }), 0, mod);
+  }
+  assert.equal(isArrowNavigation({ key: 'ArrowUp' }), 0);
+  assert.equal(isArrowNavigation({ key: 'Tab' }), 0);
+});
+
+test('announceText (fix round 1): the live region reads the new name, then the alt text', () => {
+  assert.equal(announceText('%1$s photograph, %2$s of %3$s', { label: 'Studio', alt: 'Graduate smiling' }, 1, 6), 'Studio photograph, 2 of 6. Graduate smiling');
+  assert.equal(announceText('%1$s photograph, %2$s of %3$s', { label: 'Studio', alt: '' }, 0, 1), 'Studio photograph, 1 of 1');
 });
