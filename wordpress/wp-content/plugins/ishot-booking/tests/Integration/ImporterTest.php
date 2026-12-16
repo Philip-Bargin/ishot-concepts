@@ -107,6 +107,31 @@ final class ImporterTest extends WP_UnitTestCase {
 		$this->assertSame( 0, wp_count_posts( ContentTypes::TESTIMONIAL )->draft + wp_count_posts( ContentTypes::TESTIMONIAL )->publish, 'testimonials are never imported' );
 	}
 
+	/**
+	 * Task 2.5: scripts/export-wp-seed.mjs exports a photo the prototype keeps out of the portfolio grid (the founder
+	 * photo) with `cat: null`. It becomes a Media Library image with no category term, out of the portfolio order, with
+	 * no warning; a second run leaves it unchanged.
+	 */
+	public function test_a_photo_without_a_category_is_imported_outside_the_portfolio(): void {
+		$seed             = self::seed();
+		$seed['photos'][] = array( 'key' => 'founder', 'image' => 'hero-2400.jpg', 'alt' => 'The founder beside a camera on a tripod', 'cat' => null, 'focus' => '60% 25%' );
+
+		$report = $this->import( $seed );
+
+		$this->assertSame( 0, $report['errors'] );
+		$this->assertSame( 0, $report['warnings'], 'no unknown-category warning' );
+		$photo = self::byKey( 'attachment', 'photo:founder' );
+		$this->assertNotNull( $photo, 'imported to the Media Library' );
+		$this->assertTrue( wp_attachment_is_image( $photo->ID ) );
+		$this->assertSame( 'The founder beside a camera on a tripod', get_post_meta( $photo->ID, '_wp_attachment_image_alt', true ) );
+		$this->assertSame( '60% 25%', get_post_meta( $photo->ID, 'focus', true ) );
+		$this->assertSame( array(), wp_get_object_terms( $photo->ID, ContentTypes::CATEGORY, array( 'fields' => 'slugs' ) ), 'no portfolio category' );
+		$this->assertSame( 0, $photo->menu_order, 'not in the portfolio order' );
+
+		$again = $this->import( $seed );
+		$this->assertSame( 0, $again['created'] + $again['updated'] );
+	}
+
 	public function test_running_again_changes_nothing_and_duplicates_nothing(): void {
 		$this->import();
 		$counts = array( wp_count_posts( 'attachment' )->inherit, wp_count_posts( ServiceCatalog::POST_TYPE )->draft, wp_count_posts( ContentTypes::PROJECT )->draft, wp_count_terms( array( 'taxonomy' => ContentTypes::CATEGORY, 'hide_empty' => false ) ) );
