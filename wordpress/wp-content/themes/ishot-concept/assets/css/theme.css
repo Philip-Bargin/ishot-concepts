@@ -109,6 +109,17 @@ body { margin: 0; }
    no box, so the links are the .ish-actions flex items, as in the prototype. */
 .ish-actions > p:not([class]) { display: contents; }
 
+/* Section heading action (Task 2.4a fix round 2): the prototype's SectionHeading (ui.jsx:46-61) puts its single action
+   link directly in `.fo-heading__row`; the pattern's link paragraph generates no box, so the link is the row's flex item,
+   as bundle.css `.fo-heading__row` (flex, space-between, align-items: flex-end) lays it out in the prototype. */
+.fo-heading__row > p:not([class]) { display: contents; }
+
+/* Visually hidden headings (Task 2.4a fix round 2): bundle.css `.fo-sr` hides text and sets no typography, so the
+   prototype's sr-only h2 keeps the inherited text face and the browser's heading size. theme.json's global heading
+   element styles (display face, letter-spacing, line-height, uppercase, h2 size) are taken off here so it computes the
+   same; it stays visually hidden either way. */
+.fo-sr:is(h1, h2, h3, h4, h5, h6) { font-family: inherit; font-size: revert; line-height: inherit; letter-spacing: inherit; text-transform: inherit; }
+
 /* CTA band (cta-band pattern): the button paragraph generates no box either, so the link is the .fo-cta grid item, as
    in the prototype's CtaBand (ui.jsx:93), and app.css `.fo-cta .fo-btn { width: 100% }` (below 768 px) fills the column. */
 .fo-cta > p:not([class]) { display: contents; }

@@ -21,7 +21,8 @@ const ISHOT_THEME_PARENT_CLASSES = 'ishotParentClasses';
 
 /**
  * `render_block_data` filter: records the parent block's classes on a paragraph's parsed block, so the paragraph filter
- * below can tell a CTA band's lead (`.fo-cta > p.lead`) or an action row's link paragraph (`.ish-actions > p`) from
+ * below can tell a CTA band's lead (`.fo-cta > p.lead`) or an action's link paragraph (`.ish-actions > p`,
+ * `.fo-heading__row > p`) from
  * the same paragraph elsewhere. Only paragraphs are touched; nothing is printed.
  *
  * @param array<string, mixed> $parsed_block The block being rendered.
@@ -45,7 +46,8 @@ add_filter( 'render_block_data', 'ishot_theme_note_paragraph_parent', 10, 3 );
  * - a title block's eyebrow (`.fo-eyebrow`) or lead (`.lead.fo-muted.ish-measure`): the page-title pattern;
  * - a section heading's lead (`.body-lg.fo-muted.ish-measure`): the section-heading pattern;
  * - a CTA band's lead (`p.lead` directly in `.fo-cta`): the cta-band pattern (CtaBand `text=""`, the About band);
- * - a class-less link paragraph directly in `.ish-actions`: the section-heading pattern's optional action.
+ * - a class-less link paragraph directly in `.fo-heading__row` (the section-heading pattern's optional action) or in
+ *   `.ish-actions` (an action row of links, as recent work's).
  * Any other paragraph is returned unchanged.
  *
  * @param string               $content Rendered paragraph.
@@ -66,7 +68,7 @@ function ishot_theme_render_title_paragraph( string $content, array $block ): st
 		|| $has_all( array( 'lead', 'fo-muted', 'ish-measure' ) )
 		|| $has_all( array( 'body-lg', 'fo-muted', 'ish-measure' ) )
 		|| ( in_array( 'lead', $class, true ) && in_array( 'fo-cta', $parent, true ) )
-		|| ( array() === $class && in_array( 'ish-actions', $parent, true ) );
+		|| ( array() === $class && ( in_array( 'ish-actions', $parent, true ) || in_array( 'fo-heading__row', $parent, true ) ) );
 	return $optional ? '' : $content;
 }
 add_filter( 'render_block_core/paragraph', 'ishot_theme_render_title_paragraph', 10, 2 );

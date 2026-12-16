@@ -9,11 +9,12 @@
  *
  * The prototype's SectionHeading (src/components/ui.jsx:46-61 at eafae59): div.fo-heading > div.fo-heading__row >
  * (div.ish-stack > p.fo-eyebrow + h2.fo-h2[id]) + the optional action, then the optional lead
- * p.body-lg.fo-muted.ish-measure. The action is a class-less paragraph holding one `a.fo-btn…` link inside
- * div.ish-actions (Stage 1's button approach). It ships filled with the prototype's text link (Home.jsx:104-108:
+ * p.body-lg.fo-muted.ish-measure. The action is a class-less paragraph holding one `a.fo-btn…` link directly in
+ * div.fo-heading__row, where the prototype puts its single `action` (Task 2.4a fix round 2: no div.ish-actions, which
+ * the prototype uses only for two links, as recent work's own; theme.css unwraps the paragraph). It ships filled with the prototype's text link (Home.jsx:104-108:
  * "View all" to the portfolio; inc/buttons.php adds the arrow), because in contentOnly the owner can edit a link's text
  * and address but cannot give a new link its classes. Deleting its text leaves an empty paragraph, which is not printed,
- * and the empty action row neither (inc/templates.php, inc/groups.php); an empty lead or eyebrow is not printed either.
+ * (inc/templates.php); an empty lead or eyebrow is not printed either.
  * Default copy: the Services page's process heading.
  *
  * @package IShot\Theme
@@ -32,11 +33,9 @@
 <!-- /wp:heading --></div>
 <!-- /wp:group -->
 
-<!-- wp:group {"className":"ish-actions","layout":{"type":"default"}} -->
-<div class="wp-block-group ish-actions"><!-- wp:paragraph {"placeholder":"<?php echo esc_attr__( 'Link (optional)', 'ishot-concept' ); ?>"} -->
+<!-- wp:paragraph {"placeholder":"<?php echo esc_attr__( 'Link (optional)', 'ishot-concept' ); ?>"} -->
 <p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>
 <!-- /wp:paragraph --></div>
-<!-- /wp:group --></div>
 <!-- /wp:group -->
 
 <!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"<?php echo esc_attr__( 'Lead (optional)', 'ishot-concept' ); ?>"} -->

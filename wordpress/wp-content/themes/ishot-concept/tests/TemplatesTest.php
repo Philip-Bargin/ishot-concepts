@@ -319,14 +319,29 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( '', ishot_theme_render_title_paragraph( "<p class=\"lead fo-muted ish-measure\"> \n</p>", array( 'attrs' => array( 'className' => 'lead fo-muted ish-measure' ) ) ) );
 		$filled = '<p class="fo-eyebrow">404</p>';
 		$this->assertSame( $filled, ishot_theme_render_title_paragraph( $filled, array( 'attrs' => array( 'className' => 'fo-eyebrow' ) ) ) );
+		// Task 2.4a fix round 2: the section heading's action paragraph directly in the heading row is optional too.
+		$this->assertSame( '', ishot_theme_render_title_paragraph( '<p></p>', array( 'attrs' => array(), ISHOT_THEME_PARENT_CLASSES => 'fo-heading__row' ) ) );
+		$this->assertSame( '<p class="x"></p>', ishot_theme_render_title_paragraph( '<p class="x"></p>', array( 'attrs' => array( 'className' => 'x' ), ISHOT_THEME_PARENT_CLASSES => 'fo-heading__row' ) ), 'a classed paragraph there is not the action' );
 		// Any other empty paragraph is the owner's business.
 		$plain = '<p></p>';
 		$this->assertSame( $plain, ishot_theme_render_title_paragraph( $plain, array( 'attrs' => array() ) ) );
 	}
 
+	/**
+	 * Task 2.4a fix round 2: a visually hidden heading (`.fo-sr`, DS bundle.css:14, which carries no typography) prints
+	 * as the prototype's: theme.json's global heading styles (display face, -0.02em, line-height 1.1, uppercase, h2 size)
+	 * are taken off, so it keeps the inherited text face and the browser's heading size, as in the prototype.
+	 */
+	public function test_theme_css_takes_the_global_heading_styles_off_visually_hidden_headings(): void {
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertMatchesRegularExpression( '#\.fo-sr:is\(h1, h2, h3, h4, h5, h6\)\s*\{\s*font-family: inherit;\s*font-size: revert;\s*line-height: inherit;\s*letter-spacing: inherit;\s*text-transform: inherit;\s*\}#', $css );
+	}
+
 	public function test_theme_css_unwraps_the_action_paragraphs(): void {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
 		$this->assertMatchesRegularExpression( '#\.ish-actions > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}#', $css );
+		// Task 2.4a fix round 2: the section heading's single action paragraph sits directly in the heading row.
+		$this->assertMatchesRegularExpression( '#\.fo-heading__row > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}#', $css );
 		// No high-specificity margin reset in main: it beat the prototype's own margins (Task 1.4 review I3).
 		$this->assertStringNotContainsString( '.ish-app > main', $css );
 	}

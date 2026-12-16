@@ -82,11 +82,15 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 	/** The shipped action link (Home.jsx:104-108 at eafae59: "View all" to the portfolio, a text link with the arrow). */
 	private const ACTION = '<p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>';
 
-	/** The heading row's action links: [class, href, text] each, and whether each carries the arrow icon. */
+	/**
+	 * The heading row's action links: [class, href, text] each, and whether each carries the arrow icon. As the
+	 * prototype's SectionHeading (ui.jsx:46-61) puts its single `action` directly in `.fo-heading__row`, the link's
+	 * class-less paragraph is a direct child of the row (Task 2.4a fix round 2; theme.css unwraps it).
+	 */
 	private static function actions( string $html ): array {
 		$xpath = self::xpath( $html );
 		$out   = array();
-		foreach ( $xpath->query( '//div[contains(@class,"fo-heading__row")]/div[contains(@class,"ish-actions")]/p/a' ) as $a ) {
+		foreach ( $xpath->query( '//div[contains(@class,"fo-heading__row")]/p[not(@class)]/a' ) as $a ) {
 			$out[] = array( $a->getAttribute( 'class' ), $a->getAttribute( 'href' ), trim( $a->textContent ), 1 === $xpath->query( './/svg[contains(@class,"lucide-arrow-right")]', $a )->length );
 		}
 		return $out;
@@ -103,6 +107,12 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$xpath = self::xpath( $html );
 		$this->assertSame( 'Our process', $xpath->query( '//div[contains(@class,"fo-heading__row")]/div[contains(@class,"ish-stack")]/h2[@id="process-title"]' )->item( 0 )->textContent );
 		$this->assertSame( 0, $xpath->query( '//p[contains(@class,"ish-measure")]' )->length, 'the empty lead is not printed' );
+		$this->assertSame( 0, $xpath->query( '//*[contains(@class,"ish-actions")]' )->length, 'no action row: the prototype has none for a single action' );
+		$row = array();
+		foreach ( $xpath->query( '//div[contains(@class,"fo-heading__row")]/*' ) as $child ) {
+			$row[] = strtolower( $child->nodeName ) . ( $child->hasAttribute( 'class' ) ? '.' . implode( '.', array_filter( explode( ' ', $child->getAttribute( 'class' ) ), static fn( $c ) => ! str_starts_with( $c, 'wp-' ) && ! str_starts_with( $c, 'is-layout' ) ) ) : '' );
+		}
+		$this->assertSame( array( 'div.ish-stack', 'p' ), $row, 'the row holds the title stack and the action paragraph, nothing else' );
 	}
 
 	public function test_section_heading_action_keeps_the_prototype_link_when_the_owner_edits_its_text_and_address(): void {
