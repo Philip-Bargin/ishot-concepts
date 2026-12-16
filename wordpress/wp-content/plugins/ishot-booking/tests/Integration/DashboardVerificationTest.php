@@ -246,8 +246,9 @@ final class DashboardVerificationTest extends TestCase {
 	}
 
 	public function test_search_and_filters_from_the_list_screen(): void {
-		$this->bookingAt( '2030-01-14 10:00', array( 'name' => 'Musu Kollie', 'email' => 'musu@example.com' ) );
-		$this->bookingAt( '2030-01-15 10:00', array( 'name' => 'Jefferson Tarr', 'status' => BookingStatus::Confirmed ) );
+		// The list splits upcoming from past on the real clock, so the upcoming sessions are dated from it (D20).
+		$this->bookingAt( gmdate( 'Y-m-d 10:00', time() + 30 * DAY_IN_SECONDS ), array( 'name' => 'Musu Kollie', 'email' => 'musu@example.com' ) );
+		$this->bookingAt( gmdate( 'Y-m-d 10:00', time() + 31 * DAY_IN_SECONDS ), array( 'name' => 'Jefferson Tarr', 'status' => BookingStatus::Confirmed ) );
 		$this->bookingAt( '2020-01-15 10:00', array( 'name' => 'Old Client', 'status' => BookingStatus::Confirmed ) );
 		$this->actAs( 'ishot_photographer' );
 		set_current_screen( 'dashboard' );

@@ -210,7 +210,8 @@ final class NotificationAdminTest extends TestCase {
 
 	public function test_client_and_staff_api_responses_never_include_secrets(): void {
 		global $wpdb;
-		$id    = $this->bookingAt( '2026-12-14 10:00:00' );
+		// The client route reads the real clock and stops answering 30 days after the session, so it is dated from it (D20).
+		$id    = $this->bookingAt( gmdate( 'Y-m-d 10:00:00', time() + 10 * DAY_IN_SECONDS ) );
 		$token = bin2hex( random_bytes( 32 ) );
 		$hash  = hash( 'sha256', $token );
 		$wpdb->update( $wpdb->prefix . 'ishot_bookings', array( 'public_token_hash' => $hash, 'idempotency_key' => 'idem-123' ), array( 'id' => $id ) );
