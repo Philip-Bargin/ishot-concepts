@@ -83,6 +83,39 @@ test.describe('copy link', () => {
   });
 });
 
+// Fix round 1 (review 2.5 r0 M-1): Copy link is printed hidden and revealed by the module only when it can work.
+test.describe('copy link visibility', () => {
+  test('with JavaScript the module reveals Copy link', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await visit(page);
+    await expect(stack(page).getByRole('button', { name: 'Copy link' })).toBeVisible();
+  });
+
+  test('without JavaScript Copy link stays hidden and the share links still work', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 375, height: 812 } });
+    const page = await context.newPage();
+    await page.goto(PAGE_URL);
+    await expect(stack(page).locator('button.fo-icon-btn')).toBeHidden();
+    await expect(stack(page).locator('button.fo-icon-btn')).toHaveAttribute('hidden', /.*/);
+    await expect(stack(page).getByRole('link', { name: 'Share on WhatsApp (opens in a new tab)' })).toBeVisible();
+    await expect(stack(page).getByRole('link', { name: 'Share by email' })).toBeVisible();
+    await context.close();
+  });
+
+  test('without the Clipboard API Copy link stays hidden', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 375, height: 812 } });
+    await context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'clipboard', { configurable: true, get: () => undefined });
+    });
+    const page = await context.newPage();
+    const consoleWatch = watchConsole(page);
+    await visit(page);
+    await expect(stack(page).locator('button.fo-icon-btn')).toBeHidden();
+    consoleWatch.check();
+    await context.close();
+  });
+});
+
 test('the WhatsApp and email links share the encoded title and permalink', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await visit(page);

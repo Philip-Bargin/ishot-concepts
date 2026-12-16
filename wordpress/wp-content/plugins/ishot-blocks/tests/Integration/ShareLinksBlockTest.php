@@ -23,13 +23,16 @@ final class ShareLinksBlockTest extends WP_UnitTestCase {
 		return trim( ( new WP_Block( $parsed, array( 'postId' => $post_id ) ) )->render() );
 	}
 
+	/** A published post, viewed on its own page (the block shares only on singular views, fix round 1 M-2). */
 	private function post( string $title = self::TITLE ): int {
-		return self::factory()->post->create(
+		$id = self::factory()->post->create(
 			array(
 				'post_title'  => $title,
 				'post_status' => 'publish',
 			)
 		);
+		$this->go_to( get_permalink( $id ) );
+		return $id;
 	}
 
 	/** Article.jsx Share as React serialises it, for that WhatsApp and mailto href (as printed). */
@@ -41,7 +44,9 @@ final class ShareLinksBlockTest extends WP_UnitTestCase {
 			. '</div><p class="small fo-muted" role="status"></p></div>';
 	}
 
+	/** The render without the Interactivity directives and the Copy link button's server-side `hidden` (its safe state). */
 	private static function withoutDirectives( string $html ): string {
+		$html = (string) preg_replace( '/(<button type="button" class="fo-icon-btn" aria-label="Copy link") hidden/', '$1', $html );
 		return (string) preg_replace( '/\sdata-wp-[a-z-]+(?:="[^"]*"|=\'[^\']*\')?/', '', $html );
 	}
 
@@ -101,8 +106,10 @@ final class ShareLinksBlockTest extends WP_UnitTestCase {
 		$this->assertSame( get_permalink( $id ), $context['url'] );
 		$this->assertSame( 'Link copied.', $context['copied'] );
 		$this->assertSame( '', $context['message'] );
+		$this->assertSame( 'callbacks.start', $tags->get_attribute( 'data-wp-init' ), 'the module reveals Copy link' );
 		$tags->next_tag( 'button' );
 		$this->assertSame( 'actions.copy', $tags->get_attribute( 'data-wp-on--click' ) );
+		$this->assertTrue( $tags->get_attribute( 'hidden' ), 'fix round 1 (M-1): printed hidden; without JavaScript or the Clipboard API it could do nothing' );
 		$tags->next_tag( 'p' );
 		$this->assertSame( 'status', $tags->get_attribute( 'role' ) );
 		$this->assertSame( 'context.message', $tags->get_attribute( 'data-wp-text' ) );
@@ -118,5 +125,43 @@ final class ShareLinksBlockTest extends WP_UnitTestCase {
 		$this->assertSame( '', self::block( 0 ) );
 		$this->assertSame( '', self::block( 999999 ), 'a post that does not exist' );
 		$this->assertSame( '', ShareLinks::render( ShareLinks::data( 0 ) ) );
+	}
+
+	/**
+	 * Fix round 1 (review 2.5 r0 M-2): outside a single post or page the block prints nothing, even though the global post
+	 * (the main loop's) is set and render_block() passes it as postId context: it would share an unrelated post.
+	 */
+	public function test_outside_a_singular_view_nothing_is_printed(): void {
+		$this->post( 'First' );
+		$this->post( 'Second' );
+		$this->go_to( home_url( '/' ) );
+		$this->assertFalse( is_singular() );
+		$this->assertTrue( have_posts() );
+		the_post(); // the global post is a loop post now
+		$this->assertGreaterThan( 0, get_the_ID() );
+		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/share-links /-->' ) ), 'no global-post fallback, no injected context' );
+		$this->assertSame( '', self::block( get_the_ID() ), 'not even with postId context' );
+		wp_reset_postdata();
+	}
+
+	/** On a single post the block shares that post, from context or (without context) the global post. */
+	public function test_on_a_single_post_it_shares_that_post(): void {
+		$id = $this->post( 'Single' );
+		$this->go_to( get_permalink( $id ) );
+		$this->assertTrue( is_singular() );
+		the_post();
+		$expected = 'mailto:?subject=' . rawurlencode( 'Single' ) . '&body=' . rawurlencode( get_permalink( $id ) );
+		$this->assertSame( $expected, self::hrefs( trim( do_blocks( '<!-- wp:ishot/share-links /-->' ) ) )['mailto'] );
+		$this->assertSame( $expected, self::hrefs( self::block( $id ) )['mailto'] );
+		wp_reset_postdata();
+	}
+
+	/** The editor preview (REST block renderer, post_id given): the post the renderer set up is shared. */
+	public function test_the_editor_preview_shares_the_post_being_edited(): void {
+		$id = $this->post( 'Edited' );
+		$this->assertSame( $id, ShareLinks::postIdFor( array(), false, true, $id ), 'the renderer\'s post' );
+		$this->assertSame( 0, ShareLinks::postIdFor( array(), false, false, $id ), 'neither singular nor the renderer: nothing' );
+		$this->assertSame( $id, ShareLinks::postIdFor( array( 'postId' => $id ), true, false, 0 ), 'context first' );
+		$this->assertSame( 0, ShareLinks::postIdFor( array( 'postId' => $id ), false, false, 0 ), 'context ignored outside singular views' );
 	}
 }

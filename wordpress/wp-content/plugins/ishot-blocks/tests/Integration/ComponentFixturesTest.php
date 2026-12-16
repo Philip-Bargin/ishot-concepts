@@ -883,7 +883,8 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<div class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--text ish-stack ish-stack--lg","layout":{"type":"default"}} -->', $markup );
 		$this->assertStringContainsString( '<div class="wp-block-group fo-container fo-container--text ish-stack ish-stack--lg"><!-- wp:ishot/share-links /--></div>', $markup );
 		self::exec( 'development', true, self::LOCAL );
-		$page   = self::page( ComponentFixtures::PARENT . '/share' );
+		$page = self::page( ComponentFixtures::PARENT . '/share' );
+		$this->go_to( get_permalink( $page ) ); // the block shares only on singular views (fix round 1, M-2)
 		$parsed = parse_blocks( $page->post_content )[0];
 		$html   = ( new \WP_Block( $parsed, array( 'postId' => $page->ID ) ) )->render();
 		$this->assertStringContainsString( '<p class="fo-eyebrow">Share</p>', $html );
