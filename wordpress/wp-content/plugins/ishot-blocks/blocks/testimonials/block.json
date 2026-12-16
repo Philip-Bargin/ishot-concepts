@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/testimonials",
+	"title": "Testimonials",
+	"category": "widgets",
+	"description": "What clients say: three published testimonials that have the client's consent and are approved, with previous and next buttons on small screens. Nothing shows until at least three such testimonials exist; no rating is shown. A whole section, so it is offered in the inserter, once per page (its heading and track ids are fixed, as in the prototype).",
+	"keywords": [ "testimonials", "quotes", "reviews", "clients" ],
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": true,
+		"multiple": false,
+		"interactivity": true
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
+}
