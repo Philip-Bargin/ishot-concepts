@@ -1,0 +1,1 @@
+import{getContext as t,store as e}from"@wordpress/interactivity";e("ishot/share-links",{actions:{*copy(){const e=t();try{yield navigator.clipboard.writeText(e.url),e.message=e.copied}catch{e.message=""}}}});

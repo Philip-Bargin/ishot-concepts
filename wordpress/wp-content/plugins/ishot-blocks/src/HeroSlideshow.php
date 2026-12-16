@@ -175,9 +175,10 @@ final class HeroSlideshow {
 	 * - a whole-value email address (`studio@example.com`) becomes `mailto:`;
 	 * - any other scheme, and anything protocol-relative (`//host`, `/\/host` once esc_url strips the backslash, and the
 	 *   same written with character references or control characters, which are resolved first), is refused.
-	 * '' when refused or empty: the button is then not printed.
+	 * '' when refused or empty: the button is then not printed. Public so ishot/founder's text link (Task 2.5) follows the
+	 * same rules.
 	 */
-	private static function href( string $url ): string {
+	public static function href( string $url ): string {
 		// Character references and control characters are resolved first, so `/&#47;host` or `/<TAB>/host` cannot
 		// reach the browser as `//host` (r2 quality N1); a value that starts with two slashes or backslashes is refused.
 		$url = trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );

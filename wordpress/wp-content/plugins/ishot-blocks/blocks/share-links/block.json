@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/share-links",
+	"title": "Share links",
+	"category": "widgets",
+	"description": "Share this post: WhatsApp and email share links with the post's title and address, and a Copy link button that confirms \"Link copied.\". For journal posts, so it is offered in the inserter. Shows nothing where there is no post.",
+	"keywords": [ "share", "whatsapp", "email", "copy link" ],
+	"usesContext": [ "postId" ],
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": true,
+		"interactivity": true
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "ishot/founder",
+  "title": "Meet the founder",
+  "category": "widgets",
+  "description": "The founder's profile: portrait, name, title, biography and a link to your story. It shows the visibly labelled placeholder profile until you set it to Approved; an approved profile without a name or biography is not shown. A whole section, so it is offered in the inserter, once per page (its heading id is fixed, as in the prototype).",
+  "keywords": [
+    "founder",
+    "profile",
+    "about",
+    "team"
+  ],
+  "attributes": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "placeholder",
+        "approved"
+      ],
+      "default": "placeholder"
+    },
+    "name": {
+      "type": "string",
+      "default": "Founder's name",
+      "role": "content"
+    },
+    "title": {
+      "type": "string",
+      "default": "Founder & CEO",
+      "role": "content"
+    },
+    "bio": {
+      "type": "string",
+      "default": "A short biography goes here, 60 to 100 words in the founder's own voice: how iShot Concept started, the work they love, and what clients can expect when they step in front of the camera.",
+      "role": "content"
+    },
+    "photo": {
+      "type": "integer",
+      "default": 0,
+      "role": "content"
+    },
+    "linkText": {
+      "type": "string",
+      "default": "Read our story",
+      "role": "content"
+    },
+    "linkUrl": {
+      "type": "string",
+      "default": "/about/"
+    }
+  },
+  "supports": {
+    "html": false,
+    "className": false,
+    "customClassName": false,
+    "inserter": true,
+    "multiple": false
+  },
+  "textdomain": "ishot-blocks",
+  "editorScript": "file:./index.js",
+  "render": "file:./render.php"
+}
