@@ -1,0 +1,29 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/service-tiles",
+	"title": "Service tiles",
+	"category": "widgets",
+	"description": "Numbered tiles for the published services, each linking to its details on the Services page: the chosen services in their order, or the first ones by their order in the Services list. No price is shown. Part of the services band, so it is not offered in the inserter: it arrives with that section.",
+	"keywords": [ "services", "tiles" ],
+	"attributes": {
+		"ids": {
+			"type": "array",
+			"items": { "type": "integer" },
+			"default": []
+		},
+		"limit": {
+			"type": "integer",
+			"default": 4
+		}
+	},
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}

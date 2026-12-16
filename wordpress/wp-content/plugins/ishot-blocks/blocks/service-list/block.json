@@ -1,0 +1,25 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/service-list",
+	"title": "Service details",
+	"category": "widgets",
+	"description": "The published services in detail: photo, tag, title, description and a Book this link, alternating sides. No price or inclusions are shown (the booking flow shows prices). Part of the Services page's details section, so it is not offered in the inserter: it arrives with that section.",
+	"keywords": [ "services", "details" ],
+	"attributes": {
+		"ids": {
+			"type": "array",
+			"items": { "type": "integer" },
+			"default": []
+		}
+	},
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}

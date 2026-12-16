@@ -1,0 +1,25 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/category-cards",
+	"title": "Category cards",
+	"category": "media",
+	"description": "One card per portfolio category, linking to its page: the category's first portfolio photo (media library order), its name and description. The chosen categories in their order, or every category that has photos. Part of the explore-the-work section, so it is not offered in the inserter: it arrives with that section.",
+	"keywords": [ "portfolio", "categories", "cards" ],
+	"attributes": {
+		"slugs": {
+			"type": "array",
+			"items": { "type": "string" },
+			"default": []
+		}
+	},
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}
