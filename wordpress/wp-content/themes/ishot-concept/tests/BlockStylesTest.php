@@ -361,7 +361,9 @@ final class BlockStylesTest extends WP_UnitTestCase {
 	public function test_theme_css_shows_post_terms_eyebrow_links_as_the_eyebrow(): void {
 		$css = self::themeCss();
 		$this->assertMatchesRegularExpression( '#\.wp-block-post-terms\.fo-eyebrow a,\s*\.wp-block-post-terms\.fo-eyebrow a:hover,\s*\.wp-block-post-terms\.fo-eyebrow a:focus \{ color: inherit; text-decoration: none; \}#', $css );
-		$this->assertStringNotContainsString( 'outline: none', $css, 'the focus outline is kept' );
+		// Task 2.3c fix round 1: the only `outline: none` allowed is the lightbox dialog's own (it is focused by a pointer only,
+		// never by Tab; ProjectGalleryThemeTest guards it). Every other focus outline, these links' included, is kept.
+		$this->assertStringNotContainsString( 'outline: none', str_replace( '.fo-lightbox:focus { outline: none; }', '', $css ), 'the focus outline is kept' );
 	}
 
 	/**

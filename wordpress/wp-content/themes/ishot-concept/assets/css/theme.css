@@ -79,8 +79,8 @@ body { margin: 0; }
 .fo-lightbox[hidden] { display: none; }
 
 /* Task 2.3c (D23): the open lightbox has tabindex="-1" so a click on its photo focuses the dialog, not the page behind.
-   Like the prototype's other programmatically focused containers (index.css:29 `.ish-app > main:focus`, :294
-   `.ish-step-title:focus`), the dialog itself shows no ring: after a pointer focus a key press would otherwise make it
+   Like the prototype's other programmatically focused containers (index.css:29, the main landmark's :focus rule, and :294,
+   the booking step title's), the dialog itself shows no ring: after a pointer focus a key press would otherwise make it
    match :focus-visible (bundle.css:12; e2e fix round 1). Tab never stops on the dialog (the trap sends it to the
    controls), and the controls inside keep the design system's :focus-visible ring. */
 .fo-lightbox:focus { outline: none; }
