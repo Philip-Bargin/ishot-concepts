@@ -2,7 +2,7 @@
 // The ishot/project-gallery lightbox's pure helpers (Task 2.3b; Lightbox.jsx and hooks.js useFocusTrap at eafae59).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announceText, counterText, format, inertTargets, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
+import { announceText, counterText, format, inertTargets, isArrowNavigation, isLateSibling, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
 
 test('format: numbered placeholders from the server’s translated templates, each used as often as it appears', () => {
   assert.equal(format('%1$s / %2$s · %3$s', '01', '06', 'Portraits'), '01 / 06 · Portraits');
@@ -92,7 +92,12 @@ test('announceText (fix round 1): the live region reads the new name, then the a
 
 /** A minimal element: a name, element children, a parent and an `inert` attribute (what inertTargets reads). */
 function el(name, children = [], inert = false) {
-  const node = { name, children, parentElement: null, hasAttribute: (a) => a === 'inert' && inert };
+  const node = { name, children, parentElement: null, nodeType: 1, hasAttribute: (a) => a === 'inert' && inert };
+  // Node.contains is inclusive: a node contains itself.
+  node.contains = (other) => {
+    for (let n = other; n; n = n.parentElement) if (n === node) return true;
+    return false;
+  };
   children.forEach((c) => {
     c.parentElement = node;
   });
@@ -138,4 +143,24 @@ test('trapTarget (Task 2.3c, D23): with the dialog itself focused (a click on th
   const list = ['close', 'prev', 'next'];
   assert.equal(trapTarget(list, 'dialog', false), 'close');
   assert.equal(trapTarget(list, 'dialog', true), 'next');
+});
+
+test('isLateSibling (Task 2.3c review r1 M1): an element added beside the dialog chain is inerted, never one inside the dialog', () => {
+  const dialog = el('dialog', [el('bar'), el('figure', [el('img')])]);
+  const main = el('main', [el('section', [dialog])]);
+  const body = el('body', [el('header'), main]);
+  const add = (parent, node) => {
+    parent.children.push(node);
+    node.parentElement = parent;
+    return node;
+  };
+  assert.equal(isLateSibling(add(body, el('banner')), dialog, body), true, 'a new body child');
+  assert.equal(isLateSibling(add(main, el('late-section')), dialog, body), true, 'a new child of an ancestor');
+  assert.equal(isLateSibling(add(dialog, el('dialog-child')), dialog, body), false, 'a direct child of the dialog stays live');
+  assert.equal(isLateSibling(add(dialog.children[1], el('new-img')), dialog, body), false, 'a node deeper in the dialog stays live');
+  assert.equal(isLateSibling(add(body.children[0], el('header-link')), dialog, body), false, 'inside an already inert sibling: nothing to do');
+  assert.equal(isLateSibling(add(body, el('own', [], true)), dialog, body), false, 'already inert');
+  assert.equal(isLateSibling({ nodeType: 3, parentElement: body }, dialog, body), false, 'a text node');
+  const detached = el('detached');
+  assert.equal(isLateSibling(add(el('elsewhere', [el('x')]), detached), dialog, body), false, 'outside the root');
 });

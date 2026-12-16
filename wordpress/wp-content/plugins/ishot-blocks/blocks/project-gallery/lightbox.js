@@ -123,3 +123,22 @@ export function inertTargets( dialog, root ) {
 	}
 	return node === root ? out : [];
 }
+
+/**
+ * Fix round 1 (review m3): whether `node`, just added to the document, is a new element child of one of the dialog's
+ * strict ancestors (up to and including `root`, the body), outside the chain, and not inert already: the page behind
+ * gained an element that must be inert too. Review r1 M1: `contains` is inclusive, so a node added to the dialog itself
+ * (its parent is the dialog) or anywhere inside it is excluded explicitly; the dialog's content always stays live.
+ */
+export const isLateSibling = ( node, dialog, root ) => {
+	const parent = node?.parentElement;
+	return (
+		node?.nodeType === 1 &&
+		!! parent &&
+		! node.hasAttribute( 'inert' ) &&
+		! node.contains( dialog ) &&
+		! dialog.contains( parent ) &&
+		parent.contains( dialog ) &&
+		root.contains( parent )
+	);
+};

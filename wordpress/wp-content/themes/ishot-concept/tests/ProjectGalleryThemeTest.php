@@ -106,7 +106,6 @@ final class ProjectGalleryThemeTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/\.ish-actions > \.wp-block-buttons,\s*\.ish-actions > \.wp-block-buttons > \.wp-block-button\s*\{\s*display: contents;\s*\}/', self::css() );
 	}
 
-	/** R-2-11, D13: the active chip link ("page" or "true") mirrors bundle.css `.fo-chip[aria-pressed="true"]`, tokens only. */
 	/**
 	 * Task 2.3c fix round 1 (D23): the open lightbox dialog (tabindex=-1, focused by a click on its photo) shows no ring,
 	 * even when a key press makes it match :focus-visible; the rule names the dialog only, so its controls keep the ring.
@@ -118,6 +117,7 @@ final class ProjectGalleryThemeTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '#\.fo-lightbox[^{]*\s(?:\.|button|a\b)[^{]*\{[^}]*outline: none#', $css, 'nothing inside the dialog loses its ring' );
 	}
 
+	/** R-2-11, D13: the active chip link ("page" or "true") mirrors bundle.css `.fo-chip[aria-pressed="true"]`, tokens only. */
 	public function test_theme_css_aliases_the_pressed_chip_to_aria_current(): void {
 		$css    = self::css();
 		$bundle = (string) file_get_contents( get_theme_file_path( 'assets/css/bundle.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.

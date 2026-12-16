@@ -36,7 +36,7 @@
  */
 import * as interactivity from '@wordpress/interactivity';
 import { countText, isModifiedClick, nextPage, withShown } from './paging.js';
-import { FOCUSABLE, announceText, counterText, inertTargets, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
+import { FOCUSABLE, announceText, counterText, inertTargets, isArrowNavigation, isDrag, isLateSibling, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
 
 const { store, getContext, getElement } = interactivity;
 // A computed key: a static `interactivity.withSyncEvent` would let the bundler turn the namespace back into a named import.
@@ -161,19 +161,6 @@ function close( dialog ) {
 	}
 }
 
-/**
- * Fix round 1 (review m3): whether `node`, just added to the document, is a new element child of one of the dialog's
- * ancestors (up to and including `body`), outside the chain, and not inert already: the page behind gained an element
- * that must be inert too.
- */
-const isLateSibling = ( node, dialog ) =>
-	node instanceof window.Element &&
-	! node.hasAttribute( 'inert' ) &&
-	! node.contains( dialog ) &&
-	!! node.parentElement &&
-	node.parentElement.contains( dialog ) &&
-	document.body.contains( node.parentElement );
-
 /** The dialog's focusable controls that are rendered (hooks.js items()). */
 const controls = ( dialog ) => [ ...dialog.querySelectorAll( FOCUSABLE ) ].filter( ( el ) => el.getClientRects().length > 0 );
 
@@ -233,7 +220,7 @@ store( 'ishot/project-gallery', {
 					}
 					for ( const record of records ) {
 						for ( const node of record.addedNodes ) {
-							if ( isLateSibling( node, dialog ) ) {
+							if ( isLateSibling( node, dialog, document.body ) ) {
 								node.setAttribute( 'inert', '' );
 								session.inert.push( node );
 							}

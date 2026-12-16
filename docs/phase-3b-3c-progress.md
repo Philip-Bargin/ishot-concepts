@@ -684,3 +684,13 @@ Owner ruling 2026-12-16: D23 and D27 "require verified accessibility corrections
       - `TemplatesTest` asserts the string `.ish-app > main` is absent. My comment quoted it, so the comment was reworded.
       - A new `ProjectGalleryThemeTest::test_theme_css_hides_the_ring_on_the_lightbox_dialog_itself_only` checks three things: the rule exists, it is the only `outline: none` in theme.css, and no rule inside the dialog removes an outline.
       - Re-run: theme 234 tests / 1205 assertions, OK. `npm run qa` was re-run after the test edits: clean.
+- **Re-review r1 (2026-12-16): APPROVED, 2 new minors, both fixed:**
+  - **M1:** `isLateSibling` would have made a node appended directly to the dialog inert, because `contains` counts the element itself. The predicate is now a pure helper in `lightbox.js`, and it excludes any parent inside the dialog.
+    - Node test: RED (`a direct child of the dialog stays live`), then GREEN 15/15.
+    - e2e assertion in the late-element test: RED on the old build, then GREEN.
+  - **M2:** the chip-alias test's docblock is back in place. The D23 and D27 rows now give the gate result as 12 passed + 1 determinism skip.
+  - **Re-run:**
+    - Lightbox e2e: 16 passed.
+    - `test:scripts`: 134 pass, 1 skip.
+    - `ProjectGalleryThemeTest`: 13 tests / 36 assertions, OK. The theme test file changed only a docblock.
+    - `build:blocks:check` up to date; `npm run qa` clean.

@@ -427,6 +427,15 @@ test.describe('six photos (recent work)', () => {
       document.body.append(banner);
     });
     await expect.poll(() => liveOutsideDialog(page), { message: 'the late element is inert' }).toEqual([]);
+    // Review r1 M1: an element added inside the dialog itself stays live.
+    await page.evaluate(() => {
+      const note = document.createElement('p');
+      note.id = 'e2e-dialog-child';
+      document.querySelector('.fo-lightbox:not([hidden])').append(note);
+    });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
+    expect(await page.evaluate(() => !!document.getElementById('e2e-dialog-child').closest('[inert]')), 'a child added to the dialog is not inert').toBe(false);
+    await page.evaluate(() => document.getElementById('e2e-dialog-child').remove());
     await page.keyboard.press('Escape');
     await expect(tile(page, 1)).toBeFocused();
     expect(await inertList(page), 'no inert remains after close').toEqual([]);
