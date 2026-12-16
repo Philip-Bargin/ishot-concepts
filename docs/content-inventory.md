@@ -58,7 +58,7 @@ The design system's 4 "service tiles" show your top 4 services on the Home page.
   - "Call or WhatsApp", under the phone number: confirm that visitors can both call and message this number on WhatsApp (the WhatsApp number 0881405259 was confirmed on 2026-11-25, above).
 
 ## F. Testimonials (section is hidden unless there are at least 3)
-The prototype's Home page shows three clearly labelled placeholder cards with no names or ratings. WordPress publishes only consented `ishot_testimonial` entries.
+The prototype's Home page shows three clearly labelled placeholder cards with no names or ratings. WordPress publishes only consented, approved `ishot_testimonial` entries (Task 2.4b, D33). Ratings are never shown. **Before launch and after any database copy:** `wp post list --post_type=page,ishot_testimonial --post_status=any --meta_key=_ishot_dev_fixture` must return nothing (the dev fixture's three placeholder testimonials are marked approved, D31(b)).
 | Client first name / initials | Session type | Quote (15–40 words, their own words) | Consent to publish? | Rating |
 |---|---|---|---|---|
 | ☐ | ☐ | ☐ | ☐ | ☐ |
