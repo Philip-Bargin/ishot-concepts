@@ -14,8 +14,9 @@
 //   checks         optional, default ['A', 'C']; ['C'] = style gate only (count mismatches still fail)
 //   styleProps     optional extra computed properties read for check C, after landmarks.mjs STYLE_PROPS
 //                  (the reference must be regenerated for the component when they change)
-//   exceptions     optional { skip?: landmark names, styles?: { landmark: [properties] }, reason } — each one
-//                  needs the owner's agreement in the Stage 2 review pack
+//   exceptions     optional { skip?: landmark names, styles?: { landmark: [properties] },
+//                  geometry?: { landmark: [x|y|width|height] }, reason } — each one needs the owner's agreement in
+//                  the Stage 2 review pack. `geometry` drops single fields of one landmark from check A only.
 // Geometry is measured relative to the root (components.mjs relativeToRoot): the root keeps its absolute x and
 // width (container alignment is still checked) and its height; its page y is ignored (E-1 page lengths).
 // Entries are added by the task that builds the component.
@@ -149,6 +150,29 @@ export const COMPONENTS = [
     wpRoot: root,
     landmarks: 'services',
   })),
+  // Task 2.4b: ishot/testimonials (Testimonials.jsx), the band section on / and on its fixture (three dev-only testimonials
+  // carrying the prototype's placeholder copy, R-2-19). Root = the section, found by its heading id.
+  {
+    name: 'testimonials',
+    task: '2.4b',
+    prototypePath: '/',
+    prototypeRoot: 'main section:has(#testimonials-title)',
+    wpPath: '/ishot-fixtures/testimonials/',
+    wpRoot: 'main section:has(#testimonials-title)',
+    landmarks: 'testimonials',
+    exceptions: {
+      skip: ['notice'],
+      geometry: { 'component-root': ['height'] },
+      styles: { quote: ['color', 'border'], 'quote-caption': ['color', 'border'], avatar: ['color', 'border'], 'quote-meta': ['color', 'border'] },
+      reason:
+        'The prototype reference shows its placeholder state (Testimonials.jsx:15, 49, 63-67): each card carries ish-placeholder ' +
+        '(index.css:253, muted text inherited by the quote, its caption, avatar and name) and a "Placeholder testimonials." notice ' +
+        'follows the track. WordPress never renders either: it shows only approved testimonials with consent, three or none (plan §1, ' +
+        'R-2-18). So colour on the quote landmarks is excluded from C, with border: it is 0px none on both sides and differs only ' +
+          'by its currentColor, the same muted colour. The notice and the section height (which includes the ' +
+        'notice) from A. Plan R-2-19; needs owner agreement in the Stage 2 review pack.',
+    },
+  },
 ];
 
 export const ROOT = 'component-root';
@@ -237,7 +261,11 @@ export function compareComponent(component, ref, actual, opts = {}) {
   const b = applyExceptions(actual, component.exceptions);
   const mismatches = countMismatches(a, b);
   const skip = new Set(mismatches.map((m) => m.name));
-  const geometryFailures = [...mismatches, ...(checks.includes('A') ? compareGeometry(a.geometry, b.geometry, tolerance, skip) : [])];
+  const dropFields = component.exceptions?.geometry ?? {};
+  const geometryFailures = [
+    ...mismatches,
+    ...(checks.includes('A') ? compareGeometry(a.geometry, b.geometry, tolerance, skip) : []).filter((f) => !(dropFields[baseName(f.name)] ?? []).includes(f.field)),
+  ];
   const styleFailures = checks.includes('C') ? compareStyles(a.styles, b.styles, skip) : [];
   const havePngs = Boolean(ref.png && actual.png);
   return {

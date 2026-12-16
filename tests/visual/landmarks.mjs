@@ -171,6 +171,20 @@ export const COMPONENT_EXTRAS = {
     L('grid', '.fo-grid'),
     L('card-text', '.fo-card__text', { all: true, text: true }),
   ],
+  // Task 2.4b testimonials (Testimonials.jsx, index.css:245-256): the heading row and its nav with the two icon buttons,
+  // the track, and each quote's caption, avatar, name and session; the notice is the prototype's placeholder notice
+  // (an exception: WordPress never prints it). The generic list already reaches the heading, eyebrow, quotes and buttons.
+  testimonials: [
+    L('heading-row', '.fo-heading__row'),
+    L('actions', '.ish-actions'),
+    L('icon-button', '.fo-icon-btn', { all: true }),
+    L('track', '.ish-quotes'),
+    L('quote-caption', '.fo-quote figcaption', { all: true }),
+    L('avatar', '.fo-avatar', { all: true }),
+    L('quote-meta', '.ish-quote__meta', { all: true, text: true }),
+    L('quote-session', '.ish-quote__meta small', { all: true, text: true }),
+    L('notice', '.ish-notice', { text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

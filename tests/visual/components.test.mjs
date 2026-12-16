@@ -388,3 +388,59 @@ test("landmarks: the 'services' set adds the tiles', details' and cards' own par
   for (const name of ['actions', 'numeral', 'tile-icon', 'tile-label', 'detail', 'detail-text', 'detail-eyebrow', 'catbar', 'lead', 'card-text']) assert.equal(byName[name].all, true, name);
   assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
 });
+
+test('compare: exceptions.geometry drops only the listed fields of the listed landmark from check A', () => {
+  const ref = relativeToRoot(probe(), { root: 'r', url: 'u' });
+  const act = relativeToRoot(probe({ rootHeight: 250, childY: 960 }), { root: 'r', url: 'u' });
+  act.geometry.find((l) => l.name === 'component-root').width = 640;
+  const component = { name: 't', exceptions: { geometry: { 'component-root': ['height'] }, reason: 'test' } };
+  assert.deepEqual(
+    compareComponent(component, ref, act).geometryFailures.map((f) => [f.name, f.field]),
+    [['component-root', 'width'], ['image[0]', 'y']],
+    'the root height is not compared; its width and the moved child still fail'
+  );
+  assert.deepEqual(
+    compareComponent({ name: 't' }, ref, act).geometryFailures.map((f) => [f.name, f.field]),
+    [['component-root', 'width'], ['component-root', 'height'], ['image[0]', 'y']],
+    'without the exception the height fails'
+  );
+});
+
+test('components: the Task 2.4b row compares the testimonials band on / with its fixture, with the listed placeholder exceptions', () => {
+  const c = COMPONENTS.find((x) => x.name === 'testimonials');
+  assert.ok(c);
+  const root = 'main section:has(#testimonials-title)';
+  assert.deepEqual(
+    { task: c.task, prototypePath: c.prototypePath, prototypeRoot: c.prototypeRoot, wpPath: c.wpPath, wpRoot: c.wpRoot, landmarks: c.landmarks, motion: c.motion, action: c.action, checks: c.checks },
+    { task: '2.4b', prototypePath: '/', prototypeRoot: root, wpPath: '/ishot-fixtures/testimonials/', wpRoot: root, landmarks: 'testimonials', motion: undefined, action: undefined, checks: undefined }
+  );
+  // Exactly the brief's exceptions (plan R-2-19): the quote colour (C; border only because its 0px none value carries
+  // currentColor), the notice and the section height (A).
+  assert.deepEqual(c.exceptions.skip, ['notice']);
+  assert.deepEqual(c.exceptions.geometry, { 'component-root': ['height'] });
+  assert.deepEqual(c.exceptions.styles, { quote: ['color', 'border'], 'quote-caption': ['color', 'border'], avatar: ['color', 'border'], 'quote-meta': ['color', 'border'] });
+  assert.match(c.exceptions.reason, /placeholder/i);
+  assert.match(c.exceptions.reason, /owner/i);
+});
+
+test("landmarks: the 'testimonials' set adds the heading row, nav, track and each quote's parts to the generic list", () => {
+  const specs = componentLandmarksFor('testimonials');
+  const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+  for (const [name, selector, text, all] of [
+    ['heading-row', '.fo-heading__row', false, false],
+    ['actions', '.ish-actions', false, false],
+    ['icon-button', '.fo-icon-btn', false, true],
+    ['track', '.ish-quotes', false, false],
+    ['quote-caption', '.fo-quote figcaption', false, true],
+    ['avatar', '.fo-avatar', false, true],
+    ['quote-meta', '.ish-quote__meta', true, true],
+    ['quote-session', '.ish-quote__meta small', true, true],
+    ['notice', '.ish-notice', true, false],
+  ]) {
+    assert.ok(byName[name], name);
+    assert.equal(byName[name].selector, selector, name);
+    assert.equal(byName[name].text, text, name);
+    assert.equal(byName[name].all, all, name);
+  }
+  assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});
