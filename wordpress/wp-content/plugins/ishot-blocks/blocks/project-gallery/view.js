@@ -4,11 +4,12 @@
  *
  * Lightbox: each tile opens its gallery's dialog (printed hidden by the server, named in the masonry's context) at that
  * tile, among the tiles currently shown only (the prototype passes `visible`, so after Load more the new photos take
- * part). Focus goes to Close; Tab and Shift+Tab wrap at the ends (as useFocusTrap). Task 2.3c: while open, the dialog
- * has tabindex="-1", so a click on its photo or caption focuses the dialog itself, never the page behind (D23), and Tab
- * and Shift+Tab from it go to the first and last control; everything outside the dialog and its ancestors is `inert`
- * (D27), and exactly that inert is removed again on close. Escape, Close and a click on the backdrop close it, and so do
- * leaving the page (pagehide) and the dialog being removed from the document; focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
+ * part). Focus goes to Close; Tab and Shift+Tab wrap at the ends (as useFocusTrap). Task 2.3c: while open, the
+ * dialog has tabindex="-1", so a click on its photo or caption focuses the dialog itself, never the page behind
+ * (D23), and Tab and Shift+Tab from it go to the first and last control; everything outside the dialog and its
+ * ancestors is `inert` (D27), including elements added while it is open, and exactly that inert is removed again on
+ * close. Escape, Close and a click on the backdrop close it, and so do leaving the page (pagehide) and the dialog
+ * being removed from the document; focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
  * (without Alt, Ctrl or Meta) navigate, wrapping; the neighbours are preloaded. Fix round 1: each photo change after the
  * first is announced in the dialog's polite live region (WCAG 4.1.3; the caption is aria-hidden, as in the prototype),
  * and the click that ends a pointer drag never counts as a backdrop click. The focus trap is this module's own (ruling R-2-13: the theme's
@@ -147,7 +148,9 @@ function close( dialog ) {
 	sessions.delete( dialog );
 	session.observer?.disconnect();
 	window.removeEventListener( 'pagehide', session.onPageHide );
-	// Task 2.3c (D27): only the inert this session added, before focus goes back to the tile (an inert tile cannot take it).
+	// Task 2.3c (D27): only the inert this session added, before focus goes back to the tile (an inert tile cannot take
+	// it). The session owns the inert of the elements it listed: nothing else in the theme or plugins sets `inert`, so
+	// an inert another script put on one of them while the dialog was open would be cleared here too.
 	session.inert.forEach( ( el ) => el.removeAttribute( 'inert' ) );
 	dialog.removeAttribute( 'tabindex' );
 	dialog.hidden = true;
@@ -157,6 +160,19 @@ function close( dialog ) {
 		session.opener.focus();
 	}
 }
+
+/**
+ * Fix round 1 (review m3): whether `node`, just added to the document, is a new element child of one of the dialog's
+ * ancestors (up to and including `body`), outside the chain, and not inert already: the page behind gained an element
+ * that must be inert too.
+ */
+const isLateSibling = ( node, dialog ) =>
+	node instanceof window.Element &&
+	! node.hasAttribute( 'inert' ) &&
+	! node.contains( dialog ) &&
+	!! node.parentElement &&
+	node.parentElement.contains( dialog ) &&
+	document.body.contains( node.parentElement );
 
 /** The dialog's focusable controls that are rendered (hooks.js items()). */
 const controls = ( dialog ) => [ ...dialog.querySelectorAll( FOCUSABLE ) ].filter( ( el ) => el.getClientRects().length > 0 );
@@ -206,12 +222,22 @@ store( 'ishot/project-gallery', {
 			session.inert = inertTargets( dialog, document.body );
 			session.inert.forEach( ( el ) => el.setAttribute( 'inert', '' ) );
 			// Leaving the page (for example into the back/forward cache) or the dialog being removed closes the session,
-			// so no inert is left behind.
+			// so no inert is left behind. An element added beside the dialog's ancestor chain while it is open (a
+			// script-injected banner) is made inert too and released on close (fix round 1, review m3).
 			window.addEventListener( 'pagehide', session.onPageHide );
 			if ( typeof window.MutationObserver === 'function' ) {
-				session.observer = new window.MutationObserver( () => {
+				session.observer = new window.MutationObserver( ( records ) => {
 					if ( ! dialog.isConnected ) {
 						close( dialog );
+						return;
+					}
+					for ( const record of records ) {
+						for ( const node of record.addedNodes ) {
+							if ( isLateSibling( node, dialog ) ) {
+								node.setAttribute( 'inert', '' );
+								session.inert.push( node );
+							}
+						}
 					}
 				} );
 				session.observer.observe( document.body, { childList: true, subtree: true } );

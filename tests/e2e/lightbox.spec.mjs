@@ -381,6 +381,58 @@ test.describe('six photos (recent work)', () => {
     watch.check();
   });
 
+  // Fix round 1 (review m2): the :focus-visible heuristic may start matching once a key is pressed while an element has
+  // focus. After a mouse click on the photo (focus on the dialog) and an arrow key, the dialog must show no ring, while a
+  // control reached by Tab shows the design system's ring.
+  test('Task 2.3c fix round 1: after a click on the photo and ArrowRight the dialog shows no focus ring; Tab then rings Close', async ({ page }, testInfo) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 2).click();
+    await page.locator('.ish-lb__img').click();
+    await page.keyboard.press('ArrowRight');
+    await expectShowing(page, 3, 6);
+    const ringOf = (selector) =>
+      page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        const cs = getComputedStyle(el);
+        return { focused: document.activeElement === el, focusVisible: el.matches(':focus-visible'), outline: cs.outlineStyle === 'none' ? 'none' : `${cs.outlineStyle} ${cs.outlineWidth}`, shadow: cs.boxShadow };
+      }, selector);
+    // Chromium does start matching :focus-visible on the dialog after the key press (evidence for review m2, RED on
+    // 8a30df0: outline "solid 2px"); what must not appear is a ring, so the computed outline and shadow are asserted.
+    const ring = await ringOf('.fo-lightbox:not([hidden])');
+    expect(ring.focusVisible, 'evidence: the heuristic now matches :focus-visible on the dialog').toBe(true);
+    expect({ focused: ring.focused, outline: ring.outline, shadow: ring.shadow }, 'the dialog keeps focus without a visible ring').toEqual({ focused: true, outline: 'none', shadow: 'none' });
+    await saveShot(page, testInfo, 'task-2.3c-dialog-focus-after-arrow-1440.png');
+    await page.keyboard.press('Tab');
+    const close = await ringOf('.fo-lightbox:not([hidden]) .fo-lightbox__bar .fo-icon-btn');
+    expect(close.focused && close.focusVisible, 'Tab moves to Close, which matches :focus-visible').toBe(true);
+    expect(close.outline, 'Close shows the design system ring').not.toBe('none');
+    await saveShot(page, testInfo, 'task-2.3c-close-ring-after-tab-1440.png');
+    await page.keyboard.press('Escape');
+    await expect(tile(page, 2)).toBeFocused();
+    watch.check();
+  });
+
+  // Fix round 1 (review m3): an element added to the page while the dialog is open (a script-injected banner) is made
+  // inert too, and that inert is removed on close like the rest.
+  test('Task 2.3c fix round 1: an element added beside the dialog chain while open is inert, and released on close', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 1).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.evaluate(() => {
+      const banner = document.createElement('div');
+      banner.id = 'e2e-late-banner';
+      banner.innerHTML = '<a href="#late">late link</a>';
+      document.body.append(banner);
+    });
+    await expect.poll(() => liveOutsideDialog(page), { message: 'the late element is inert' }).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(tile(page, 1)).toBeFocused();
+    expect(await inertList(page), 'no inert remains after close').toEqual([]);
+    watch.check();
+  });
+
   test('Task 2.3c (D27): Close, Escape, the backdrop and removing the dialog each clear only the inert they set; the page’s own inert survives', async ({ page }) => {
     const watch = watchConsole(page);
     await visit(page, RECENT);
@@ -406,7 +458,7 @@ test.describe('six photos (recent work)', () => {
     for (const [n, [name, closeIt]] of Object.entries(ways).entries()) {
       await tile(page, n + 1).click();
       await expect(dialog(page)).toBeVisible();
-      expect((await inertList(page)).length, `${name}: the page is inert while open`).toBeGreaterThan(before.length);
+      expect(await liveOutsideDialog(page), `${name}: the whole page behind is inert while open`).toEqual([]);
       await closeIt();
       await expect(dialog(page)).toBeHidden();
       await expect(tile(page, n + 1), `${name}: focus returns to the opener`).toBeFocused();
