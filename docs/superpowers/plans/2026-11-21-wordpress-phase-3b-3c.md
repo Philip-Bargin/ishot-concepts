@@ -628,7 +628,7 @@ Stage 2 builds no real pages, so components are compared **section by section** 
 
 - **Services data:** `Services::published( list<int> $ids = array(), int $limit = 0 ): list<array{id: int, slug: string, title: string, short: string, tag: string, cat: string, icon: string, thumb: int, long: string}>`.
   - Published `ishot_service` posts only: explicit `ids` in the given order, else `menu_order ASC`. `cat` is the first `ishot_category` slug.
-  - The placeholder publish guard already keeps placeholder services off production, so there is no second `content_status` filter (R-2-14).
+  - The placeholder publish guard already keeps placeholder services off production, so there is no second `content_status` filter (R-2-14). **Superseded 2026-12-16** (coordinator ruling on the owner's brief §2, see D31): `Services::published()` also leaves out `content_status = placeholder` unless the booking plugin's placeholder rule allows it on the current environment type.
   - **No price is printed** (R-2-15).
 - **`ishot/service-tiles`** (`ui.jsx:103-117`):
   - `div.fo-tiles > a.fo-tile[data-cat][href="/services/#{slug}"] > span.fo-numeral "NN" + span.fo-tile__icon (Icons, size 24, unknown or empty → camera) + span.fo-tile__label (short, else title)`;
@@ -739,7 +739,7 @@ Stage 2 builds no real pages, so components are compared **section by section** 
 - **R-2-11** The filter chips are links with `aria-current="page"`, plus a token-only `theme.css` alias of the `aria-pressed` style: `aria-pressed` is invalid on a link, and the outline requires filters that work without JS. *(One rule.)*
 - **R-2-12** The gallery's "project" mode is not built: the prototype's Project page has no masonry or lightbox. Its photo rhythm is built in Task 3.4. *(One mode later.)*
 - **R-2-13** The lightbox has its own focus-trap code (the theme and the plugin can't share a module). *(Accepted duplication.)*
-- **R-2-14** No separate `content_status` filter on services: the existing placeholder publish guard already keeps placeholders off production. *(One query clause.)*
+- **R-2-14** No separate `content_status` filter on services: the existing placeholder publish guard already keeps placeholders off production. *(One query clause.)* **Superseded 2026-12-16 by the D31 ruling:** a read-time placeholder filter in `Services::published()` (ishot-blocks only; ishot-booking unchanged), because the publish guard acts only on save.
 - **R-2-15** No price, deposit or inclusions on tiles or the list: the prototype shows none. §4.2's "price with currency / zero price hidden / inclusions" was justification text, not approved design. The booking flow (3e) shows prices. *(Design change if the owner wants them.)*
 - **R-2-16** "Book this" always prints (`/book/?service={ID}`); 3e's booking flow must handle a non-bookable service. *(3e requirement.)*
 - **R-2-17** A category card's cover is the category's first portfolio photo, so no new term meta is added. *(Add term meta later.)*
