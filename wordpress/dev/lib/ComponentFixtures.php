@@ -34,9 +34,17 @@ final class ComponentFixtures {
 	public const MARKER = '_ishot_dev_fixture';
 
 	/**
+	 * Task 2.4a: on an imported service the fixtures published, its status before that, so remove() puts it back. The
+	 * services fixtures need the imported placeholder services published; the placeholder publish guard (iShot Booking
+	 * ContentTypes::enforceApproval) allows that on local and development sites only, and every DevGuard guard passes first.
+	 */
+	public const SERVICE_STATUS = '_ishot_dev_fixture_service_status';
+
+	/**
 	 * Slug => block markup. `{{image:KEY}}` becomes a core/image block of the attachment imported as photo:KEY
 	 * (alt "", the prototype's decorative use); `{{image:KEY|STYLE}}` adds the block style `is-style-STYLE`;
-	 * `{{id:KEY}}` becomes that attachment's id (for a block attribute such as the hero's `slides`). Each Stage 2 task adds its own entries (tests/visual/components.mjs
+	 * `{{id:KEY}}` becomes that attachment's id (for a block attribute such as the hero's `slides`); `{{service:KEY}}`
+	 * becomes the id of the service imported as service:KEY (Task 2.4a). Each Stage 2 task adds its own entries (tests/visual/components.mjs
 	 * holds the matching rows).
 	 */
 	public const PAGES = array(
@@ -236,11 +244,9 @@ final class ComponentFixtures {
 <!-- /wp:heading --></div>
 <!-- /wp:group -->
 
-<!-- wp:group {"className":"ish-actions","layout":{"type":"default"}} -->
-<div class="wp-block-group ish-actions"><!-- wp:paragraph {"placeholder":"Link (optional)"} -->
+<!-- wp:paragraph {"placeholder":"Link (optional)"} -->
 <p></p>
 <!-- /wp:paragraph --></div>
-<!-- /wp:group --></div>
 <!-- /wp:group -->
 
 <!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"Lead (optional)"} -->
@@ -295,7 +301,8 @@ final class ComponentFixtures {
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
 		// Task 2.3a. Home.jsx:119-139: a mist section, the section-heading pattern inline with the recent-work copy and the
-		// prototype's two text links (the pattern's link edited to "Full portfolio"; an Instagram text button whose address is
+		// prototype's two text links in its own div.ish-actions row (Home.jsx:124-136; the pattern's single action paragraph,
+		// edited to "Full portfolio", wrapped in that row, Task 2.4a fix round 2; an Instagram text button whose address is
 		// bound to the ishot-blocks `ishot/studio` source, so it follows the studio settings and is left out when they have
 		// none), then the gallery in `recent` mode (every portfolio photo, read from the media library: no photo token).
 		'recent-work'         => '<!-- wp:group {"tagName":"section","className":"fo-section fo-mist","layout":{"type":"default"}} -->
@@ -350,6 +357,74 @@ final class ComponentFixtures {
 <div class="wp-block-group fo-container"><!-- wp:ishot/project-gallery {"mode":"portfolio","category":"studio"} /--></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
+		// Task 2.4a. Home.jsx:81-95: a band section, the section-heading pattern inline with the services copy and its link
+		// edited to the prototype's primary "Book now", then the tiles of the imported s1–s4 (services.slice(0, 4)).
+		'services-band'       => '<!-- wp:group {"tagName":"section","className":"fo-section fo-band","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section fo-band"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:group {"className":"fo-heading","templateLock":"contentOnly","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading"><!-- wp:group {"className":"fo-heading__row","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading__row"><!-- wp:group {"className":"ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">What we do</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"services-title"} -->
+<h2 class="wp-block-heading fo-h2" id="services-title">Our services</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"placeholder":"Link (optional)"} -->
+<p><a class="fo-btn fo-btn--primary" href="/book/">Book now</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"Lead (optional)"} -->
+<p class="body-lg fo-muted ish-measure"></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:ishot/service-tiles {"ids":[{{service:s1}},{{service:s2}},{{service:s3}},{{service:s4}}]} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Services.jsx:21-47: the content container with the screen-reader title, then the list of the imported s1–s6.
+		'service-details'     => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--content","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container fo-container--content"><!-- wp:heading {"className":"fo-sr","anchor":"details-title"} -->
+<h2 class="wp-block-heading fo-sr" id="details-title">Service details</h2>
+<!-- /wp:heading -->
+
+<!-- wp:ishot/service-list {"ids":[{{service:s1}},{{service:s2}},{{service:s3}},{{service:s4}},{{service:s5}},{{service:s6}}]} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
+		// Home.jsx:98-116: the section-heading pattern with the portfolio copy and its own "View all" link, then the cards of
+		// the four featured categories (their covers are each category's first portfolio photo, R-2-17).
+		'explore-work'        => '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
+<section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container"><!-- wp:group {"className":"fo-heading","templateLock":"contentOnly","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading"><!-- wp:group {"className":"fo-heading__row","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-heading__row"><!-- wp:group {"className":"ish-stack","layout":{"type":"default"}} -->
+<div class="wp-block-group ish-stack"><!-- wp:paragraph {"className":"fo-eyebrow"} -->
+<p class="fo-eyebrow">Portfolio</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"className":"fo-h2","anchor":"categories-title"} -->
+<h2 class="wp-block-heading fo-h2" id="categories-title">Explore the work</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"placeholder":"Link (optional)"} -->
+<p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:paragraph {"className":"body-lg fo-muted ish-measure","placeholder":"Lead (optional)"} -->
+<p class="body-lg fo-muted ish-measure"></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:ishot/category-cards {"slugs":["portraits","creative","studio","outdoor"]} /--></div>
+<!-- /wp:group --></section>
+<!-- /wp:group -->',
 	);
 
 	/** Parent page title (shown by the page-title pattern on /ishot-fixtures/). */
@@ -358,7 +433,7 @@ final class ComponentFixtures {
 	/**
 	 * The only entry point for creating. It reads the guard inputs itself; callers cannot supply them.
 	 *
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>}
 	 */
 	public static function run(): array {
 		return self::execute( ...self::guardInputs() );
@@ -390,9 +465,10 @@ final class ComponentFixtures {
 	}
 
 	/**
-	 * Deletes every page carrying MARKER. Same guards as run().
+	 * Deletes every page carrying MARKER and puts every service the fixtures published back to its earlier status
+	 * (SERVICE_STATUS). Same guards as run().
 	 *
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>}
 	 */
 	public static function remove(): array {
 		return self::executeRemove( ...self::guardInputs() );
@@ -407,6 +483,20 @@ final class ComponentFixtures {
 		$keys = array();
 		foreach ( self::PAGES as $markup ) {
 			preg_match_all( '/\{\{(?:image|id):([A-Za-z0-9_-]+)(?:\|[a-z0-9-]+)?\}\}/', $markup, $m );
+			$keys = array_merge( $keys, $m[1] );
+		}
+		return array_values( array_unique( $keys ) );
+	}
+
+	/**
+	 * Every imported service key the fixtures use ({{service:KEY}}), in first-use order: the services run() publishes.
+	 *
+	 * @return list<string>
+	 */
+	public static function serviceKeys(): array {
+		$keys = array();
+		foreach ( self::PAGES as $markup ) {
+			preg_match_all( '/\{\{service:([A-Za-z0-9_-]+)\}\}/', $markup, $m );
 			$keys = array_merge( $keys, $m[1] );
 		}
 		return array_values( array_unique( $keys ) );
@@ -427,14 +517,15 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>}
 	 */
 	private static function execute( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
-			'ok'      => false,
-			'reason'  => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
-			'created' => array(),
-			'skipped' => array(),
+			'ok'        => false,
+			'reason'    => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'created'   => array(),
+			'skipped'   => array(),
+			'published' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
 			return $result;
@@ -447,6 +538,7 @@ final class ComponentFixtures {
 			$result['skipped'][] = self::PARENT;
 			return $result; // the owner's page: create nothing beneath it
 		}
+		$result['published'] = self::publishServices();
 		if ( null === $existing ) {
 			$parent_id = self::create( self::PARENT, self::PARENT_TITLE, '', 0 );
 			if ( 0 === $parent_id ) {
@@ -474,7 +566,7 @@ final class ComponentFixtures {
 				}
 				continue;
 			}
-			$result['skipped'][] = sprintf( '%s (photo:%s not imported; run npm run wp:import)', $slug, $markup['missing'] );
+			$result['skipped'][] = sprintf( '%s (%s not imported; run npm run wp:import)', $slug, $markup['missing'] );
 		}
 		return $result;
 	}
@@ -483,19 +575,21 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>}
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
-			'ok'      => false,
-			'reason'  => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
-			'removed' => array(),
-			'kept'    => array(),
+			'ok'       => false,
+			'reason'   => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'removed'  => array(),
+			'kept'     => array(),
+			'restored' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
 			return $result;
 		}
-		$result['ok'] = true;
+		$result['ok']       = true;
+		$result['restored'] = self::restoreServices();
 
 		$marked = get_posts(
 			array(
@@ -621,25 +715,117 @@ final class ComponentFixtures {
 	}
 
 	/**
-	 * Replaces every {{image:KEY}} and {{id:KEY}} token, or names the first photo that is not imported.
+	 * Replaces every {{image:KEY}}, {{id:KEY}} and {{service:KEY}} token, or names the first import (photo:KEY or
+	 * service:KEY) that is missing.
 	 *
 	 * @return string|array{missing: string}
 	 */
 	private static function resolve( string $template ): string|array {
 		$missing = '';
 		$markup  = preg_replace_callback(
-			'/\{\{(image|id):([A-Za-z0-9_-]+)(?:\|([a-z0-9-]+))?\}\}/',
+			'/\{\{(image|id|service):([A-Za-z0-9_-]+)(?:\|([a-z0-9-]+))?\}\}/',
 			static function ( array $m ) use ( &$missing ): string {
-				$id = self::photo( $m[2] );
+				$service = 'service' === $m[1];
+				$id      = $service ? self::service( $m[2] ) : self::photo( $m[2] );
 				if ( 0 === $id ) {
-					$missing = '' === $missing ? $m[2] : $missing;
+					$missing = '' === $missing ? ( $service ? 'service:' : 'photo:' ) . $m[2] : $missing;
 					return '';
+				}
+				if ( $service ) {
+					return (string) $id;
 				}
 				return 'id' === $m[1] ? (string) $id : self::imageBlock( $id, $m[3] ?? '' );
 			},
 			$template
 		);
 		return '' !== $missing || ! is_string( $markup ) ? array( 'missing' => $missing ) : $markup;
+	}
+
+	/** The service post imported as service:{key} (any status but trash, so a live re-import wins), or 0. */
+	private static function service( string $key ): int {
+		$ids = get_posts(
+			array(
+				'post_type'        => 'ishot_service',
+				'post_status'      => array_values( array_diff( array_keys( get_post_stati() ), array( 'trash', 'auto-draft' ) ) ),
+				'posts_per_page'   => 1,
+				'fields'           => 'ids',
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'meta_key'         => Importer::KEY_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: services are found by their importer key, one lookup per service.
+				'meta_value'       => 'service:' . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same lookup, by value.
+				'suppress_filters' => true,
+			)
+		);
+		return array() === $ids ? 0 : (int) $ids[0];
+	}
+
+	/**
+	 * Publishes every imported service the fixtures use that is not published (trashed ones are left alone), recording
+	 * its status in SERVICE_STATUS first. A service already published is not touched and nothing is recorded for it, so
+	 * remove() leaves it published. Only the status changes: the content, the content status and the booking fields stay.
+	 *
+	 * @return list<string> The keys of the services published now.
+	 */
+	private static function publishServices(): array {
+		$published = array();
+		foreach ( self::serviceKeys() as $key ) {
+			$id     = self::service( $key );
+			$status = 0 === $id ? '' : (string) get_post_status( $id );
+			if ( '' === $status || 'publish' === $status || 'trash' === $status ) {
+				continue;
+			}
+			if ( '' === (string) get_post_meta( $id, self::SERVICE_STATUS, true ) ) {
+				update_post_meta( $id, self::SERVICE_STATUS, $status );
+			}
+			wp_update_post(
+				array(
+					'ID'          => $id,
+					'post_status' => 'publish',
+				)
+			);
+			if ( 'publish' === get_post_status( $id ) ) {
+				$published[] = $key;
+			} else {
+				// The placeholder publish guard put it back (a site that refuses placeholders): nothing to restore.
+				delete_post_meta( $id, self::SERVICE_STATUS );
+			}
+		}
+		return $published;
+	}
+
+	/**
+	 * Puts every service carrying SERVICE_STATUS back to that status and drops the record.
+	 *
+	 * @return list<string> The import keys (without the `service:` prefix) of the services restored.
+	 */
+	private static function restoreServices(): array {
+		$restored = array();
+		$services = get_posts(
+			array(
+				'post_type'        => 'ishot_service',
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => 'menu_order',
+				'order'            => 'ASC',
+				'meta_key'         => self::SERVICE_STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: the handful of services this script published.
+				'suppress_filters' => true,
+			)
+		);
+		foreach ( $services as $post ) {
+			$status = (string) get_post_meta( $post->ID, self::SERVICE_STATUS, true );
+			if ( in_array( $status, array_keys( get_post_stati() ), true ) && $status !== $post->post_status ) {
+				wp_update_post(
+					array(
+						'ID'          => $post->ID,
+						'post_status' => $status,
+					)
+				);
+			}
+			delete_post_meta( $post->ID, self::SERVICE_STATUS );
+			$key        = (string) get_post_meta( $post->ID, Importer::KEY_META, true );
+			$restored[] = 0 === strpos( $key, 'service:' ) ? substr( $key, strlen( 'service:' ) ) : (string) $post->ID;
+		}
+		return $restored;
 	}
 
 	/** The attachment imported as photo:{key}, or 0. */

@@ -6,8 +6,9 @@
  *   wp-env run cli wp eval-file wp-content/ishot-dev/component-fixtures-dev.php
  *   wp-env run cli wp eval-file wp-content/ishot-dev/component-fixtures-dev.php remove
  *
- * Needs the imported prototype photos (npm run wp:import). Every guard lives in IShot\Booking\Dev\DevGuard
- * and is checked twice: by ishot_dev_guard_or_exit() here and again inside ComponentFixtures. An existing
+ * Needs the imported prototype photos and services (npm run wp:import). The services fixtures publish the imported
+ * placeholder services (allowed on local and development sites only); `remove` puts each back to its earlier status.
+ * Every guard lives in IShot\Booking\Dev\DevGuard and is checked twice: by ishot_dev_guard_or_exit() here and again inside ComponentFixtures. An existing
  * page with a fixture slug is never touched; `remove` deletes only pages carrying the fixture marker.
  * (`remove` is positional: `wp eval-file` rejects unknown --flags and passes only positional arguments in $args.)
  * Otherwise it prints the reason and exits 1 having changed nothing.
@@ -38,6 +39,7 @@ if ( $ishot_remove ) {
 	}
 	echo 'Fixture pages removed: ', array() === $ishot_result['removed'] ? 'none' : implode( ', ', $ishot_result['removed'] ), PHP_EOL;
 	echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;
+	echo 'Services restored to their earlier status: ', array() === $ishot_result['restored'] ? 'none' : implode( ', ', $ishot_result['restored'] ), PHP_EOL;
 	return;
 }
 
@@ -50,3 +52,4 @@ if ( ! $ishot_result['ok'] ) {
 
 echo 'Fixture pages created (published, placeholder): ', array() === $ishot_result['created'] ? 'none' : implode( ', ', $ishot_result['created'] ), PHP_EOL;
 echo 'Left unchanged: ', array() === $ishot_result['skipped'] ? 'none' : implode( ', ', $ishot_result['skipped'] ), PHP_EOL;
+echo 'Imported services published for the fixtures (remove restores them): ', array() === $ishot_result['published'] ? 'none' : implode( ', ', $ishot_result['published'] ), PHP_EOL;

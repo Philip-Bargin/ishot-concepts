@@ -19,6 +19,9 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 	/** @var array<string, int> photo key => attachment id */
 	private array $photos = array();
 
+	/** @var array<string, int> service key => post id (the importer's `service:{key}` posts, drafts as imported) */
+	private array $services = array();
+
 	public static function set_up_before_class(): void {
 		parent::set_up_before_class();
 		$file = WP_CONTENT_DIR . '/ishot-dev/lib/ComponentFixtures.php';
@@ -35,6 +38,21 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			update_post_meta( $id, Importer::KEY_META, 'photo:' . $key );
 			$this->photos[ $key ] = $id;
 		}
+		// Task 2.4a: the imported placeholder services, drafts as the importer leaves them (Importer::service()).
+		foreach ( ComponentFixtures::serviceKeys() as $i => $key ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'   => 'ishot_service',
+					'post_status' => 'draft',
+					'post_name'   => 'fixture-service-' . $key,
+					'post_title'  => 'Service ' . $key,
+					'menu_order'  => $i + 1,
+				)
+			);
+			update_post_meta( $id, Importer::KEY_META, 'service:' . $key );
+			update_post_meta( $id, 'content_status', Fields::PLACEHOLDER );
+			$this->services[ $key ] = $id;
+		}
 	}
 
 	public function tear_down(): void {
@@ -42,16 +60,17 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		foreach ( $this->photos as $id ) {
 			wp_delete_attachment( $id, true );
 		}
-		$this->photos = array();
+		$this->photos   = array();
+		$this->services = array();
 		parent::tear_down();
 	}
 
-	/** @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>} */
+	/** @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>} */
 	private static function exec( string $env, mixed $opt_in, string $home ): array {
 		return ( new \ReflectionMethod( ComponentFixtures::class, 'execute' ) )->invoke( null, $env, $opt_in, $home );
 	}
 
-	/** @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>} */
+	/** @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>} */
 	private static function execRemove( string $env, mixed $opt_in, string $home ): array {
 		return ( new \ReflectionMethod( ComponentFixtures::class, 'executeRemove' ) )->invoke( null, $env, $opt_in, $home );
 	}
@@ -338,7 +357,9 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 				'<p class="fo-eyebrow">How we work</p>'                                => '<p class="fo-eyebrow">Recent work</p>',
 				'"anchor":"process-title"'                                             => '"anchor":"recent-title"',
 				'id="process-title">Our process</h2>'                                  => 'id="recent-title">Selected frames</h2>',
-				'href="/portfolio/">View all</a></p><!-- /wp:paragraph -->'            => 'href="/portfolio/">Full portfolio</a></p><!-- /wp:paragraph -->' . $button,
+				// The prototype passes recent work's two links in its own div.ish-actions (Home.jsx:124-136), so the
+				// fixture wraps the pattern's action paragraph and the button in that row (Task 2.4a fix round 2).
+				'<!-- wp:paragraph {"placeholder":"Link (optional)"} --><p><a class="fo-btn fo-btn--text" href="/portfolio/">View all</a></p><!-- /wp:paragraph -->' => '<!-- wp:group {"className":"ish-actions","layout":{"type":"default"}} --><div class="wp-block-group ish-actions"><!-- wp:paragraph {"placeholder":"Link (optional)"} --><p><a class="fo-btn fo-btn--text" href="/portfolio/">Full portfolio</a></p><!-- /wp:paragraph -->' . $button . '</div><!-- /wp:group -->',
 			)
 		);
 		$this->assertStringContainsString( 'Selected frames', $expected, 'every replacement applied' );
@@ -388,6 +409,173 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( '<h2 id="gallery-title" class="fo-sr">', $html );
 			$this->assertStringContainsString( 'aria-label="Filter by category"', $html );
 		}
+	}
+
+	/** Task 2.4a: the services fixtures name the six imported services (s1–s6) by importer key. */
+	public function test_the_service_keys_are_the_six_imported_services(): void {
+		$this->assertSame( array( 's1', 's2', 's3', 's4', 's5', 's6' ), ComponentFixtures::serviceKeys() );
+	}
+
+	/**
+	 * Task 2.4a, Home.jsx:81-95: a band section, the section-heading pattern inline with the services copy and anchor and
+	 * its link edited to the prototype's primary "Book now" (/book/), then the tiles of s1–s4 by importer key.
+	 */
+	public function test_the_services_band_fixture_holds_the_section_heading_pattern_and_the_tiles_of_s1_to_s4(): void {
+		$expected = strtr(
+			self::comparable( self::patternContent( 'section-heading' ) ),
+			array(
+				'<p class="fo-eyebrow">How we work</p>'                    => '<p class="fo-eyebrow">What we do</p>',
+				'"anchor":"process-title"'                                 => '"anchor":"services-title"',
+				'id="process-title">Our process</h2>'                      => 'id="services-title">Our services</h2>',
+				'<a class="fo-btn fo-btn--text" href="/portfolio/">View all</a>' => '<a class="fo-btn fo-btn--primary" href="/book/">Book now</a>',
+			)
+		);
+		$this->assertStringContainsString( 'Book now', $expected, 'every replacement applied' );
+		$fixture = self::comparable( ComponentFixtures::PAGES['services-band'] );
+		$this->assertStringContainsString( $expected, $fixture );
+		$this->assertStringStartsWith( '<!-- wp:group {"tagName":"section","className":"fo-section fo-band","layout":{"type":"default"}} -->', $fixture );
+
+		self::exec( 'development', true, self::LOCAL );
+		$page = self::page( ComponentFixtures::PARENT . '/services-band' );
+		$this->assertNotNull( $page );
+		$this->assertStringNotContainsString( '{{', $page->post_content );
+		$ids = array_map( fn( $k ) => $this->services[ $k ], array( 's1', 's2', 's3', 's4' ) );
+		$this->assertStringContainsString( '<!-- wp:ishot/service-tiles {"ids":[' . implode( ',', $ids ) . ']} /-->', $page->post_content );
+		$html = do_blocks( $page->post_content );
+		$this->assertStringContainsString( 'aria-labelledby="services-title"', $html );
+		$this->assertSame( 4, substr_count( $html, 'class="fo-tile"' ) );
+		$this->assertStringNotContainsString( 'ish-actions', $html, 'a single action sits in the heading row, as in the prototype' );
+		$this->assertMatchesRegularExpression( '#<div class="[^"]*fo-heading__row[^"]*">.*</div>\s*<p><a class="fo-btn fo-btn--primary" href="/book/">Book now</a></p>#s', $html );
+	}
+
+	/** Task 2.4a, Services.jsx:21-47: the content container with the screen-reader title and the list of s1–s6. */
+	public function test_the_service_details_fixture_holds_the_sr_title_and_the_list_of_s1_to_s6(): void {
+		self::exec( 'development', true, self::LOCAL );
+		$page = self::page( ComponentFixtures::PARENT . '/service-details' );
+		$this->assertNotNull( $page );
+		$this->assertStringContainsString( '<div class="wp-block-group fo-container fo-container--content">', $page->post_content );
+		$this->assertStringContainsString( '<h2 class="wp-block-heading fo-sr" id="details-title">Service details</h2>', $page->post_content );
+		$this->assertStringContainsString( '<!-- wp:ishot/service-list {"ids":[' . implode( ',', $this->services ) . ']} /-->', $page->post_content );
+		$html = do_blocks( $page->post_content );
+		$this->assertStringContainsString( 'aria-labelledby="details-title"', $html );
+		$this->assertSame( 6, substr_count( $html, '<article ' ) );
+	}
+
+	/** Task 2.4a, Home.jsx:98-116: the section-heading pattern with the portfolio copy and its own "View all", then the four featured cards. */
+	public function test_the_explore_work_fixture_holds_the_section_heading_pattern_and_the_featured_cards(): void {
+		$expected = strtr(
+			self::comparable( self::patternContent( 'section-heading' ) ),
+			array(
+				'<p class="fo-eyebrow">How we work</p>' => '<p class="fo-eyebrow">Portfolio</p>',
+				'"anchor":"process-title"'              => '"anchor":"categories-title"',
+				'id="process-title">Our process</h2>'   => 'id="categories-title">Explore the work</h2>',
+			)
+		);
+		$fixture = self::comparable( ComponentFixtures::PAGES['explore-work'] );
+		$this->assertStringContainsString( $expected, $fixture );
+		$this->assertStringStartsWith( '<!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->', $fixture );
+		$this->assertStringContainsString( '<!-- wp:ishot/category-cards {"slugs":["portraits","creative","studio","outdoor"]} /-->', $fixture );
+		self::exec( 'development', true, self::LOCAL );
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/explore-work' )->post_content );
+		$this->assertStringContainsString( 'aria-labelledby="categories-title"', $html );
+		$this->assertStringContainsString( 'View all', $html );
+		$this->assertStringNotContainsString( 'ish-actions', $html, 'a single action sits in the heading row, as in the prototype' );
+	}
+
+	/** Task 2.4a: the run publishes the imported services (dev only) and remove() puts each back to the status it had. */
+	public function test_the_imported_services_are_published_for_the_fixtures_and_remove_restores_their_status(): void {
+		$this->assertTrue( \IShot\Booking\Content\ContentTypes::placeholderPublishAllowedOn( wp_get_environment_type() ), 'precondition: the wp-env tests site is a local site, where placeholders may be published' );
+		wp_update_post( array( 'ID' => $this->services['s3'], 'post_status' => 'pending' ) );
+		wp_update_post( array( 'ID' => $this->services['s5'], 'post_status' => 'publish' ) );
+		$before_meta = array_map( static fn( $id ) => array( get_post_meta( $id, 'content_status', true ), get_post_meta( $id, Importer::KEY_META, true ) ), $this->services );
+
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( array( 's1', 's2', 's3', 's4', 's6' ), $result['published'], 's5 was already published' );
+		foreach ( $this->services as $key => $id ) {
+			$this->assertSame( 'publish', get_post_status( $id ), $key );
+		}
+		$this->assertSame( 'draft', get_post_meta( $this->services['s1'], ComponentFixtures::SERVICE_STATUS, true ) );
+		$this->assertSame( 'pending', get_post_meta( $this->services['s3'], ComponentFixtures::SERVICE_STATUS, true ) );
+		$this->assertSame( '', get_post_meta( $this->services['s5'], ComponentFixtures::SERVICE_STATUS, true ), 'nothing recorded for a service it did not change' );
+
+		$again = self::exec( 'development', true, self::LOCAL );
+		$this->assertSame( array(), $again['published'], 'a second run changes nothing' );
+		$this->assertSame( 'draft', get_post_meta( $this->services['s1'], ComponentFixtures::SERVICE_STATUS, true ), 'the first status is kept' );
+
+		$removed = self::execRemove( 'development', true, self::LOCAL );
+		$this->assertTrue( $removed['ok'] );
+		$this->assertSame( array( 's1', 's2', 's3', 's4', 's6' ), $removed['restored'] );
+		foreach ( array( 's1' => 'draft', 's2' => 'draft', 's3' => 'pending', 's4' => 'draft', 's5' => 'publish', 's6' => 'draft' ) as $key => $status ) {
+			$this->assertSame( $status, get_post_status( $this->services[ $key ] ), $key );
+			$this->assertSame( '', get_post_meta( $this->services[ $key ], ComponentFixtures::SERVICE_STATUS, true ), $key );
+		}
+		$after_meta = array_map( static fn( $id ) => array( get_post_meta( $id, 'content_status', true ), get_post_meta( $id, Importer::KEY_META, true ) ), $this->services );
+		$this->assertSame( $before_meta, $after_meta, 'the services keep their content status and import key' );
+		$this->assertSame( array(), self::execRemove( 'development', true, self::LOCAL )['restored'], 'idempotent' );
+	}
+
+	/**
+	 * Task 2.4a: the placeholder publish guard (iShot Booking ContentTypes::enforceApproval) still has the last word. Where
+	 * it refuses placeholders (a staging or production site, simulated by its filter), the services stay drafts, the run
+	 * reports none published and no status record is left behind.
+	 */
+	public function test_the_placeholder_publish_guard_wins_over_the_fixtures(): void {
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$result = self::exec( 'development', true, self::LOCAL );
+		remove_all_filters( 'ishot_booking_allow_placeholder_publish' );
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( array(), $result['published'] );
+		foreach ( $this->services as $key => $id ) {
+			$this->assertSame( 'draft', get_post_status( $id ), $key );
+			$this->assertSame( '', get_post_meta( $id, ComponentFixtures::SERVICE_STATUS, true ), $key );
+		}
+	}
+
+	/** @dataProvider singleFailures */
+	public function test_each_guard_alone_blocks_publishing_the_services( string $env, mixed $opt_in, string $home ): void {
+		self::exec( $env, $opt_in, $home );
+		foreach ( $this->services as $key => $id ) {
+			$this->assertSame( 'draft', get_post_status( $id ), $key );
+		}
+	}
+
+	/** @dataProvider singleFailures */
+	public function test_each_guard_alone_blocks_restoring_the_services( string $env, mixed $opt_in, string $home ): void {
+		self::exec( 'development', true, self::LOCAL );
+		$result = self::execRemove( $env, $opt_in, $home );
+		$this->assertFalse( $result['ok'] );
+		foreach ( $this->services as $key => $id ) {
+			$this->assertSame( 'publish', get_post_status( $id ), $key );
+		}
+	}
+
+	/** A trashed earlier import of a service never wins over the live re-import (review 2.4a r0, quality M6c). */
+	public function test_a_trashed_import_is_not_used_for_a_service_fixture(): void {
+		wp_trash_post( $this->services['s1'] );
+		$live = self::factory()->post->create(
+			array(
+				'post_type'   => 'ishot_service',
+				'post_status' => 'draft',
+				'post_title'  => 'Service s1 again',
+			)
+		);
+		update_post_meta( $live, Importer::KEY_META, 'service:s1' );
+		update_post_meta( $live, 'content_status', Fields::PLACEHOLDER );
+		self::exec( 'development', true, self::LOCAL );
+		$page = self::page( ComponentFixtures::PARENT . '/services-band' );
+		$this->assertNotNull( $page );
+		$this->assertStringContainsString( '{"ids":[' . $live . ',', $page->post_content );
+		$this->assertSame( 'trash', get_post_status( $this->services['s1'] ), 'the trashed one is left alone' );
+		$this->assertSame( 'publish', get_post_status( $live ) );
+	}
+
+	public function test_a_missing_service_skips_its_pages_with_the_reason(): void {
+		delete_post_meta( $this->services['s5'], Importer::KEY_META );
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertContains( 'service-details (service:s5 not imported; run npm run wp:import)', $result['skipped'] );
+		$this->assertContains( 'services-band', $result['created'], 's5 is not one of its tiles' );
+		$this->assertNull( self::page( ComponentFixtures::PARENT . '/service-details' ) );
 	}
 
 	public function test_a_missing_hero_photo_skips_the_hero_static_page(): void {
