@@ -79,7 +79,7 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 	private static function snapshot(): string {
 		$posts = get_posts(
 			array(
-				'post_type'      => array( 'page', 'post' ),
+				'post_type'      => array( 'page', 'post', 'ishot_testimonial' ), // Task 2.4b: the fixture testimonials too
 				'post_status'    => 'any',
 				'posts_per_page' => -1,
 				'orderby'        => 'ID',
@@ -782,5 +782,80 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertFalse( ComponentFixtures::run()['ok'] );
 		$this->assertFalse( ComponentFixtures::remove()['ok'] );
 		$this->assertSame( $before, self::snapshot() );
+	}
+
+	/** The fixture testimonials (Task 2.4b), any status, oldest first. @return list<\WP_Post> */
+	private static function fixtureTestimonials(): array {
+		return get_posts(
+			array(
+				'post_type'      => 'ishot_testimonial',
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'meta_key'       => ComponentFixtures::MARKER,
+			)
+		);
+	}
+
+	/**
+	 * Task 2.4b (R-2-19): the testimonials page holds the block, and the run creates three marked testimonials with the
+	 * prototype's own placeholder copy (sampleContent.js testimonialPlaceholders), published, with consent and approved,
+	 * so the block's real path renders them. Nothing else of the prototype's placeholder state is reproduced.
+	 */
+	public function test_the_testimonials_fixture_holds_the_block_and_three_marked_testimonials_render_it(): void {
+		$this->assertSame( '<!-- wp:ishot/testimonials /-->', ComponentFixtures::PAGES['testimonials'] );
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( array( 'fixture-testimonial-1', 'fixture-testimonial-2', 'fixture-testimonial-3' ), $result['testimonials'] );
+
+		$posts = self::fixtureTestimonials();
+		$this->assertCount( 3, $posts );
+		foreach ( $posts as $i => $post ) {
+			$this->assertSame( 'publish', $post->post_status );
+			$this->assertSame( $i + 1, (int) $post->menu_order );
+			$this->assertSame( "A client's own words about their session appear here, 15 to 40 words, once they agree to publication.", get_post_meta( $post->ID, 'quote', true ) );
+			$this->assertSame( 'Client name', get_post_meta( $post->ID, 'client_name', true ) );
+			$this->assertSame( 'Session type', get_post_meta( $post->ID, 'session_type', true ) );
+			$this->assertTrue( (bool) get_post_meta( $post->ID, 'consent', true ) );
+			$this->assertSame( Fields::APPROVED, get_post_meta( $post->ID, 'content_status', true ) );
+			$this->assertSame( '1', get_post_meta( $post->ID, ComponentFixtures::MARKER, true ) );
+		}
+
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/testimonials' )->post_content );
+		$this->assertStringContainsString( 'aria-labelledby="testimonials-title"', $html );
+		$this->assertSame( 3, substr_count( $html, '<figure class="fo-quote">' ) );
+		$this->assertStringNotContainsString( 'ish-placeholder', $html );
+	}
+
+	public function test_a_second_run_creates_no_more_testimonials_and_remove_deletes_only_the_marked_ones(): void {
+		$owner = self::factory()->post->create(
+			array(
+				'post_type'   => 'ishot_testimonial',
+				'post_status' => 'draft',
+				'post_title'  => 'An owner testimonial',
+			)
+		);
+		self::exec( 'development', true, self::LOCAL );
+		$this->assertSame( array(), self::exec( 'development', true, self::LOCAL )['testimonials'], 'a second run creates none' );
+		$this->assertCount( 3, self::fixtureTestimonials() );
+
+		wp_delete_post( self::fixtureTestimonials()[1]->ID, true );
+		$this->assertSame( array( 'fixture-testimonial-2' ), self::exec( 'development', true, self::LOCAL )['testimonials'], 'a missing one is made again' );
+
+		$removed = self::execRemove( 'development', true, self::LOCAL );
+		$this->assertEqualsCanonicalizing( array( 'fixture-testimonial-1', 'fixture-testimonial-2', 'fixture-testimonial-3' ), $removed['testimonials'] );
+		$this->assertSame( array(), self::fixtureTestimonials() );
+		$this->assertNotNull( get_post( $owner ), 'an owner testimonial is never touched' );
+		$this->assertSame( array(), self::execRemove( 'development', true, self::LOCAL )['testimonials'], 'idempotent' );
+		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/testimonials /-->' ) ), 'with no fixture testimonials the block shows nothing' );
+	}
+
+	/** Under an owner's page with the parent slug nothing is created at all, testimonials included. */
+	public function test_no_testimonials_are_created_when_the_parent_slug_is_the_owners(): void {
+		self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => ComponentFixtures::PARENT, 'post_status' => 'publish' ) );
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertSame( array(), $result['testimonials'] );
+		$this->assertSame( array(), self::fixtureTestimonials() );
 	}
 }

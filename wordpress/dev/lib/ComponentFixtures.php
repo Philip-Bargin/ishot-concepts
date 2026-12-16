@@ -22,7 +22,9 @@ use IShot\Booking\Dev\DevGuard;
  * - an existing page with a fixture slug, any status, is never touched; when the parent slug belongs to the
  *   owner, nothing is created at all;
  * - every created page is published, marked placeholder (the "Sample content." notice shows) and carries
- *   MARKER, and remove() deletes only pages carrying MARKER.
+ *   MARKER, and remove() deletes only pages carrying MARKER;
+ * - the testimonials fixture's three `ishot_testimonial` posts (Task 2.4b, TESTIMONIALS) carry MARKER too, and remove()
+ *   deletes only testimonials carrying it.
  * Copy and photos are the prototype's own; photos are found by the importer key (photo:{key}).
  */
 final class ComponentFixtures {
@@ -39,6 +41,25 @@ final class ComponentFixtures {
 	 * ContentTypes::enforceApproval) allows that on local and development sites only, and every DevGuard guard passes first.
 	 */
 	public const SERVICE_STATUS = '_ishot_dev_fixture_service_status';
+
+	/**
+	 * Task 2.4b (R-2-19): the testimonials fixture's entries, `ishot_testimonial` posts carrying MARKER, slug => menu_order.
+	 * Their copy is the prototype's own placeholder (src/prototype/sampleContent.js testimonialPlaceholders at eafae59),
+	 * dev only: published, with consent and approved, so ishot/testimonials renders them on its real path. remove()
+	 * deletes every testimonial carrying MARKER and nothing else.
+	 */
+	public const TESTIMONIALS = array(
+		'fixture-testimonial-1' => 1,
+		'fixture-testimonial-2' => 2,
+		'fixture-testimonial-3' => 3,
+	);
+
+	/** The prototype's placeholder testimonial (sampleContent.js:142-148): quote, name, session. */
+	public const TESTIMONIAL_COPY = array(
+		'quote'   => "A client's own words about their session appear here, 15 to 40 words, once they agree to publication.",
+		'name'    => 'Client name',
+		'session' => 'Session type',
+	);
 
 	/**
 	 * Slug => block markup. `{{image:KEY}}` becomes a core/image block of the attachment imported as photo:KEY
@@ -425,6 +446,9 @@ final class ComponentFixtures {
 <!-- wp:ishot/category-cards {"slugs":["portraits","creative","studio","outdoor"]} /--></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
+		// Task 2.4b. Testimonials.jsx: the block prints the whole band section (heading, nav, track); its three entries are
+		// the TESTIMONIALS posts run() creates.
+		'testimonials'        => '<!-- wp:ishot/testimonials /-->',
 	);
 
 	/** Parent page title (shown by the page-title pattern on /ishot-fixtures/). */
@@ -433,7 +457,7 @@ final class ComponentFixtures {
 	/**
 	 * The only entry point for creating. It reads the guard inputs itself; callers cannot supply them.
 	 *
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, testimonials: list<string>}
 	 */
 	public static function run(): array {
 		return self::execute( ...self::guardInputs() );
@@ -465,10 +489,10 @@ final class ComponentFixtures {
 	}
 
 	/**
-	 * Deletes every page carrying MARKER and puts every service the fixtures published back to its earlier status
-	 * (SERVICE_STATUS). Same guards as run().
+	 * Deletes every page and testimonial carrying MARKER and puts every service the fixtures published back to its
+	 * earlier status (SERVICE_STATUS). Same guards as run().
 	 *
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, testimonials: list<string>}
 	 */
 	public static function remove(): array {
 		return self::executeRemove( ...self::guardInputs() );
@@ -517,15 +541,16 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, testimonials: list<string>}
 	 */
 	private static function execute( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
-			'ok'        => false,
-			'reason'    => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
-			'created'   => array(),
-			'skipped'   => array(),
-			'published' => array(),
+			'ok'           => false,
+			'reason'       => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'created'      => array(),
+			'skipped'      => array(),
+			'published'    => array(),
+			'testimonials' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
 			return $result;
@@ -538,7 +563,8 @@ final class ComponentFixtures {
 			$result['skipped'][] = self::PARENT;
 			return $result; // the owner's page: create nothing beneath it
 		}
-		$result['published'] = self::publishServices();
+		$result['published']    = self::publishServices();
+		$result['testimonials'] = self::createTestimonials();
 		if ( null === $existing ) {
 			$parent_id = self::create( self::PARENT, self::PARENT_TITLE, '', 0 );
 			if ( 0 === $parent_id ) {
@@ -575,21 +601,23 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, testimonials: list<string>}
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
-			'ok'       => false,
-			'reason'   => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
-			'removed'  => array(),
-			'kept'     => array(),
-			'restored' => array(),
+			'ok'           => false,
+			'reason'       => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'removed'      => array(),
+			'kept'         => array(),
+			'restored'     => array(),
+			'testimonials' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
 			return $result;
 		}
-		$result['ok']       = true;
-		$result['restored'] = self::restoreServices();
+		$result['ok']           = true;
+		$result['restored']     = self::restoreServices();
+		$result['testimonials'] = self::removeTestimonials();
 
 		$marked = get_posts(
 			array(
@@ -826,6 +854,89 @@ final class ComponentFixtures {
 			$restored[] = 0 === strpos( $key, 'service:' ) ? substr( $key, strlen( 'service:' ) ) : (string) $post->ID;
 		}
 		return $restored;
+	}
+
+	/**
+	 * The marked testimonials, any status (trash included), by slug.
+	 *
+	 * @return array<string, \WP_Post>
+	 */
+	private static function markedTestimonials(): array {
+		$found = array();
+		$posts = get_posts(
+			array(
+				'post_type'        => 'ishot_testimonial',
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'meta_key'         => self::MARKER, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: our own three testimonials.
+				'suppress_filters' => true,
+			)
+		);
+		foreach ( $posts as $post ) {
+			if ( self::isFixture( $post ) ) {
+				$found[ (string) $post->post_name ] = $post;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * Creates each TESTIMONIALS entry that no marked testimonial has yet (a second run creates none). Nothing when the
+	 * testimonial post type is missing (iShot Booking inactive).
+	 *
+	 * @return list<string> The slugs created now.
+	 */
+	private static function createTestimonials(): array {
+		if ( ! post_type_exists( 'ishot_testimonial' ) ) {
+			return array();
+		}
+		$existing = self::markedTestimonials();
+		$created  = array();
+		foreach ( self::TESTIMONIALS as $slug => $order ) {
+			if ( isset( $existing[ $slug ] ) ) {
+				continue;
+			}
+			// Meta is saved before wp_after_insert_post, where iShot Booking's consent and approval guards run.
+			$id = wp_insert_post(
+				array(
+					'post_type'   => 'ishot_testimonial',
+					'post_status' => 'publish',
+					'post_name'   => $slug,
+					'post_title'  => 'Fixture testimonial ' . $order,
+					'menu_order'  => $order,
+					'meta_input'  => array(
+						'quote'          => self::TESTIMONIAL_COPY['quote'],
+						'client_name'    => self::TESTIMONIAL_COPY['name'],
+						'session_type'   => self::TESTIMONIAL_COPY['session'],
+						'consent'        => true,
+						'content_status' => Fields::APPROVED,
+						self::MARKER     => 1,
+					),
+				),
+				true
+			);
+			if ( is_int( $id ) && $id > 0 ) {
+				$created[] = $slug;
+			}
+		}
+		return $created;
+	}
+
+	/**
+	 * Deletes every testimonial carrying MARKER.
+	 *
+	 * @return list<string> The slugs deleted.
+	 */
+	private static function removeTestimonials(): array {
+		$removed = array();
+		foreach ( self::markedTestimonials() as $slug => $post ) {
+			if ( false !== wp_delete_post( $post->ID, true ) ) {
+				$removed[] = $slug;
+			}
+		}
+		return $removed;
 	}
 
 	/** The attachment imported as photo:{key}, or 0. */
