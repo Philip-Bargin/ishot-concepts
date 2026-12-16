@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (revision 4, 2026-11-22):** The owner approved the strategy and decisions D1–D7 with refinements (recorded in §3), accepted Stage 0, approved the Phase 1 prototype visuals, and accepted Stage 1 (`bb5ad6a`) with decisions on exceptions E-1 to E-5 (recorded at the start of §6 Stage 2). **Stage 2 is authorised** (content blocks, block styles, section patterns). Revision 4 expands Stage 2 into tasks 2.0–2.6 with rulings `R-2-*`. Stop at the Stage 2 checkpoint and ask for approval before Stage 3. Phase 3e, A1/A2, merging PR #1 and deleting either Vercel deployment all need separate explicit authorisation.
+**Status (revision 5, 2026-12-16):** The owner approved the strategy and decisions D1–D7 with refinements (§3), accepted Stages 0 and 1 (decisions E-1 to E-5 at the start of §6 Stage 2), and on 2026-12-16 **accepted Stage 2 at `cd8420d` and authorised Stage 3** (page templates and patterns), with decisions on D19, D33 and D34 (recorded at the start of §6 Stage 3). Revision 5 expands Stage 3 into tasks 3.0a–3.7 with rulings `R-3-*`. Stop at the Stage 3 checkpoint and ask for approval before Stage 4. Stage 4, Phase 3e, A1/A2, merging PR #1, any deployment and deleting either Vercel deployment each still need separate explicit authorisation. Production stays blocked by C1, C2 and B1–B3.
 
-*Revision history:* r1 draft; r2 owner-approved strategy (D1–D7); r3 Stage 1 task level (`d0739b7`); **r4 Stage 2 task level (this revision)**.
+*Revision history:* r1 draft; r2 owner-approved strategy (D1–D7); r3 Stage 1 task level (`d0739b7`); r4 Stage 2 task level; **r5 Stage 3 task level (2026-12-16, this revision; owner decisions of the Stage 2 checkpoint)**.
 
 **Goal:** Turn the `ishot-concept` block theme into a faithful WordPress version of the approved React prototype (commit `50e60f4`, preview `lbmvj4229`). Every page is built from templates, template parts, patterns, core blocks and a small, justified set of custom blocks. The owner manages all of the content from the dashboard, and the site is ready for the Phase 3e booking blocks. **Note 2026-11-28 (Task 2.1b fix round 1):** the visual reference is now the owner-approved prototype at `eafae59` (see the Global Constraints bullet and `docs/visual-baseline-reconciliation.md`); `50e60f4` stays the Phase 1 approved baseline.
 
@@ -131,16 +131,19 @@ The theme declares both plugins as required in its README. Without them, it show
 
 **Revision 4 notes on this table** (rulings in §6 Stage 2): `spectrum` became the frame block `ishot/spectrum` (E-3, owner-accepted). The prototype, not the "why" column, defines each block's output: no price, deposit or inclusions on the service blocks (R-2-15); share links are WhatsApp, email and copy link (R-2-20); `ishot/marquee` is interactive (R-2-6); `ishot/hero-slideshow` also has a `static` variant for the Creative hero (R-2-8); the category card cover is the category's first portfolio photo (R-2-17); the gallery's "project" mode moves to Stage 3 (R-2-12).
 
+**Revision 5 notes on this table** (rulings in §6 Stage 3): the prototype's page files need seven more server-rendered blocks, all in `ishot-blocks` and none interactive except the form shell (R-3-8). Each prints markup that a core block or pattern cannot: `ishot/post-card` (the whole-card link of `BlogCard` and the featured article), `ishot/post-meta` (article eyebrow with read time, byline, project badges, excerpt lead; this reinstates the r2 "post-meta" because the prototype shows a read time core has no source for), `ishot/post-media` (cover photo and the project photo rhythm with the attachment `focus`), `ishot/project-cards` (overlay cards and previous/next cards from projects), `ishot/term-filters` (journal category chips as links), `ishot/form-shell` (the contact and newsletter forms in their "not switched on yet" state, replaced in 3e) and `ishot/map` (the contact map frame from the Studio address). `ishot/founder` gains the pending-biography state (D34 option (b), R-3-5) and `ishot/notice` a `message` attribute (R-3-11).
+
 ### 4.3 Core blocks with design-system block styles (theme `inc/BlockStyles.php`)
 
 paragraph `eyebrow` · heading `statement` · button `primary` / `outline` / `text` · ~~list `features`~~ · image `portrait` / `landscape` / `square` · gallery `strip` · ~~quote `fo-quote`~~ · group `band` / `mist` · post-terms `eyebrow`.
 
-Revision 4 (R-2-2): a style adds the design-system class itself (front-end filter, editor wrapper class), so no design-system declaration is duplicated; button `text` is a token-only `theme.css` alias. List `features` and quote `fo-quote` are dropped because a core list or quote can't carry that markup; the `feature-list` pattern and `ishot/testimonials` cover them.
+Revision 4 (R-2-2): a style adds the design-system class itself (front-end filter, editor wrapper class), so no design-system declaration is duplicated; button `text` is a token-only `theme.css` alias. List `features` and quote `fo-quote` are dropped because a core list or quote can't carry that markup; the `feature-list` pattern and `ishot/testimonials` cover them. Revision 5 (R-3-18): image `tall` and `wide` are added for the About page's prototype ratios (`About.jsx:18-22, 24-45`).
 
 ### 4.4 Patterns (theme `patterns/`)
 
 Section patterns: `page-title`, `section-heading`, `stats`, `feature-list`, `why-us`, `cta-band` (**unsynced**, R-2-5: every page has its own CTA copy), `blog-card` (post template; **moved to Task 3.5** with the Journal, R-2-9).
 Page patterns (locked `contentOnly`): `home`, `about`, `services`, `creative-direction`, `contact`, `portfolio`.
+Revision 5 (R-3-2, R-3-3): `home`, `about`, `services`, `creative-direction` and `contact` are page patterns inserted into the page content by the site setup (category `ishot-pages`). The portfolio body is a template part `portfolio-body` shared by `page-portfolio.html` and `taxonomy-ishot_category.html`, not a page pattern. `blog-card` is a Query Loop with `ishot/post-card` (Task 3.5a).
 
 ### 4.5 Plugin-based functionality
 
@@ -748,14 +751,324 @@ Stage 2 builds no real pages, so components are compared **section by section** 
 - **R-2-20** Share links are WhatsApp, email and copy link, as in `Article.jsx`. §4.2 said WhatsApp and Facebook. *(One link.)*
 - **R-2-21** `front-page.html` (E-2) is pulled forward from Stage 3. Its hero slides come from the importer keys, and Task 3.2 replaces the body. *(Stage 3 replaces it.)*
 
-### Stage 3: Page templates and patterns (3b). Not yet authorised.
+### Stage 3: Page templates and patterns (3b). AUTHORISED 2026-12-16.
 
-- **3.1** Activation setup (idempotent pages, front and posts page, `/journal/%postname%/`; plugin rewrites untouched).
-- **3.2** Front page (prototype section order). *Revision 4 note:* this replaces the body of the minimal `front-page.html` (header, `ishot/hero-slideshow` with the home h1, footer) that Task 2.2 adds for E-2.
-- **3.3** About, Services, Creative direction, Contact (form shell "not switched on yet"; no Web3Forms).
-- **3.4** Portfolio, `taxonomy-ishot_category`, `single-ishot_project`.
-- **3.5** Journal `home`, `single`, `archive`.
-- **3.6** Booking shells `page-book`, `page-account`, `page-manage-booking` (no booking logic; the manage page keeps its CSP and privacy headers with 0 console violations).
+Revision 5 (2026-12-16) expands the six Stage 3 outline bullets of revision 4 and the Stage 2 review pack §14 into tasks 3.0a–3.7. It adds the owner's decisions of the Stage 2 checkpoint (Task 3.0a), the two Stage 2 gate findings N-1 and N-2 (Task 3.0b), the page-level comparison the owner required under E-1 (full pages, no artificial spacing), and a Stage 3 gate (Task 3.7). The prototype at `eafae59` defines every page: where it and earlier wording disagree, the prototype wins (§1 "no design changes"), and each such decision is a ruling `R-3-*` at the end of this stage. Page bodies only: no booking logic (3e), A1/A2 not applied, PR #1 not merged, nothing deployed.
+
+**Stage 2 owner decisions (2026-12-16), binding on Stage 3**
+- **Stage 2 accepted** at `cd8420d`; **Stage 3 authorised**. Stage 4, Phase 3e, merging PR #1, any deployment and A1/A2 each still need separate authorisation. Stop at the Stage 3 checkpoint.
+- **D33** (testimonials gate exception): agreed as it stands, `border` included. No change to the `testimonials` entry.
+- **D34** (founder): **option (b)**. `ishot/founder` gains the prototype's pending-biography state (approved name and photo, title, the biography still to come shown muted with the "Placeholder biography." notice; `Founder.jsx:21-34` with `data.js:40-45` `founder`, `bio: null`, at `eafae59`). The founder gate exception is then narrowed to whatever still differs. The founder fixture may show that state with the owner-supplied name, title and photo (`photo:founder`, seed `_about`), but writes no biography or other copy. Task 3.0a.
+- **D19** (portfolio rows): agreed. A harness exception drops only the `control` landmark on `portfolio` and `portfolio-portraits` (reason R-2-11). Task 3.0a.
+- **N-1** (stale dev Studio details) and **N-2** (crops taken before images paint): fixed in Task 3.0b.
+- **Still unanswered: ask during Stage 3 where they bite; do not decide them.** Until answered, the task builds what exists now and records the open item.
+
+| Item | Bites in | Built meanwhile |
+|---|---|---|
+| **Q-3** stats figures ("06 Signature services", "07 Portfolio categories") | 3.2 (home statement, `Home.jsx:76`), 3.3a (About story, `About.jsx:42-44`) | Options for the owner: (a) confirm the static figures; (b) count them live from published services and categories (sourced by construction); (c) leave the stats out, with a listed page exception. **Tasks 3.2 and 3.3a cannot be accepted until Q-3 is answered** (R-3-12). |
+| **Q-1 / D32** category colours | 3.2 (explore-work), 3.3a (service details), 3.3b and 3.4b (project cards) | Slug keys; transparent bar for a service with no category |
+| **D29** service tile icons | 3.2, 3.3a | The prototype's six icons |
+| **D18** focus under the sticky filters | 3.4a (real Portfolio page) | As now; owner decides before 3.7 |
+| **D4** "Section heading (no link)" pattern | 3.2 | Built only if the owner says yes |
+| **D22** lightbox swipe condition | 3.4a | As accepted; condition confirmed in the Stage 3 pack |
+| **D26** lightbox markup size | Before galleries pass six photos, before production | Tracked, not built in Stage 3 unless the owner asks |
+| Acknowledgements **D28, D30, D31, Q-4, Q-5, Q-6** | D28 in 3.3a/3.3b (service links), D31 in 3.1 (go-live list) | Recorded in the Stage 3 pack |
+| **New Q-7** newsletter section (shell or left out) | 3.5a | Shell with the prototype's own status text (R-3-9) |
+| **New Q-8** Google Maps embed and visitor privacy on production | 3.3c | Prototype parity (R-3-22); answer needed before production, not before Stage 3 ends |
+
+- **Production blockers unchanged:** C1 (privacy erasure with checked writes), C2 (expired-hold cleanup time budget), B1–B3 (now due: §8.1 schedules them after Stage 3).
+
+**Rules for every Stage 3 task** (the Stage 2 rules still apply, plus these)
+- **Page structure is the prototype page's:** section order, elements, `fo-`/`ish-` classes, ids, ARIA and copy of the cited `src/pages/*.jsx` lines at `eafae59`. No new component CSS; `theme.css` only neutralises WordPress wrappers (tokens only, naming the design-system rule it mirrors).
+- **Where page copy lives** (R-3-2, R-3-3): Home, About, Services, Creative direction and Contact are **page content** (a page pattern inserted by the site setup, Task 3.1), so managers edit copy, photos and hero slides in the post editor under `contentOnly`. Portfolio, the category archive, project and journal templates and the booking shells are **templates** (administrators edit them in the Site Editor).
+- **Page patterns** (`patterns/{home,about,services,creative-direction,contact}.php`, category `ishot-pages` registered beside `ishot-sections`, `Inserter: yes` so an administrator can restore a page): self-contained block markup with **no `core/pattern` reference and no `core/html`**, so the inserted content is plain editable blocks; each outer section group carries `templateLock: "contentOnly"`; photos are resolved at registration by importer key (`ishot_theme_imported_photo_ids()`); an image whose photo is not imported is left out (never a broken image); a section that a Stage 2 section pattern already holds reuses that pattern's markup through a new helper `ishot_theme_pattern_markup( string $slug ): string` (`inc/patterns.php`, returns the registered pattern's content or ''), so no copy is typed twice. A page's H1 is a static `core/heading` level 1 (the prototype H1s are not the page titles), except where the cited source uses the page title.
+- **Package boundaries:** `ishot-booking` changes only by R-3-4 (one rewrite key and its test). `ishot-blocks` gains the blocks of R-3-8 and the additive changes named per task; existing block output stays byte-identical unless the task says otherwise. Dev-only data stays in `wordpress/dev/lib` (R-2-1, R-3-20).
+- **Per task, before review:** the Stage 2 list (task tests; build, `lint:tokens`, `build:blocks:check`, `qa`; `test:php`, `test:blocks`, `test:theme`, `test:scripts`; `test:e2e --workers=1`; integrity) plus the page gate below for the task's routes. Evidence goes in `docs/phase-3b-3c-progress.md`.
+
+**Page gate (R-3-7), used by Tasks 3.2–3.6**
+
+Stage 3 builds real pages, so pages are compared whole again (§5.2), in **full scope**, at 375/768/1440 × light/Night: A (±2 px; ±4 px height for text) and C (exact) are gates, B is reviewed, axe 0 violations with the menu closed and open. Page `y` is absolute again: the footer must now match on every route that has its body (E-1), with **no spacing added** to match the prototype's length. The task also re-runs the component gate for the components on its page, and frame scope for its routes.
+- **Data on dev before capture:** `component-fixtures-dev.php` (publishes the imported services, creates the three R-2-19 testimonials) and `page-fixtures-dev.php` (Task 3.1 onwards: publishes the imported projects, creates the sample journal posts). Both are removed after capture, and the D31 marker queries return 0.
+- **Route exceptions:** `tests/visual/routes.mjs` entries may carry `exceptions` (Task 3.0b), each with a reason and owner agreement in the Stage 3 pack. Expected now:
+
+| State | Task | Prototype source | WordPress source | Expected listed exceptions |
+|---|---|---|---|---|
+| `home` | 3.2 | `Home.jsx:31-160` | `front-page.html` → Home page content (`home` pattern) | testimonials notice: `rebase` on the testimonials section (D33 cause); stats per Q-3 |
+| `about` | 3.3a | `About.jsx:7-58` | `page-sections.html` + `about` | stats per Q-3 |
+| `services` | 3.3a | `Services.jsx:10-66` | `page-sections.html` + `services` | none |
+| `creative-direction` | 3.3b | `Creative.jsx:12-66` | `page-sections.html` + `creative-direction` | none |
+| `contact` | 3.3c | `Contact.jsx:187-244` | `page-sections.html` + `contact` | the map iframe contents masked on both sides (`masks.mjs`) |
+| `portfolio`, `portfolio-category` | 3.4a | `Portfolio.jsx:16-69` | `page-portfolio.html`, `taxonomy-ishot_category.html` | none (pages have no `control` landmark) |
+| `work`, `sample-notice` | 3.4b | `Project.jsx:14-101` | `single-ishot_project.html` | none (same notice text) |
+| `journal` | 3.5a | `Journal.jsx:48-108` | `home.html` | notice text and height (R-3-11) |
+| `journal-article` | 3.5b | `Article.jsx:58-141` | `single.html` | none (read-time text is region B only, R-3-10) |
+| `book`, `account`, `manage-booking` | 3.6 | `Book.jsx`, `Account.jsx`, `ManageBooking.jsx` | `page-book.html`, `page-account.html`, `page-manage-booking.html` | **frame scope only**; full scope and their E-1 footer `y` move to 3e (R-3-14) |
+| `404` | — | `App.jsx` `NotFound` | `404.html` | none (passes since Stage 1) |
+| `search` | — | review-only | `search.html` | review-only (unchanged) |
+
+#### Task 3.0a: Stage 2 owner decisions, D19 exception, founder pending-biography state (D34 b) *(M)*
+
+- **Docs:**
+  - `docs/phase-3b-3c-progress.md`: a "Stage 2 owner decisions (2026-12-16)" section after Task 2.6, laid out like "Stage 1 owner decisions": Stage 2 accepted at `cd8420d`, Stage 3 authorised (Stage 4, 3e, PR #1, deployment and A1/A2 separately); D33 agreed with `border`; D34 option (b); D19 agreed; the unanswered table above with the task where each bites; N-1 and N-2 routed to Task 3.0b; C1, C2 and B1–B3 still block production.
+  - `docs/outstanding-acceptance.md`: the owner's records of D19, D33 and D34 (committed with plan r5) get "Done in Task 3.0a (`{commit}`)" for D19 and D34 once green.
+  - `docs/phase-3b-3c-stage-2-review.md` §9.1: one dated line per row (D19, D33, D34) with the decision; the gate record is otherwise unchanged.
+- **D19** (R-3-6), `tests/visual/components.mjs`: the `portfolio` and `portfolio-portraits` entries get `exceptions: { skip: ['control'], reason }`, the reason naming D19, the owner's agreement of 2026-12-16 and R-2-11 (the eight chips are links, so the prototype's chip buttons count as controls only there; `chip` and `tile` still compare every chip and photo). `recent-work` is unchanged.
+  - `components.test.mjs`: the two entries carry exactly `skip: ['control']` and no `styles` or `geometry`; a reference with 14 controls against an actual 6 passes; a `chip` count mismatch still fails.
+- **D34 (b)** (R-3-5), `ishot-blocks/src/Founder.php`:
+  - `data()` adds `pending: bool`: status `approved` and the biography empty or equal to `Founder::PLACEHOLDER['bio']` (the block.json default, so an owner who approves without touching the biography gets the pending state, never the placeholder text presented as approved).
+  - `render()`: approved with an empty name → '' (unchanged). Approved and pending → `h2#founder-title.ish-h3` without `ish-placeholder`, `p.small.fo-muted` title (left out when empty), `p.body-lg.ish-placeholder` with `PLACEHOLDER['bio']` (`Founder.jsx:10-11, 27`), the text link, then `Notice::render( 'Placeholder biography.', "The founder's biography is still to be supplied." )` (`Founder.jsx:36-39`). The placeholder state and the fully approved state are byte-identical to now.
+  - `block.json` description and the editor's inspector help describe the three states; the canvas shows the server markup.
+- **Fixture:** `ComponentFixtures::PAGES['founder']` becomes `<!-- wp:ishot/founder {"status":"approved","name":"Judah Darlington Lindah","title":"Founder","bio":"","photo":{{id:founder}}} /-->` (owner-supplied `data.js:40-45` and the imported `photo:founder`; no biography written).
+- **Narrow the founder exception:** remove the `founder` entry's `exceptions`, run the component gate for `founder` at the 6 combinations, and re-add only fields that still fail, each with its measured cause. Expected: none (same photo, name, title, notice and placeholder biography on both sides). The `testimonials` exception (D33) is untouched.
+- **Tests:**
+  - `FounderBlockTest`: `test_approved_with_an_empty_name_or_biography_prints_nothing` is replaced by `test_approved_with_an_empty_name_prints_nothing`, `test_approved_with_an_empty_biography_is_the_pending_biography_state` (parity with `Founder.jsx` for `data.js` `founder`, normalised as R4: name in ink, muted title, placeholder biography with `ish-placeholder`, "Placeholder biography." notice, no "Placeholder profile."), `test_approved_with_the_default_biography_is_pending`, `test_pending_photo_alt_is_name_and_title` ("Judah Darlington Lindah, Founder"); the other tests are unchanged.
+  - `ComponentFixturesTest`: the founder page resolves `photo:founder` and has an empty biography.
+  - e2e `founder.spec.mjs`: approve with an empty biography in the post editor → saves valid; canvas and front end show the pending state and its notice.
+- **Accept:** `test:blocks`, `test:scripts`; component gate `--components founder,portfolio,portfolio-portraits,testimonials` 24/24 with D19 and D33 as the only exceptions; axe 0 on those fixtures; the founder e2e; integrity.
+
+#### Task 3.0b: Image settling (N-2), page-level exceptions, dev Studio details (N-1) *(M)*
+
+- **N-2:** `tests/visual/capture.mjs` gets `settleImages(page, rootSelector = null): Promise<{settled: number, failed: string[]}>`: scroll the root (or the document) into view; set `loading = 'eager'` on every `img` inside; wait until each is `complete` with `naturalWidth > 0` or has errored; `await img.decode()` (errors recorded, not thrown); then two animation frames. Timeout 10 s, after which the capture fails with "images not settled: {src list}".
+  - `captureComponent` calls it after `action` and immediately before the screenshot; the page capture uses it in place of the inline loop at `capture.mjs:121-134` (same behaviour otherwise).
+  - Test `tests/visual/settle-images.spec.mjs` (Playwright, a page served through `page.route` with one image delayed 1500 ms): the crop taken after `settleImages` has the image's pixels, not the background; a 404 image does not hang and is reported in `failed`. Determinism: two `visual:reference` component runs stay byte-identical.
+- **Page-level exceptions** (R-3-7): `ROUTES` entries accept `exceptions` with the component fields (`skip`, `styles`, `geometry`, `reason`) plus `rebase: { landmark: string, contains: string }`. Landmarks whose prototype `y` is at or below the bottom of `landmark` are compared with `y` shifted by that landmark's height difference (WordPress minus prototype); the landmark's own height is excluded; the capture fails if `landmark` does not contain the `contains` selector on either side. The HTML report lists every applied exception with its reason.
+  - `compare.test.mjs`: a section 40 px taller → a later landmark at `y + 40` passes and at `y + 43` fails; a `contains` mismatch throws; with no exceptions the output is identical to before.
+  - Preflight (`tests/visual/target.mjs`): a full-scope run on a gated state fails fast with "run component-fixtures-dev.php and page-fixtures-dev.php first" when `/ishot-fixtures/` answers 404.
+- **N-1** (R-3-21, dev data only, no code): `StudioDevFixtures` never overwrites a non-empty value, so re-running it alone cannot replace the stale Instagram address. On the dev site, Booking → Settings → Studio details: clear the Instagram address (`https://www.instagram.com/ishotconcept/`), save, then run `wp eval-file wp-content/ishot-dev/studio-details-dev.php` (fills Instagram and Facebook from `StudioDevFixtures::VALUES`, recorded unconfirmed). Record `Studio::details()` before and after.
+  - Then frame scope 16 states × 6: header 0 failures; the `header-nav` regions back under 1 % at 768 and 1440; 404 full scope 6/6 with the header and footer region pixels at the Stage 1 level.
+- **Accept:** `test:scripts` green (new spec included); the frame and 404 results above; integrity.
+
+#### Task 3.1: Site setup: pages, front page, posts page, permalinks *(M)*
+
+- **`themes/ishot-concept/inc/setup.php`** (R-3-1), required from `functions.php`:
+  - `ishot_theme_setup_pages(): array<string, array{title: string, template: string, pattern: string, placeholder: bool}>`, slug order as the menu: `home` ("Home", template '' (front-page.html), pattern `ishot-concept/home`), `about` ("About", `page-sections`, `ishot-concept/about`), `services` ("Services", `page-sections`, `ishot-concept/services`), `portfolio` ("Portfolio", '', ''), `creative-direction` ("Creative direction", `page-sections`, `ishot-concept/creative-direction`), `journal` ("Journal", '', ''), `contact` ("Contact", `page-sections`, `ishot-concept/contact`), `book` ("Book a session", '', '', placeholder), `account` ("My bookings", '', '', placeholder), `manage-booking` ("Manage booking", '', '', placeholder). Titles are the `usePageTitle` values of each page file (`About.jsx:8`, `Portfolio.jsx:17`, `Book.jsx:51`, `ManageBooking.jsx:45`, …).
+  - `ishot_theme_setup_site( bool $dry_run = false ): array{created: list<string>, filled: list<string>, skipped: list<string>, settings: list<string>}`:
+    - a page whose slug exists (any status, trash included) is never changed, with one exception: a page carrying the meta `_ishot_setup` with empty `post_content` is filled once its pattern is registered (so the setup re-run after Tasks 3.2–3.3c fills Home and the section pages);
+    - a missing page is created published with `_ishot_setup` = 1, `_wp_page_template` from the list and the pattern's content (or ''); only the three booking shells get `content_status` placeholder (R-3-14); the section pages carry none (the prototype shows no notice there);
+    - front and posts page only on a fresh site (`show_on_front` = `posts`, `page_on_front` and `page_for_posts` 0): `show_on_front` = `page`, `page_on_front` = home, `page_for_posts` = journal; otherwise reported as kept;
+    - permalinks: `/journal/%postname%/` only when the structure is '' or `/%postname%/`; otherwise kept and reported; `flush_rewrite_rules( false )` only after a change;
+    - `$dry_run` writes nothing and returns what it would do.
+  - Runs on `after_switch_theme`, and as `wp ishot-theme setup [--dry-run]` (registered only under `WP_CLI`; prints the four lists; exit 0).
+- **Template** `templates/page-sections.html` (wrapper `fo-root ish-app` > header part > `main#main` > `core/post-content` (layout default) > footer part; no title, no notice), registered in `theme.base.json` `customTemplates` as `{ "name": "page-sections", "title": "Page sections (title inside the page)", "postTypes": ["page"] }` and regenerated into `theme.json` by `npm run sync:ds`.
+- **Front-page guard** (R-3-23), `inc/templates.php`: `frontpage_template_hierarchy` returns `array()` when `show_on_front` is not `page`, so a posts-on-front site uses `home.html`.
+- **Services rewrite** (R-3-4), `ishot-booking/src/Catalog/ServiceCatalog.php`: `'rewrite' => array( 'slug' => 'services', 'with_front' => false )` (Stage 1 pack §9.3 item 1.4). Test `tests/Integration/ServiceCatalogRewriteTest.php::test_service_singles_ignore_the_journal_front`: with `/journal/%postname%/` a service permalink is `/services/{slug}/`. No other booking change.
+- **Dev** (R-3-20): `wordpress/dev/lib/PageFixtures.php` (namespace `IShot\Dev`, the same `DevGuard` check inside as `ComponentFixtures`) and `wordpress/dev/page-fixtures-dev.php` (calls `ishot_dev_guard_or_exit()` first, so the static guard check and `DevFixtureEnvironmentTest` cover it). This task adds the positional mode `retire-shells`: deletes only pages and posts carrying `_ishot_dev_shell` with empty content, and lists them. Tasks 3.3b and 3.5a add `run` and `remove`. `page-shells-dev.php` is superseded (docblock note; removal is backlog).
+  - Dev order, recorded in the progress doc: `page-fixtures-dev.php retire-shells` → `wp ishot-theme setup` → after each page task, `wp ishot-theme setup` again (fills the empty setup pages).
+- **Go-live checklist** (D31) in `outstanding-acceptance.md`: after setup on staging or production, confirm the front page, posts page and permalink structure, and that no `_ishot_dev_*` marker exists.
+- **Tests:**
+  - Theme `SiteSetupTest`: a fresh site gets the ten pages with titles, templates and marker; a second run creates nothing; an owner page `about` with content is untouched; an empty setup page is filled once its pattern exists, a page without the marker never; front and posts page set on a fresh site and kept when the owner set them; permalinks set from '' and `/%postname%/` and kept otherwise; dry run writes nothing; only the shells are placeholder.
+  - Plugin rewrites untouched: the rewrite rules matching `^work/` and `^portfolio/([^/]+)` are identical before and after setup; `url_to_postid( '/portfolio/' )` is the page, `/portfolio/portraits/` resolves to the term, `/services/` to the page, `/journal/{post}/` to the post.
+  - `TemplatesTest`: `page-sections` parses with one `core/post-content` in `main#main`; front-page skipped when `show_on_front` is `posts`.
+  - `PageFixturesTest` (`ishot-blocks/tests/Integration`): `retire-shells` deletes only marked empty shells; refuses on the tests container.
+  - e2e: `/manage-booking/` answers 200 with the `ManageUrl` headers (CSP, `no-store`, `no-referrer`, `noindex`).
+- **Accept:** all green; on dev after retire and setup, every page route resolves (`work` and `sample-notice` wait for Tasks 3.3b and 3.4b), `/journal/` is the posts page; frame scope header 0 failures.
+
+#### Task 3.2: Front page in the prototype's section order *(M)*
+
+- **Ask Q-3 at the start** (R-3-12); build the stats per the answer. Note D29 and Q-1/D32 as they appear (no change).
+- **`patterns/home.php`** (`ishot-concept/home`, `ishot-pages`; R-3-2, refines R-2-21), in `Home.jsx` order:
+  1. hero, `Home.jsx:36-52`: `ishot/hero-slideshow` with the `home-hero` attributes (moved into a shared `ishot_theme_home_hero_attributes(): array`; `home-hero.php` stays registered, `Inserter: no`);
+  2. statement, `Home.jsx:55-78`: eyebrow "Who we are", `fo-statement` h2 `#statement-title`, `body-lg fo-muted` copy, text link "Read our story" → `/about/`, gallery style `strip` with `denimSmile, burgundyLounge, graduate, redFurSofa, gownStair`, then `stats` per Q-3;
+  3. services band, `Home.jsx:81-95`: `fo-band` section, section heading "What we do" / "Our services" `#services-title` with the primary "Book now" → `/book/`, `ishot/service-tiles` (limit 4);
+  4. explore, `Home.jsx:98-116`: section heading "Portfolio" / "Explore the work" `#categories-title` with "View all" → `/portfolio/`, `ishot/category-cards` slugs `portraits, creative, studio, outdoor`;
+  5. recent work, `Home.jsx:119-139`: `fo-mist`, "Recent work" / "Selected frames" `#recent-title`, actions "Full portfolio" and the Instagram text button bound to `ishot/studio` `instagram_url`, `ishot/project-gallery` mode `recent`;
+  6. why us, `Home.jsx:142-150`: the `why-us` pattern markup, photo `redFurSofa` (D1: the owner may swap it);
+  7. `ishot/testimonials` (`Home.jsx:153`);
+  8. `ishot/founder` approved, name and title from `data.js:40-45`, `photo:founder`, biography '' (D34 b);
+  9. `cta-band` with the `CtaBand` defaults (`ui.jsx:76-82`) → `/book/`;
+  10. `ishot/marquee` (`Home.jsx:157`).
+- **`templates/front-page.html`:** the body of `main#main` becomes `<!-- wp:post-content {"layout":{"type":"default"}} /-->`. Re-run setup on dev to fill Home.
+- **D10:** an editor-only rule (`assets/css/editor-root.css`, tokens only, naming the front-end `blockGap: null` it mirrors) removes the block-list top margin on `main` in the Site Editor canvas. Site Editor e2e: in the front-page template canvas the header's bottom equals the hero's top (±1 px); screenshot.
+- **D4:** ask; if yes, `patterns/section-heading-plain.php` (the `section-heading` markup without the action row) with its `SectionPatternsTest` entries; if no, record it.
+- **Tests:**
+  - Theme `PagePatternsTest` (new; 3.3a–3.3c add their pages): `home` parses with no invalid blocks; section order and ids as `Home.jsx` (`statement-title`, `services-title`, `categories-title`, `recent-title`, `why-title`, then testimonials, founder, `cta-title`, marquee); every outer section has `contentOnly`; no `core/pattern`, no `core/html`; copy equals the prototype strings; photo attributes resolve to imported ids and are left out when missing; founder attributes are the `data.js` values with an empty biography; one `ishot/founder` across all patterns and templates (Stage 2 minor: `multiple: false` is editor-only).
+  - `TemplatesTest`: front-page prints the front page's content inside `main#main`, one h1 (the hero), and degrades to header/main/footer without `ishot-blocks`.
+  - e2e: on `/`, skip link → main, hero controls, a gallery tile opens the lightbox, marquee toggle; the Home page opens valid in the post editor with locked sections and editable hero slides (screenshot).
+- **Page gate:** `home` full scope with the `rebase` exception on the testimonials section (`contains: '#testimonials-title'`) and the Q-3 outcome; footer `y` matches (E-1 cleared for `home`); components `hero`, `statement`, `services-band`, `explore-work`, `recent-work`, `why-us`, `testimonials`, `founder`, `cta-band`, `marquee` regression; axe `home` 6 × 2.
+- **Accept:** all green and Q-3 answered.
+
+#### Task 3.3a: About and Services pages *(M)*
+
+- **Image styles** (R-3-18), `inc/BlockStyles.php`: image `tall` → `fo-img ish-r-tall`, `wide` → `fo-img ish-r-wide`; `BlockStylesTest` and the block-styles e2e extended; components `style-image-tall`, `style-image-wide` (C only; `/about` `.ish-r-tall` / `.ish-r-wide`; the `block-styles` fixture gains both images).
+- **`patterns/about.php`** (`About.jsx:7-58`):
+  - title, `About.jsx:12-16`: the `page-title` markup with a static h1 "Rooted in Monrovia, made to last", eyebrow "Our story" and the lead;
+  - media band, `About.jsx:18-22`: `div.fo-section.ish-media-band > div.fo-container >` core/image style `wide`, `redFurSofa`, `sizes="100vw"`, not lazy and `fetchpriority="high"` on the front end (core's loading optimisation; if core does not give it, a theme `render_block` filter for the first image in `.ish-media-band`);
+  - story, `About.jsx:24-45`: `section.fo-section.fo-section--tall[aria-labelledby=story-title] > div.fo-container.fo-container--content.ish-split > (div.ish-stack.ish-stack--lg: eyebrow "Who we are", h2#story-title.fo-h2, p.body-lg, p.body-lg.fo-muted) +` image style `tall` (`burgundyLounge`, alt from the attachment), then `div.fo-container.fo-container--content` with `stats` per Q-3;
+  - values, `About.jsx:47-54`: `fo-mist`, `fo-container--content`, an `ish-reveal` group with the section heading "What guides us" / "Vision & mission" `#values-title` (no action) and `feature-list` with `data.js` `values`;
+  - CTA, `About.jsx:56`: `cta-band` "Ready to tell your story?" with no lead (the Stage 2 `cta-band-no-text`).
+- **`patterns/services.php`** (`Services.jsx:10-66`):
+  - title, `Services.jsx:13`: eyebrow "What we do", h1 "Our services", lead;
+  - featured band, `Services.jsx:15-19`: `section.fo-section.fo-band[aria-label="Featured services"] > div.fo-container > ishot/service-tiles` (limit 4). The `aria-label` comes from core Group's own support if WordPress 6.7 has it (check with Context7), else from the theme group filter for the group's `metadata.name`;
+  - details, `Services.jsx:21-47`: the Stage 2 `service-details` markup (`h2#details-title.fo-sr` + `ishot/service-list`);
+  - process, `Services.jsx:49-56`: the Stage 2 `process` markup;
+  - CTA, `Services.jsx:58-64`: "Not sure which fits?" / "Let's shape your concept" / the lead / "Start a concept" → `/contact/`.
+- **Tests:** `PagePatternsTest` for both (order, ids, copy, `contentOnly`, image styles and keys, no `core/pattern`/`core/html`). e2e: both pages open valid in the post editor; an editor-role user can change copy but cannot move or delete sections (D6 `contentOnly`).
+- **Page gate:** `about`, `services` full scope; components `service-details`, `process`, `cta-band-no-text`, `services-band` regression; axe.
+- **Accept:** all green and Q-3 answered (About stats).
+
+#### Task 3.3b: Creative direction page and `ishot/project-cards` *(M)*
+
+- **`ishot/project-cards`** (ishot-blocks; `ui.jsx:119-143`, `Creative.jsx:54-62`, `Project.jsx:82-97`; R-3-8):
+  - Data `Projects::published( list<int> $ids = array(), int $limit = 0 ): list<array{id: int, slug: string, title: string, cat: string, cover: int, url: string}>`: published `ishot_project`, explicit `ids` in order, else `menu_order ASC`; `cat` the first `ishot_category` slug; the same read-time placeholder rule as `Services::published()` (D31).
+  - `variant: overlay`, attribute `ids` (default: the first two): `div.fo-grid > a.fo-card[href] > span.fo-img.ish-r-portrait > img + span.fo-card__overlay.ish-stack > span.fo-catbar[data-cat][aria-hidden=true] + span.fo-card__title`. `Media::photo()` gains an optional last parameter `string $inner = ''` printed inside the frame after the image (default output byte-identical; `MediaTest`). No cover → the portrait placeholder frame with the overlay.
+  - `variant: adjacent` (`usesContext: postId`): the whole `nav.fo-section.fo-mist[aria-labelledby=more-projects] > div.fo-container > div.fo-heading > p.fo-eyebrow + h2#more-projects.fo-h2` (attributes `eyebrow` "More work", `title` "Previous & next") `+ div.fo-grid` with two `CategoryCard` links (cover `landscape`, `(min-width: 768px) 50vw, 100vw`, catbar, `h3.fo-card__title`, `p.fo-card__text` "Previous project" / "Next project"); previous and next wrap around by `menu_order` (with two projects both are the other one, as the prototype); fewer than two published projects or no current project → ''.
+  - `inserter: false` (arrives through the Creative pattern and the project template).
+- **`patterns/creative-direction.php`** (`Creative.jsx:12-66`):
+  - hero, `Creative.jsx:16-42`: `ishot/hero-slideshow` `static` with the Stage 2 `hero-static` attributes; "Start a concept" → `/book/?service={ID}` of the imported `service:s4` (R-3-13, D28), found by a new `ishot_theme_imported_post_id( string $key ): int` beside `ishot_theme_imported_photo_ids()` (0 without the plugin → `/book/`);
+  - process, `Creative.jsx:44-52`: `section.fo-section[aria-labelledby=process-title] > div.fo-container.ish-split >` an `ish-reveal` group (section heading "How we work" / "Our process", `feature-list` `process`) + image style `portrait` `phoneBirthday`, `alt=""`;
+  - concepts, `Creative.jsx:54-62`: `fo-mist`, section heading "Selected" / "Featured concepts" `#concepts-title`, `ishot/project-cards` overlay with the ids of `project:birthday-call-concept` and `project:studio-portrait-series`;
+  - CTA, `Creative.jsx:64`: "Your idea, our direction" / "Have a concept in mind?" / no lead / "Start a concept" → the same service URL.
+- **PageFixtures `run`/`remove`:** publishes the imported projects on dev and records their earlier status; `remove` restores it.
+- **Component** `featured-concepts`: `/creative-direction` → `main section:has(#concepts-title)`, WordPress on the real page `/creative-direction/`.
+- **Tests:** `ProjectCardsBlockTest` (parity of both variants, normalised; order; ids; wrap-around with 2 and 3 projects; 1 project → ''; drafts and production placeholders excluded; missing cover; escaping); `MediaTest` (`$inner`); `PagePatternsTest` (creative: order, ids, copy, service URL with and without the import); `PageFixturesTest` (project status restored).
+- **Page gate:** `creative-direction` full scope; components `hero-static`, `featured-concepts`; axe.
+- **Accept:** all green.
+
+#### Task 3.3c: Contact page, `ishot/form-shell` (enquiry), `ishot/map` *(M)*
+
+- **`ishot/form-shell`** (ishot-blocks, `viewScriptModule`; R-3-9), `variant: enquiry` (`Contact.jsx:99-183`):
+  - At rest, exactly `ContactForm`'s markup: `form.ish-form[novalidate][aria-labelledby=form-title][method=post]` > `h2#form-title.fo-h2` "Send an enquiry", two `div.ish-form__row`, the `Field` markup (`ui.jsx:207-239`: `label.fo-label` with `span.fo-req[aria-hidden]` " *", controls `f-name`, `f-email`, `f-phone`, `f-enquiry`, `f-date`, `f-message` with the prototype's types, `autocomplete`, `maxlength` from `src/lib/validation.js` `MAX`, `aria-required`, help `p.fo-help` with `aria-describedby`), the consent check (`Contact.jsx:139-161`), the honeypot (`Contact.jsx:163-166`) and the actions (`Contact.jsx:175-182`), plus a hidden `ishot_form_shell=enquiry`.
+  - Enquiry options: "Choose one", the titles of `Services::published()`, then "General question" (`data.js:130`).
+  - Submit with JavaScript: no request of any kind; `div.fo-alert.fo-alert--danger[role=alert]` (Icons `circle-alert`) with "Online enquiries aren't switched on yet. Please email us at {Studio email}." (`Contact.jsx:43`) where the prototype prints `failure` (`Contact.jsx:168-173`); with no Studio email only the first sentence. No validation port (3e).
+  - Submit without JavaScript: a POST to the same page; the block, seeing `ishot_form_shell=enquiry`, prints the same alert server-side, reads no other field and stores nothing.
+  - No Web3Forms, no `fetch`. 3e replaces the block with `ishot-booking/contact-form`. `inserter: false`.
+- **`ishot/map`** (ishot-blocks; `Contact.jsx:230-237`; R-3-22): `div.fo-img.ish-r-wide > iframe[title="Map of {place}"][src="https://www.google.com/maps?q={urlencoded place}&z=12&output=embed"][loading=lazy][referrerpolicy=strict-origin-when-cross-origin]`; `place` = the `place` attribute, else `Studio::details()['address']`; empty → ''. `inserter: false`.
+- **`patterns/contact.php`** (`Contact.jsx:187-244`):
+  - title, `Contact.jsx:192-225`: `section.fo-section.ish-title[aria-labelledby=contact-title] > div.fo-container.fo-container--content.ish-split.ish-split--top > (div.ish-stack.ish-stack--lg: eyebrow "Get in touch", h1#contact-title.fo-h1 "Let's talk", p.lead.fo-muted, ishot/contact-details contact variant, div.ish-social > ishot/social-links) + ishot/form-shell enquiry`;
+  - map, `Contact.jsx:227-239`: section heading "Find us" / "Monrovia, Liberia" `#map-title` (prototype `contact.location`) + `ishot/map`;
+  - CTA, `Contact.jsx:241`: "Know your date?" / "Book a session" / the lead / "Start booking" → `/book/`.
+- **D6:** on the real Contact page as an editor, the contact-details "Notes" toolbar dropdown edits both notes under `contentOnly` (e2e + screenshot); close or re-route D6 in `outstanding-acceptance.md`.
+- **Ask Q-8** (Google Maps on production).
+- **Tests:** `FormShellBlockTest` (parity at rest, normalised; options with and without published services; POST with the marker → alert and a submitted name absent from the output; GET → no alert; no email; escaping); `MapBlockTest` (encoding, title, empty → ''); `PagePatternsTest` (contact); e2e `contact.spec.mjs`: submit with JavaScript → the alert with the prototype text and no request leaves the page's origin for the submit; no-JS submit → alert; keyboard order and labels; axe with the alert shown.
+- **Page gate:** `contact` full scope (map iframe contents masked); component `contact-list` regression; axe.
+- **Accept:** all green.
+
+#### Task 3.4a: Portfolio page and category archive *(S)*
+
+- **`parts/portfolio-body.html`** (area `uncategorized`; R-3-3): compact title (`Portfolio.jsx:27`, `ui.jsx:64-74` with `ish-title--compact`: eyebrow "Our work", static h1 "Portfolio") + `section.fo-section[aria-labelledby=gallery-title] > div.fo-container > ishot/project-gallery` mode `portfolio` (`Portfolio.jsx:29-64`) + `cta-band` "Picture yourself here" / "Every portfolio frame started with a booking." (`Portfolio.jsx:66`).
+- **Templates** `page-portfolio.html` and `taxonomy-ishot_category.html`: wrapper > header > `main#main` > the part > footer.
+- Document title for category archives "{term} · Portfolio · iShot Concept" (`Portfolio.jsx:17`, `hooks.js:57`) by a `document_title_parts` filter.
+- An unknown category is WordPress's 404 (R-3-25); a term with no photos shows the gallery's empty state.
+- **Ask D18** (now on the real page) and confirm the **D22** condition; note D26.
+- **Tests:** theme `PortfolioTemplatesTest` (both templates parse and use the part; one h1; gallery in `main`; title filter). e2e `portfolio.spec.mjs`: on `/portfolio/portraits/` the "Portraits" chip has `aria-current="page"` and "All" none, and the reverse on `/portfolio/`; chips navigate with JavaScript off; Load more works without JavaScript on the real page; a tile opens the lightbox.
+- **Page gate:** `portfolio`, `portfolio-category` full scope; components `portfolio`, `portfolio-portraits` (D19) regression; axe.
+- **Accept:** all green.
+
+#### Task 3.4b: Project single, `ishot/post-media`, `ishot/post-meta` (badges, lead), notice message *(M)*
+
+- **`ishot/post-media`** (ishot-blocks, `usesContext: postId`; R-3-19):
+  - `variant: cover`, attributes `ratio` (`video` | `wide`, default `video`), `sizes` (default `100vw`), `priority` (default `true`): `Media::photo( thumbnail, ratio, sizes, priority )`; no thumbnail → ''.
+  - `variant: rhythm` (`Project.jsx:62-79`), from the `gallery` meta: `div.fo-container >` photo `g[0]` (`wide`, `100vw`) `+ div.fo-container.ish-pair >` `g[1]`, `g[2]` (`portrait`) `+ div.fo-container.fo-container--text > p.body-lg` (the post content as plain text, as `ServiceList`) `+ div.fo-container.ish-trio >` `g[3..5]` (`portrait`, `(min-width: 768px) 33vw, 100vw`). A group missing any of its photos is left out; empty content leaves the text container out.
+- **`ishot/post-meta`** (ishot-blocks, `usesContext: postId`): `variant: badges` → `ul.ish-plain.ish-badges[aria-label="Project details"] > li.fo-badge` category name `+ li.fo-badge` location (`Project.jsx:49-52`), each item left out when empty, none → ''; `variant: lead` → `p.lead` with the excerpt ('' when empty). Task 3.5b adds `eyebrow` and `byline`.
+- **`ishot/notice`** gains the attribute `message` (default '') passed to `Notice::forPost()` (R-3-11); output with an empty message is unchanged.
+- **`templates/single-ishot_project.html`** (`Project.jsx:35-99`):
+  - an `article` group (R-3-24: the theme group filter gives an `article` group `aria-labelledby` its h1's id, and the heading filter ids the post-title h1 `project-title`);
+  - media band `div.fo-section.ish-media-band.ish-media-band--top > div.fo-container >` post-media cover `video` (`Project.jsx:36-40`);
+  - `header.fo-section.ish-title.ish-title--compact > div.fo-container.ish-stack.ish-stack--lg >` `ishot/notice` message "This project shows the project-detail layout using existing portfolio photos." `+ p.fo-eyebrow` "Project" `+` post-title `h1.fo-h1` `+` post-meta badges (`Project.jsx:42-54`);
+  - `div.fo-section > div.fo-container.fo-container--text >` post-meta lead (`Project.jsx:56-60`);
+  - `div.fo-section.ish-stack.ish-stack--lg >` post-media rhythm (`Project.jsx:62-79`);
+  - after the article, `ishot/project-cards` adjacent, then `cta-band` "Your story next" / "Let's create yours" with the default lead and button (`Project.jsx:99`).
+  - A missing project is WordPress's 404 (the 404 template already matches `NotFound`; the prototype's "Project not found" page is not rebuilt, R-3-25).
+- **Tests:** `PostMediaBlockTest` (cover ratios and priority attributes; no thumbnail; rhythm with 6, 5, 3 and 0 photos; text from content; escaping); `PostMetaBlockTest` (badges, lead); `NoticeBlockTest` (message); theme `ProjectTemplateTest` (parses; `aria-labelledby`; one h1; order). e2e: `/work/birthday-call-concept/` renders, previous/next cards are reachable by keyboard; the template is valid in the Site Editor.
+- **Page gate:** `work`, `sample-notice` full scope (clears both 404s); axe.
+- **Accept:** all green.
+
+#### Task 3.5a: Journal home and archive, `ishot/post-card`, `ishot/term-filters`, newsletter shell, `blog-card` *(M)*
+
+- **`ishot/post-card`** (ishot-blocks, `usesContext: postId`, used inside `core/post-template`; `ui.jsx:284-304`, `Journal.jsx:61-81`; R-3-8):
+  - `variant: card` (default): `a.fo-card[href] >` `Media::photo( thumbnail, 'blog', '(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw', false, '' )` `+ span.fo-card__meta (span.fo-eyebrow {first category} + span[aria-hidden=true] "·" + span "{N} min read") + h3.fo-card__title + p.fo-card__text.ish-clamp-2 {excerpt} + time.fo-card__meta[datetime=Y-m-d]` with the date as `j M Y` ("2 Nov 2026", `formatPostDate` en-GB).
+  - `variant: featured`: attribute `notice` (message, default ''): `Notice::forPost( id, notice )` then `article.ish-featured >` photo (`blog`, `(min-width: 1024px) 58vw, 100vw`, the attachment's alt) `+ div.ish-stack.ish-stack--lg > p.fo-card__meta (…) + h2#featured-title.fo-h2 + p.body-lg.fo-muted + time.small.fo-muted + a.fo-btn.fo-btn--text` (attribute `linkText` "Read the guide", the 2.1b arrow, `span.fo-sr` ": {title}").
+  - Read time `Posts::readMinutes( int $post_id ): int` = `max( 1, ceil( words / 200 ) )` over the content without tags (R-3-10). No thumbnail → the `blog` placeholder frame; no category → the eyebrow and dot are left out.
+  - `inserter: false` (arrives with `blog-card` and the templates).
+- **`ishot/term-filters`** (R-3-16): attributes `taxonomy` (default `category`), `label` ("Filter posts by category"), `allLabel` ("All"): `div.fo-filters[role=group][aria-label] > a.fo-chip` "All" (posts page URL) + one per non-empty term by `term_id`, `aria-current="page"` on the queried term, or on "All" on the posts page. The chip renderer moves to a shared `Chips::render( list<array{label: string, url: string, current: bool}> $chips, string $label, string $class ): string` used by `ishot/project-gallery` too, whose output stays byte-identical (its tests unchanged). `inserter: false`.
+- **`ishot/form-shell` `variant: newsletter`** (`Journal.jsx:9-46`): `form.ish-stack[method=post] > label.fo-label[for=nl-email] "Email address" + div.fo-newsletter > input#nl-email.fo-input[type=email][required][autocomplete=email] + button.fo-btn.fo-btn--primary "Subscribe"` `+ p.fo-help` (`Journal.jsx:40`). A valid submit (`checkValidity`) replaces the form with `p.body[role=status]` holding the prototype's status text (`Journal.jsx:21`), pending Q-7; no request; the no-JS POST shows the same status server-side.
+- **`patterns/blog-card.php`** (R-2-9; `ishot-sections`, `Inserter: yes`): `core/query` (posts, 3 per page) > `core/post-template` with class `fo-grid ish-grid-3` > `ishot/post-card`. `theme.css` (R-3-17) neutralises `ul.wp-block-post-template` list styling and gives its `li` `display: contents`, so each `a.fo-card` is the grid cell (featured: the notice and article become the stack's children), as the prototype.
+- **`templates/home.html`** (posts page `/journal/`; `Journal.jsx:48-108`):
+  - title, `Journal.jsx:56`: eyebrow "Journal", static h1 "Stories & guides", lead;
+  - featured, `Journal.jsx:58-83`: `section.fo-section[aria-labelledby=featured-title] > div.fo-container.ish-stack.ish-stack--lg >` `core/query` (1 post, offset 0, not inherited) > post-template > post-card `featured` with `notice` "These posts show how the journal looks." (R-3-11);
+  - posts, `Journal.jsx:85-103`: `section.fo-section[aria-labelledby=posts-title] > div.fo-container > h2#posts-title.fo-sr "All posts" + ishot/term-filters +` `core/query` (offset 1, 12 per page, no pagination; R-3-15) > post-template `fo-grid ish-grid-3` > post-card;
+  - newsletter, `Journal.jsx:13-44`: `section.fo-section.fo-mist[aria-labelledby=newsletter-title] > div.fo-container.fo-container--text.ish-stack.ish-stack--lg > p.fo-eyebrow "Newsletter" + h2#newsletter-title.fo-h2 "New stories, now and then" + ishot/form-shell newsletter`.
+- **`templates/archive.html`** (category, tag, date and author archives): as `home.html`, but the list query inherits the main query (no offset) and the featured section stays (the prototype keeps the featured post while filtering, `Journal.jsx:51-52`).
+- **Sample posts** (R-3-20), `PageFixtures::run`/`remove`: the categories "Guides" and "Behind the scenes" (term marker) and the four `sampleContent.js` posts (title, slug, date, category, excerpt, featured image by photo key, body as core paragraph, heading h2, quote and list blocks), `content_status` placeholder and `_ishot_dev_fixture`; `remove` deletes them and the marked terms.
+- **Ask Q-7.**
+- **Tests:** `PostCardBlockTest` (parity of both variants; read time; no thumbnail; no category; date format; escaping); `TermFiltersBlockTest` (+ `ProjectGalleryBlockTest` unchanged); `FormShellBlockTest` (newsletter); theme `JournalTemplatesTest` (both parse; query offsets and inheritance; one h1); `PageFixturesTest` (posts and terms created and removed). e2e `journal.spec.mjs`: chips link to `/journal/category/guides/` with `aria-current`, "All" current on `/journal/`; the featured link's name is "Read the guide: {title}"; whole-card links; the newsletter status; chips without JavaScript.
+- **Page gate:** `journal` full scope with the notice exception (R-3-11); axe.
+- **Accept:** all green.
+
+#### Task 3.5b: Journal article, prose spacing, related posts *(M)*
+
+- **`ishot/post-meta`** adds `variant: eyebrow` → `p.fo-eyebrow` "{first category} · {N} min read" (`Article.jsx:86-88`) and `variant: byline` → `div.ish-byline > span.ish-avatar-initials[aria-hidden=true] "iS" + span.small > strong "iShot Concept studio" + br + time[datetime]` (`Article.jsx:92-101`; initials and name are attributes with these defaults).
+- **`templates/single.html`** (`Article.jsx:82-138`; closes the Stage 1 §9.3 item "`single.html` lacks the article wrapper"):
+  - an `article` group (R-3-24, h1 id `article-title`) > `header.fo-section.ish-title > div.fo-container.fo-container--text.ish-stack.ish-stack--lg >` `ishot/notice` message "This post demonstrates the article template." `+` post-meta eyebrow `+` post-title `h1.fo-h1` `+` post-meta byline;
+  - media band `div.fo-section.ish-media-band > div.fo-container.fo-container--content >` post-media cover `wide`, `(min-width: 1152px) 1152px, 100vw` (`Article.jsx:105-109`);
+  - `div.fo-section > div.fo-container.fo-container--text.ish-stack.ish-stack--lg >` post-meta lead `+` `core/post-content` class `fo-prose` `+ ishot/share-links` (`Article.jsx:111-119`);
+  - related, `Article.jsx:122-136`: `section.fo-section.fo-mist[aria-labelledby=related-title]` (class `ish-related-section`) `> div.fo-container > div.fo-heading > p.fo-eyebrow "Keep reading" + h2#related-title.fo-h2 "Related posts"` `+` `core/query` class `ish-related` (3 posts) > post-template `fo-grid ish-grid-3` > post-card; then `cta-band` with the defaults (`Article.jsx:138`).
+- **Related posts** (R-3-15): a `query_loop_block_query_vars` filter adds `post__not_in` (the current post) for a query whose block class contains `ish-related`; with no other post the `ish-related-section` group prints nothing (theme `render_block` filter).
+- **Prose** (R-2-9, R-3-26): the design system's `.fo-prose` rules apply to core output; `theme.css` only neutralises core wrappers (a quote's inner paragraph margin) and aliases `.fo-prose ul.wp-block-list` to the `.fo-prose .ish-prose-list` declarations (`index.css:345`), so owners need no list style.
+- **Component** `article-body`: `/journal/what-to-wear-for-your-portrait-session` → `main .fo-prose`, WordPress on the real post.
+- **Tests:** `PostMetaBlockTest` (eyebrow, byline); theme `ArticleTemplateTest` (structure; `aria-labelledby`; one h1; related exclusion; no related → no section; prose class). e2e: article keyboard order and share links on the real post.
+- **Page gate:** `journal-article` full scope; components `share`, `article-body`; axe.
+- **Accept:** all green.
+
+#### Task 3.6: Booking shells *(S)*
+
+- **Templates** (R-3-14), each wrapper > header > `main#main` > a compact title section > footer, with `ishot/notice` (the pages are placeholder, so "Sample content.") and no booking UI, REST call, script or mount point (3e decides):
+  - `page-book.html` (`Book.jsx:197-211`): `section.fo-section.ish-title.ish-title--compact[aria-labelledby=book-title] > div.fo-container.ish-stack >` eyebrow "Booking", `h1#book-title.fo-h1` "Book a session", the lead, `ishot/notice` (in place of the prototype's own "Prototype." alert).
+  - `page-account.html` (`Account.jsx:38`): eyebrow "Your account", h1 "My bookings", the notice; the sample client lead is not printed (sample data).
+  - `page-manage-booking.html` (`ManageBooking.jsx:107-117`, eyebrow `ManageBooking.jsx:66`): `div.fo-container.fo-container--content.ish-stack.ish-stack--lg >` the notice, eyebrow "Manage booking", post-title h1 ("Manage booking"); no reference or status (booking data).
+- **Manage page:** loads no third-party resource; the theme reads nothing from `location.hash`.
+- **Tests:** theme `BookingShellTemplatesTest` (three templates parse; one h1; notice; no booking block; no extra script handle). e2e `booking-shells.spec.mjs`: the three pages render; `/manage-booking/#token=<64 hex>` keeps its fragment untouched by the theme, sends the CSP and privacy headers, has 0 console errors and 0 `securitypolicyviolation` events, and requests nothing from another origin.
+- **Page gate:** frame scope only for `book`, `account`, `manage-booking`; axe.
+- **Accept:** all green.
+
+#### Task 3.7: Stage 3 gate, verification and review pack *(M)*
+
+- **Run, one command at a time** (`--workers=1`): integrity; `npm run build`, `lint:tokens`, `build:blocks:check`, `qa`; `test:scripts`; `test:php`, `test:blocks`, `test:theme`; booking smokes, public REST and the booking routes (as Task 2.6); then, with the component and page fixtures present:
+  - **full scope** on `home`, `about`, `services`, `portfolio`, `portfolio-category`, `work`, `creative-direction`, `journal`, `journal-article`, `contact`, `404`, `sample-notice` (gated) and `search` (review-only), at 6 combinations; route exceptions listed;
+  - **frame scope** on all 16 states: header 0 failures; **footer `y` expected to match (E-1) on every state with a body**, everything except `book`, `account`, `manage-booking` (R-3-14), with no artificial spacing;
+  - alignment 24/24;
+  - the component gate for every component (the 30 of Stage 2 plus `style-image-tall`, `style-image-wide`, `featured-concepts`, `article-body`);
+  - axe on all 16 states with the menu closed and open (192 runs) and on every fixture and interactive state;
+  - `npm run test:e2e`; Site Editor and post editor screenshots of every template, part and page.
+- **Review pack** `docs/phase-3b-3c-stage-3-review.md`, modelled on the Stage 2 pack: results tables; per page state the prototype, WordPress, overlay and diff images at the 6 combinations (full page, palette PNGs scaled to 720 px wide, in `docs/phase-3b-3c-evidence/stage-3/`); editor screenshots; every route exception and `R-3-*` ruling, with those needing owner agreement listed separately; E-1 per route; the Stage 2 owner decisions and their status; the open questions of the table above; B1–B3 (now due); business content still needed; deferred minors; what's left for Stage 4.
+- Remove the component and page fixtures after capture, and confirm the D31 marker queries return 0.
+- Update `docs/phase-3b-3c-progress.md`; commit; push (owner-authorised for verified changes, as in Task 2.6) and confirm CI is green on the pushed head.
+- **Stop for the owner checkpoint.** Stage 4 needs the owner's approval.
+
+**Stage 3 review focus** (each tested in the owning task)
+1. **An owner edits a locked page** and removes a photo or empties a field: the section prints the prototype's empty state, never a broken image or empty element. *(3.2–3.3c `PagePatternsTest`, D30.)*
+2. **Setup re-run on a configured site** (front page, posts page or permalinks changed by the owner, pages edited): nothing is overridden. *(3.1 `SiteSetupTest`.)*
+3. **A journal with 0 or 1 posts, or an article with no other post:** no empty grid, chips or related section. *(3.5a, 3.5b.)*
+4. **A project with fewer than six gallery photos or no cover.** *(3.4b `PostMediaBlockTest`.)*
+5. **Forms submitted without JavaScript or with personal data:** nothing is sent, stored or echoed back. *(3.3c, 3.5a `FormShellBlockTest`.)*
+
+**Revision 5 rulings (Stage 3).** Each one is ledgered by the controller. Cost if wrong in brackets.
+- **R-3-1** Site setup lives in the theme (`inc/setup.php`, `after_switch_theme` and `wp ishot-theme setup`), never overwrites, and fills only the empty pages it created itself. It is a single-client theme, so content creation in it is accepted. *(Move to `ishot-blocks` if the theme is ever distributed.)*
+- **R-3-2** Home, About, Services, Creative direction and Contact are page content (page patterns inserted by setup, template `page-sections`), so managers edit copy, photos and hero slides under `contentOnly` (§9 item 6). `front-page.html` prints the front page's content; this refines R-2-21. *(Move the bodies into templates if the owner prefers Site Editor-only editing.)*
+- **R-3-3** Portfolio, the category archive, the project single, the journal templates and the booking shells are templates; the portfolio page and archive share the part `portfolio-body`. *(Their copy is editable by administrators only.)*
+- **R-3-4** The services rewrite gets `with_front => false` in `ishot-booking` (one key and its test): the type's owner holds its rewrite. "Plugin rewrites untouched" means `/work/`, `/portfolio/{category}` and the manage-booking handling keep their rules (tested). *(One line.)*
+- **R-3-5** Founder pending biography (D34 b): approved with an empty or default biography shows the prototype's pending state; approved with an empty name still prints nothing. *(One branch.)*
+- **R-3-6** D19 is `skip: ['control']` on the two portfolio rows; chips and tiles are still compared one by one. *(None.)*
+- **R-3-7** Pages are compared in full scope with the component and page fixtures present; routes may carry exceptions (including `rebase` for a section whose height differs by an agreed cause), each needing owner agreement. *(One harness field.)*
+- **R-3-8** Seven new `ishot-blocks` blocks (`post-card`, `post-meta`, `post-media`, `project-cards`, `term-filters`, `form-shell`, `map`), justified in the §4.2 revision 5 notes; `core/html` in page content is rejected (owners would edit raw markup). *(Seven blocks to maintain.)*
+- **R-3-9** The contact and newsletter forms are shells: no network request, the submit shows the prototype's own "not switched on" or status text, and the no-JS POST shows it server-side without reading fields. No validation port; 3e replaces them. *(3e work.)*
+- **R-3-10** Read time is computed (`ceil(words / 200)`, at least 1); the sample posts therefore show other figures than the prototype's hand-set ones (text only, region B). *(Add a meta field if the owner wants to set it.)*
+- **R-3-11** `ishot/notice` gets a `message`; the project and article templates pass the prototype's sentence. The journal notice uses only the first sentence, because "Real posts are written in WordPress in Phase 3" is untrue in WordPress; its text and height are a listed `journal` exception. *(The owner may prefer the full sentence.)*
+- **R-3-12** Stats on Home and About wait for Q-3 (confirm, count live, or omit with an exception); §4.2's "not inserted until sourced figures exist" stands. *(Page layout either way.)*
+- **R-3-13** The Creative "Start a concept" links use the imported `service:s4` post ID, resolved at registration (D28); without it they link to `/book/`. *(Re-insert the pattern if the service changes.)*
+- **R-3-14** Booking shells print the prototype's title block, the page-level "Sample content." notice and no booking UI. Their full-scope comparison and their E-1 footer `y` move to 3e. *(3e work.)*
+- **R-3-15** Journal home uses two Query Loops (featured offset 0, list offset 1), no pagination (the prototype has none); related posts exclude the current post through `query_loop_block_query_vars` keyed on `ish-related`. *(Add pagination when the post count needs it.)*
+- **R-3-16** Journal chips are links to category archives with `aria-current="page"` (R-2-11 applied to posts); the archive keeps the featured section, as the prototype keeps it while filtering. A full page load replaces the prototype's in-place filter and kept scroll position. *(As R-2-11.)*
+- **R-3-17** Query Loop list wrappers stay and are neutralised (`li` `display: contents`), so the card is the grid cell; the list semantics are an accepted markup difference. *(One rule.)*
+- **R-3-18** Image block styles `tall` and `wide` are added; `video` exists only in `ishot/post-media`. *(Two registrations.)*
+- **R-3-19** The project rhythm maps `gallery[0]` to the wide photo, `[1, 2]` to the pair and `[3..5]` to the trio, leaves out a group missing a photo, and puts the post content between pair and trio (the importer's order, `export-wp-seed.mjs:78-79`). *(A field per group if the owner wants to choose.)*
+- **R-3-20** Page-state dev data lives in `wordpress/dev/lib/PageFixtures.php` (retire shells, publish projects with restore, sample posts and categories); `page-shells-dev.php` is superseded but kept. *(Delete the old script later.)*
+- **R-3-21** N-1 is fixed on dev by clearing the stale Instagram value in Settings and re-running `studio-details-dev.php`, which never overwrites. *(None.)*
+- **R-3-22** `ishot/map` keeps the prototype's Google Maps embed (parity), placed from the Studio address; visitor privacy on production is Q-8. *(Swap for a static link or consent gate later.)*
+- **R-3-23** `front-page.html` is skipped when the site shows posts on the front, so `home.html` serves. *(One filter.)*
+- **R-3-24** The theme group filter gives an `article` group `aria-labelledby` from its h1 (`article-title`, `project-title`); the previous/next `nav` prints its own labelling. *(Filter rule.)*
+- **R-3-25** Unknown categories and missing projects are WordPress 404s (the 404 template already matches `NotFound`); the prototype's "all work" fallback and "Project not found" page are not rebuilt. *(A redirect rule.)*
+- **R-3-26** Core lists inside `.fo-prose` get the `ish-prose-list` look by a token-only alias, so owners need no list style. *(One rule.)*
 
 ### Stage 4: Verification and owner review. Not yet authorised.
 
@@ -867,12 +1180,17 @@ Stage 0 (done):       0.1 harness ─┐
    └─ STOP: owner approval
 Stage 1 (done):       1.0a build + app CSS → 1.0b WP harness → 1.1 Night → 1.2 header → 1.3 footer → 1.4 templates → 1.5 gate
    └─ STOP: owner checkpoint (accepted 2026-11-22, decisions E-1..E-5)
-Stage 2 (authorised): 2.0 E-5 proof + docs → 2.1a component harness + fixtures → 2.1b block styles, strip, reveal
+Stage 2 (done):       2.0 E-5 proof + docs → 2.1a component harness + fixtures → 2.1b block styles, strip, reveal
                       → 2.1c section patterns, marquee, contact variant → 2.2 hero + front page (E-2)
                       → 2.3a gallery → 2.3b lightbox → 2.4a services + categories → 2.4b testimonials
                       → 2.5 founder + share → 2.6 gate
+   └─ STOP: owner checkpoint (accepted 2026-12-16 at cd8420d; D19, D33 agreed, D34 option (b))
+Stage 3 (authorised): 3.0a owner decisions, D19, founder (D34 b) → 3.0b image settling, route exceptions, N-1
+                      → 3.1 site setup → 3.2 front page → 3.3a About + Services → 3.3b Creative + project cards
+                      → 3.3c Contact + form shell + map → 3.4a Portfolio + category → 3.4b project single
+                      → 3.5a Journal home + archive → 3.5b article → 3.6 booking shells → 3.7 gate
    └─ STOP: owner checkpoint
-Stage 3 → Stage 4 → owner sign-off
+Stage 4 → owner sign-off
    └─ (separately authorised) 3e → 3f → 3g → Phase 4 (B1–B3 mandatory before production)
 ```
 
