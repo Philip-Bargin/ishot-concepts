@@ -173,6 +173,52 @@ export const COMPONENTS = [
         'notice) from A. Plan R-2-19; needs owner agreement in the Stage 2 review pack.',
     },
   },
+  // Task 2.5: ishot/founder (Founder.jsx) on / and on its fixture (the block's placeholder defaults), and ishot/share-links
+  // as the Article's Share stack (Article.jsx:26-56) on the sample post and on its fixture (the Article body's container).
+  {
+    name: 'founder',
+    task: '2.5',
+    prototypePath: '/',
+    prototypeRoot: 'main section:has(#founder-title)',
+    wpPath: '/ishot-fixtures/founder/',
+    wpRoot: 'main section:has(#founder-title)',
+    landmarks: 'founder',
+    exceptions: {
+      skip: ['notice'],
+      geometry: {
+        'component-root': ['height'],
+        split: ['height'],
+        'text-column': ['y', 'height'],
+        heading: ['y', 'height'],
+        eyebrow: ['y'],
+        button: ['y'],
+        image: ['y'],
+        'name-group': ['y', 'height'],
+        'title-line': ['y'],
+        lead: ['y'],
+      },
+      styles: { heading: ['color', 'border'] },
+      reason:
+        'D34. The prototype reference shows a state WordPress never renders: the owner-supplied name and photo with the ' +
+        'biography still pending (Founder.jsx:21-34 with data.js founder, bio null): the name in ink, a muted placeholder ' +
+        'biography and a "Placeholder biography." notice. ishot/founder has no such state: approved with an empty biography ' +
+        'prints nothing (brief, Task 2.5), and the fixture uses the placeholder defaults (no founder copy is written). The ' +
+        'name text differs (it wraps to two lines at 768 in the reference) and the notice copy differs (one line more at 375 ' +
+        'and 1440 in WordPress); every listed geometry field moves only by those two differences (the text column is ' +
+        'centred in the split, index.css:58). So the notice is skipped, the listed y and height fields are dropped from A, ' +
+        'and the name colour (with border, 0px none, differing only by currentColor) from C. Every x and width and all ' +
+        'typography stay gated. Needs owner agreement in the Stage 2 review pack.',
+    },
+  },
+  {
+    name: 'share',
+    task: '2.5',
+    prototypePath: '/journal/what-to-wear-for-your-portrait-session',
+    prototypeRoot: 'main .ish-stack:has(> .ish-social)',
+    wpPath: '/ishot-fixtures/share/',
+    wpRoot: 'main .ish-stack:has(> .ish-social)',
+    landmarks: 'share',
+  },
 ];
 
 export const ROOT = 'component-root';

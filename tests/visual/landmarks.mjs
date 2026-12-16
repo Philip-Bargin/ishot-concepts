@@ -185,6 +185,23 @@ export const COMPONENT_EXTRAS = {
     L('quote-session', '.ish-quote__meta small', { all: true, text: true }),
     L('notice', '.ish-notice', { text: true }),
   ],
+  // Task 2.5 founder (Founder.jsx:10-37, index.css:261-264): the split, the text column, the name group and its title
+  // line, the biography and the notice (the generic list already reaches the section, heading, eyebrow, image and link).
+  founder: [
+    L('split', '.ish-split'),
+    L('text-column', '.ish-stack--lg'),
+    L('name-group', '.ish-stack--lg > .ish-stack'),
+    L('title-line', '.ish-stack--lg > .ish-stack > .small', { text: true }),
+    L('lead', '.body-lg', { text: true }),
+    L('notice', '.fo-alert', { text: true }),
+  ],
+  // Task 2.5 share (Article.jsx:26-56): the icon row, its three icon buttons and the status line (the generic list already
+  // reaches the eyebrow and the copy button).
+  share: [
+    L('social', '.ish-social'),
+    L('icon-button', '.fo-icon-btn', { all: true }),
+    L('status', '[role="status"]', { text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

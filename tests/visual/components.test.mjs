@@ -444,3 +444,71 @@ test("landmarks: the 'testimonials' set adds the heading row, nav, track and eac
   }
   assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
 });
+
+test('components: the Task 2.5 rows compare the founder section on / and the Share stack on the article with their fixtures', () => {
+  const founder = COMPONENTS.find((x) => x.name === 'founder');
+  assert.ok(founder);
+  assert.deepEqual(
+    { task: founder.task, prototypePath: founder.prototypePath, prototypeRoot: founder.prototypeRoot, wpPath: founder.wpPath, wpRoot: founder.wpRoot, landmarks: founder.landmarks, motion: founder.motion, action: founder.action, checks: founder.checks },
+    { task: '2.5', prototypePath: '/', prototypeRoot: 'main section:has(#founder-title)', wpPath: '/ishot-fixtures/founder/', wpRoot: 'main section:has(#founder-title)', landmarks: 'founder', motion: undefined, action: undefined, checks: undefined }
+  );
+  // D34 (needs owner agreement): exactly the fields the two text differences (name, notice copy) move, and the name colour.
+  assert.deepEqual(founder.exceptions.skip, ['notice']);
+  assert.deepEqual(founder.exceptions.geometry, {
+    'component-root': ['height'],
+    split: ['height'],
+    'text-column': ['y', 'height'],
+    heading: ['y', 'height'],
+    eyebrow: ['y'],
+    button: ['y'],
+    image: ['y'],
+    'name-group': ['y', 'height'],
+    'title-line': ['y'],
+    lead: ['y'],
+  });
+  for (const fields of Object.values(founder.exceptions.geometry)) assert.ok(!fields.includes('x') && !fields.includes('width'), 'every x and width stays gated');
+  assert.deepEqual(founder.exceptions.styles, { heading: ['color', 'border'] });
+  assert.match(founder.exceptions.reason, /^D34\./);
+  assert.match(founder.exceptions.reason, /owner agreement/);
+  const share = COMPONENTS.find((x) => x.name === 'share');
+  assert.ok(share);
+  const root = 'main .ish-stack:has(> .ish-social)';
+  assert.deepEqual(
+    { task: share.task, prototypePath: share.prototypePath, prototypeRoot: share.prototypeRoot, wpPath: share.wpPath, wpRoot: share.wpRoot, landmarks: share.landmarks, motion: share.motion, action: share.action, checks: share.checks, exceptions: share.exceptions },
+    { task: '2.5', prototypePath: '/journal/what-to-wear-for-your-portrait-session', prototypeRoot: root, wpPath: '/ishot-fixtures/share/', wpRoot: root, landmarks: 'share', motion: undefined, action: undefined, checks: undefined, exceptions: undefined }
+  );
+});
+
+test("landmarks: the 'founder' and 'share' sets add the parts of each section the generic list does not reach", () => {
+  for (const [key, rows] of [
+    [
+      'founder',
+      [
+        ['split', '.ish-split', false, false],
+        ['text-column', '.ish-stack--lg', false, false],
+        ['name-group', '.ish-stack--lg > .ish-stack', false, false],
+        ['title-line', '.ish-stack--lg > .ish-stack > .small', true, false],
+        ['lead', '.body-lg', true, false],
+        ['notice', '.fo-alert', true, false],
+      ],
+    ],
+    [
+      'share',
+      [
+        ['social', '.ish-social', false, false],
+        ['icon-button', '.fo-icon-btn', false, true],
+        ['status', '[role="status"]', true, false],
+      ],
+    ],
+  ]) {
+    const specs = componentLandmarksFor(key);
+    const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+    for (const [name, selector, text, all] of rows) {
+      assert.ok(byName[name], `${key}.${name}`);
+      assert.equal(byName[name].selector, selector, `${key}.${name}`);
+      assert.equal(byName[name].text, text, `${key}.${name}`);
+      assert.equal(byName[name].all, all, `${key}.${name}`);
+    }
+    assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+  }
+});
