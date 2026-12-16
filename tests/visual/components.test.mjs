@@ -347,3 +347,44 @@ test('actions: open-first-tile then waits for the lightbox photo to load', async
   assert.match(calls[2][1], /ish-lb__img/);
   assert.match(calls[2][1], /naturalWidth/);
 });
+
+test('components: the Task 2.4a rows compare the services band and explore-the-work on /, and the service details on /services', () => {
+  const pick = (name) => {
+    const c = COMPONENTS.find((x) => x.name === name);
+    assert.ok(c, name);
+    return { task: c.task, prototypePath: c.prototypePath, prototypeRoot: c.prototypeRoot, wpPath: c.wpPath, wpRoot: c.wpRoot, landmarks: c.landmarks, motion: c.motion, action: c.action, checks: c.checks, exceptions: c.exceptions };
+  };
+  const base = { task: '2.4a', landmarks: 'services', motion: undefined, action: undefined, checks: undefined, exceptions: undefined };
+  const band = 'main section:has(#services-title)';
+  const details = 'main section:has(#details-title)';
+  const explore = 'main section:has(#categories-title)';
+  assert.deepEqual(pick('services-band'), { ...base, prototypePath: '/', prototypeRoot: band, wpPath: '/ishot-fixtures/services-band/', wpRoot: band });
+  assert.deepEqual(pick('service-details'), { ...base, prototypePath: '/services', prototypeRoot: details, wpPath: '/ishot-fixtures/service-details/', wpRoot: details });
+  assert.deepEqual(pick('explore-work'), { ...base, prototypePath: '/', prototypeRoot: explore, wpPath: '/ishot-fixtures/explore-work/', wpRoot: explore });
+});
+
+test("landmarks: the 'services' set adds the tiles', details' and cards' own parts to the generic component list", () => {
+  const specs = componentLandmarksFor('services');
+  const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
+  for (const [name, selector, text] of [
+    ['heading-row', '.fo-heading__row', false],
+    ['actions', '.ish-actions', false],
+    ['tiles', '.fo-tiles', false],
+    ['numeral', '.fo-numeral', false],
+    ['tile-icon', '.fo-tile__icon', false],
+    ['tile-label', '.fo-tile__label', true],
+    ['detail', '.ish-detail', false],
+    ['detail-text', '.ish-detail .ish-stack', false],
+    ['detail-eyebrow', '.ish-detail__eyebrow', true],
+    ['catbar', '.fo-catbar', false],
+    ['lead', '.body-lg', true],
+    ['grid', '.fo-grid', false],
+    ['card-text', '.fo-card__text', true],
+  ]) {
+    assert.ok(byName[name], name);
+    assert.equal(byName[name].selector, selector, name);
+    assert.equal(byName[name].text, text, name);
+  }
+  for (const name of ['actions', 'numeral', 'tile-icon', 'tile-label', 'detail', 'detail-text', 'detail-eyebrow', 'catbar', 'lead', 'card-text']) assert.equal(byName[name].all, true, name);
+  assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
+});

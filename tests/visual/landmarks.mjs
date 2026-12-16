@@ -152,6 +152,25 @@ export const COMPONENT_EXTRAS = {
     L('lightbox-image', '.ish-lb__img', { required: true }),
     L('lightbox-caption', '.ish-lb__caption', { text: true }),
   ],
+  // Task 2.4a service and category sections (ui.jsx:103-128, Services.jsx:21-47, Home.jsx:81-116): the heading row and
+  // its action, the tile row and each tile's numeral, icon and label, each service article with its text column, eyebrow,
+  // category bar, text and action row, and the card grid with each card's bar and text (the generic list already reaches
+  // the headings, buttons, images, cards and tiles).
+  services: [
+    L('heading-row', '.fo-heading__row'),
+    L('actions', '.ish-actions', { all: true }),
+    L('tiles', '.fo-tiles'),
+    L('numeral', '.fo-numeral', { all: true }),
+    L('tile-icon', '.fo-tile__icon', { all: true }),
+    L('tile-label', '.fo-tile__label', { all: true, text: true }),
+    L('detail', '.ish-detail', { all: true }),
+    L('detail-text', '.ish-detail .ish-stack', { all: true }),
+    L('detail-eyebrow', '.ish-detail__eyebrow', { all: true, text: true }),
+    L('catbar', '.fo-catbar', { all: true }),
+    L('lead', '.body-lg', { all: true, text: true }),
+    L('grid', '.fo-grid'),
+    L('card-text', '.fo-card__text', { all: true, text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

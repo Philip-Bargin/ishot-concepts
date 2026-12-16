@@ -132,6 +132,23 @@ export const COMPONENTS = [
     landmarks: 'lightbox',
     action: 'open-first-tile',
   },
+  // Task 2.4a: ishot/service-tiles in the services band (Home.jsx:81-95: the section heading with "Book now" and the tiles
+  // of the first four services), ishot/service-list in the Services page's details section (Services.jsx:21-47) and
+  // ishot/category-cards in "Explore the work" (Home.jsx:98-116). Root = the section, found by its heading id (the
+  // WordPress fixtures print the same ids).
+  ...[
+    ['services-band', '/', 'main section:has(#services-title)'],
+    ['service-details', '/services', 'main section:has(#details-title)'],
+    ['explore-work', '/', 'main section:has(#categories-title)'],
+  ].map(([name, prototypePath, root]) => ({
+    name,
+    task: '2.4a',
+    prototypePath,
+    prototypeRoot: root,
+    wpPath: `/ishot-fixtures/${name}/`,
+    wpRoot: root,
+    landmarks: 'services',
+  })),
 ];
 
 export const ROOT = 'component-root';
