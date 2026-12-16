@@ -4,8 +4,11 @@
  *
  * Lightbox: each tile opens its gallery's dialog (printed hidden by the server, named in the masonry's context) at that
  * tile, among the tiles currently shown only (the prototype passes `visible`, so after Load more the new photos take
- * part). Focus goes to Close; Tab and Shift+Tab wrap at the ends (as useFocusTrap) and bring stray focus back (D23); Escape, Close and a click on the backdrop close it, and
- * focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
+ * part). Focus goes to Close; Tab and Shift+Tab wrap at the ends (as useFocusTrap). Task 2.3c: while open, the dialog
+ * has tabindex="-1", so a click on its photo or caption focuses the dialog itself, never the page behind (D23), and Tab
+ * and Shift+Tab from it go to the first and last control; everything outside the dialog and its ancestors is `inert`
+ * (D27), and exactly that inert is removed again on close. Escape, Close and a click on the backdrop close it, and so do
+ * leaving the page (pagehide) and the dialog being removed from the document; focus returns to the opening tile; the body does not scroll while it is open; ←/→ and a pointer swipe of 50 px or more
  * (without Alt, Ctrl or Meta) navigate, wrapping; the neighbours are preloaded. Fix round 1: each photo change after the
  * first is announced in the dialog's polite live region (WCAG 4.1.3; the caption is aria-hidden, as in the prototype),
  * and the click that ends a pointer drag never counts as a backdrop click. The focus trap is this module's own (ruling R-2-13: the theme's
@@ -32,7 +35,7 @@
  */
 import * as interactivity from '@wordpress/interactivity';
 import { countText, isModifiedClick, nextPage, withShown } from './paging.js';
-import { FOCUSABLE, announceText, counterText, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
+import { FOCUSABLE, announceText, counterText, inertTargets, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from './lightbox.js';
 
 const { store, getContext, getElement } = interactivity;
 // A computed key: a static `interactivity.withSyncEvent` would let the bundler turn the namespace back into a named import.
@@ -71,7 +74,10 @@ function clearOfStickyBars( tile ) {
 	window.scrollBy( { top: box.top - covered - FOCUS_GAP, behavior: reduce ? 'auto' : 'smooth' } );
 }
 
-/** The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX, swipeY, dragged }. */
+/**
+ * The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX, swipeY, dragged, inert,
+ * observer, onPageHide }.
+ */
 const sessions = new WeakMap();
 
 const dialogOf = ( el ) => el?.closest( '.fo-lightbox' ) ?? null;
@@ -139,6 +145,11 @@ function close( dialog ) {
 		return;
 	}
 	sessions.delete( dialog );
+	session.observer?.disconnect();
+	window.removeEventListener( 'pagehide', session.onPageHide );
+	// Task 2.3c (D27): only the inert this session added, before focus goes back to the tile (an inert tile cannot take it).
+	session.inert.forEach( ( el ) => el.removeAttribute( 'inert' ) );
+	dialog.removeAttribute( 'tabindex' );
 	dialog.hidden = true;
 	dialog.querySelector( '.ish-lb__figure' )?.replaceChildren();
 	document.body.style.overflow = session.overflow;
@@ -179,11 +190,32 @@ store( 'ishot/project-gallery', {
 				swipeX: null,
 				swipeY: null,
 				dragged: false,
+				inert: [],
+				observer: null,
+				onPageHide: () => close( dialog ),
 			};
 			sessions.set( dialog, session );
 			show( dialog, session );
 			dialog.hidden = false;
 			document.body.style.overflow = 'hidden';
+			// Task 2.3c (D23): the open dialog is programmatically focusable, so a click on its non-focusable content
+			// focuses the dialog instead of the nearest focusable ancestor (<main tabindex=-1>, outside the dialog). A
+			// pointer focus shows no ring (the design system's ring is :focus-visible only); Tab never stops on it.
+			dialog.setAttribute( 'tabindex', '-1' );
+			// Task 2.3c (D27): the page behind is inert while the dialog is open; the dialog is not moved.
+			session.inert = inertTargets( dialog, document.body );
+			session.inert.forEach( ( el ) => el.setAttribute( 'inert', '' ) );
+			// Leaving the page (for example into the back/forward cache) or the dialog being removed closes the session,
+			// so no inert is left behind.
+			window.addEventListener( 'pagehide', session.onPageHide );
+			if ( typeof window.MutationObserver === 'function' ) {
+				session.observer = new window.MutationObserver( () => {
+					if ( ! dialog.isConnected ) {
+						close( dialog );
+					}
+				} );
+				session.observer.observe( document.body, { childList: true, subtree: true } );
+			}
 			( dialog.querySelector( '[data-autofocus]' ) ?? controls( dialog )[ 0 ] )?.focus();
 		},
 		close() {

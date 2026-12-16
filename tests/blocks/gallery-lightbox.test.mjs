@@ -2,7 +2,7 @@
 // The ishot/project-gallery lightbox's pure helpers (Task 2.3b; Lightbox.jsx and hooks.js useFocusTrap at eafae59).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announceText, counterText, format, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
+import { announceText, counterText, format, inertTargets, isArrowNavigation, isDrag, nameText, swipeStep, trapTarget, visibleItems, wrap } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/project-gallery/lightbox.js';
 
 test('format: numbered placeholders from the server’s translated templates, each used as often as it appears', () => {
   assert.equal(format('%1$s / %2$s · %3$s', '01', '06', 'Portraits'), '01 / 06 · Portraits');
@@ -88,4 +88,54 @@ test('isArrowNavigation (fix round 1): ←/→ alone navigate; with Alt, Ctrl or
 test('announceText (fix round 1): the live region reads the new name, then the alt text', () => {
   assert.equal(announceText('%1$s photograph, %2$s of %3$s', { label: 'Studio', alt: 'Graduate smiling' }, 1, 6), 'Studio photograph, 2 of 6. Graduate smiling');
   assert.equal(announceText('%1$s photograph, %2$s of %3$s', { label: 'Studio', alt: '' }, 0, 1), 'Studio photograph, 1 of 1');
+});
+
+/** A minimal element: a name, element children, a parent and an `inert` attribute (what inertTargets reads). */
+function el(name, children = [], inert = false) {
+  const node = { name, children, parentElement: null, hasAttribute: (a) => a === 'inert' && inert };
+  children.forEach((c) => {
+    c.parentElement = node;
+  });
+  return node;
+}
+
+test('inertTargets (Task 2.3c, D27): every sibling of the dialog and of each ancestor up to the root, not the chain itself', () => {
+  const dialog = el('dialog');
+  const list = el('ul');
+  const count = el('count');
+  const container = el('container', [list, dialog, count]);
+  const heading = el('h2');
+  const section = el('section', [heading, container]);
+  const main = el('main', [el('other-section'), section]);
+  const header = el('header');
+  const footer = el('footer');
+  const bar = el('wpadminbar');
+  const site = el('wp-site-blocks', [header, main, footer]);
+  const body = el('body', [el('skip-link'), site, bar]);
+  const names = inertTargets(dialog, body).map((n) => n.name);
+  assert.deepEqual(names, ['ul', 'count', 'h2', 'other-section', 'header', 'footer', 'skip-link', 'wpadminbar']);
+  for (const chain of ['dialog', 'container', 'section', 'main', 'wp-site-blocks', 'body']) {
+    assert.ok(!names.includes(chain), `${chain} (the dialog or an ancestor) stays live`);
+  }
+});
+
+test('inertTargets: an element that is already inert is left alone, so closing never removes the page’s own inert', () => {
+  const dialog = el('dialog');
+  const already = el('already', [], true);
+  const body = el('body', [el('header'), el('main', [dialog, already])]);
+  assert.deepEqual(inertTargets(dialog, body).map((n) => n.name), ['header']);
+});
+
+test('inertTargets: a dialog outside the root, or no dialog, gives nothing (never inert the whole document)', () => {
+  const dialog = el('dialog');
+  el('detached', [dialog, el('sibling')]);
+  const body = el('body', [el('header')]);
+  assert.deepEqual(inertTargets(dialog, body), []);
+  assert.deepEqual(inertTargets(null, body), []);
+});
+
+test('trapTarget (Task 2.3c, D23): with the dialog itself focused (a click on the photo), Tab goes to the first control, Shift+Tab to the last', () => {
+  const list = ['close', 'prev', 'next'];
+  assert.equal(trapTarget(list, 'dialog', false), 'close');
+  assert.equal(trapTarget(list, 'dialog', true), 'next');
 });

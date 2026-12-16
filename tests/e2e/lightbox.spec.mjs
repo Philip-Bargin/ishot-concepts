@@ -59,6 +59,27 @@ const tile = (page, n) => page.locator(`main ul.fo-masonry > li:nth-child(${n}) 
 const tileInfo = (page, n) =>
   tile(page, n).evaluate((b) => ({ label: b.querySelector('.ish-tile__cap').textContent.trim(), alt: b.querySelector('img').alt }));
 
+/** Where focus is: inside the open dialog (the dialog or one of its controls), on the dialog itself, with a focus ring. */
+const focusInDialog = (page) =>
+  page.evaluate(() => {
+    const d = document.querySelector('.fo-lightbox:not([hidden])');
+    const a = document.activeElement;
+    return { inside: !!d && d.contains(a), onDialog: a === d, ring: !!a && a.matches(':focus-visible') };
+  });
+
+/** The elements outside the open dialog and its ancestor chain that are not inert (Task 2.3c, D27). */
+const liveOutsideDialog = (page) =>
+  page.evaluate(() => {
+    const d = document.querySelector('.fo-lightbox:not([hidden])');
+    return [...document.body.querySelectorAll('*')]
+      .filter((e) => !d.contains(e) && !e.contains(d) && !e.closest('[inert]'))
+      .map((e) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}.${e.getAttribute('class') ?? ''}`);
+  });
+
+/** Every element carrying the inert attribute, described by id or tag and class. */
+const inertList = (page) =>
+  page.evaluate(() => [...document.querySelectorAll('[inert]')].map((e) => (e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`)));
+
 const pad2 = (n) => String(n).padStart(2, '0');
 
 async function expectShowing(page, n, total) {
@@ -303,23 +324,107 @@ test.describe('six photos (recent work)', () => {
     watch.check();
   });
 
-  // Fix round 1 (D23): a click on the photo moves focus to the focusable <main> around the dialog (the skip link's
-  // target), outside the dialog's controls; Tab and Shift+Tab bring it back in, and Escape still closes.
-  test('fix round 1 (D23): after a click on the photo, Tab reaches Close, Shift+Tab Next, and Escape still closes', async ({ page }) => {
+  // Task 2.3c (D23, root cause): a click on non-focusable content of the dialog used to focus the nearest focusable
+  // ancestor outside the controls, <main tabindex=-1> (the skip link's target), so focus left the dialog. The open
+  // dialog is now itself programmatically focusable (tabindex=-1): such a click focuses the dialog, without a focus
+  // ring, and Tab / Shift+Tab from it go to the first / last control, as useFocusTrap treats the ends.
+  test('Task 2.3c (D23): a click on the photo keeps focus in the dialog (no ring); Tab → Close, Shift+Tab → Next; Escape still closes', async ({ page }) => {
     const watch = watchConsole(page);
     await visit(page, RECENT);
     await tile(page, 2).click();
-    await page.locator('.ish-lb__img').click();
-    expect(await page.evaluate(() => document.activeElement.tagName), 'evidence: focus left the controls').toBe('MAIN');
+    await expect(dialog(page)).toHaveAttribute('tabindex', '-1');
+    for (const target of ['.ish-lb__img', '.ish-lb__caption', '.fo-lightbox__bar > span']) {
+      await page.locator(target).click();
+      expect(await focusInDialog(page), `a click on ${target} leaves focus inside the dialog`).toEqual({ inside: true, onDialog: true, ring: false });
+    }
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Close' }), 'focus stays inside the dialog').toBeFocused();
+    await expect(page.getByRole('button', { name: 'Close' }), 'Tab from the dialog goes to the first control').toBeFocused();
     await page.locator('.ish-lb__img').click();
     await page.keyboard.press('Shift+Tab');
-    await expect(page.getByRole('button', { name: 'Next photograph' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Next photograph' }), 'Shift+Tab from the dialog goes to the last control').toBeFocused();
+    // Keyboard focus indication on the controls is unchanged.
+    expect(await page.evaluate(() => document.activeElement.matches(':focus-visible'))).toBe(true);
     await page.locator('.ish-lb__img').click();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
+    await expect(dialog(page), 'tabindex is only set while open').not.toHaveAttribute('tabindex', /.*/);
     await expect(tile(page, 2)).toBeFocused();
+    watch.check();
+  });
+
+  // Task 2.3c (D27): while the lightbox is open everything outside the dialog and its ancestors is inert.
+  test('Task 2.3c (D27): the page behind the open dialog is inert; Tab, Shift+Tab and a click on a header link cannot reach it', async ({ page }, testInfo) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 2).click();
+    await expect(dialog(page)).toBeVisible();
+    expect(await liveOutsideDialog(page), 'every element outside the dialog and its ancestor chain is inert').toEqual([]);
+    expect(await page.evaluate(() => [...document.querySelectorAll('.fo-lightbox:not([hidden]), .fo-lightbox:not([hidden]) *')].some((e) => e.closest('[inert]'))), 'the dialog itself stays live').toBe(false);
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 8; i++) {
+        await page.keyboard.press(key);
+        expect((await focusInDialog(page)).inside, `${key} ×${i + 1} stays in the dialog`).toBe(true);
+      }
+    }
+    const link = page.locator('header a[href]').first();
+    await expect(link).toHaveCount(1);
+    const url = page.url();
+    await link.evaluate((a) => a.focus());
+    expect((await focusInDialog(page)).inside, 'a header link cannot be focused programmatically').toBe(true);
+    const box = await link.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    expect(page.url(), 'a click where the header link is does not follow it').toBe(url);
+    await expect(dialog(page)).toBeVisible();
+    expect((await focusInDialog(page)).inside, 'and leaves focus in the dialog').toBe(true);
+    await saveShot(page, testInfo, 'task-2.3c-lightbox-inert-1440.png');
+    await page.keyboard.press('Escape');
+    watch.check();
+  });
+
+  test('Task 2.3c (D27): Close, Escape, the backdrop and removing the dialog each clear only the inert they set; the page’s own inert survives', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    // A pre-existing inert element (outside the dialog's chain) that the page set itself: it must survive every close.
+    await page.evaluate(() => {
+      const own = document.createElement('div');
+      own.id = 'e2e-own-inert';
+      own.setAttribute('inert', '');
+      own.textContent = 'inert before the lightbox';
+      document.body.append(own);
+    });
+    const before = await inertList(page);
+    expect(before).toEqual(['#e2e-own-inert']);
+    const ways = {
+      Close: () => page.getByRole('button', { name: 'Close' }).click(),
+      Escape: () => page.keyboard.press('Escape'),
+      backdrop: () => dialog(page).dispatchEvent('click'),
+      'Escape after a click on the photo': async () => {
+        await page.locator('.ish-lb__img').click();
+        await page.keyboard.press('Escape');
+      },
+    };
+    for (const [n, [name, closeIt]] of Object.entries(ways).entries()) {
+      await tile(page, n + 1).click();
+      await expect(dialog(page)).toBeVisible();
+      expect((await inertList(page)).length, `${name}: the page is inert while open`).toBeGreaterThan(before.length);
+      await closeIt();
+      await expect(dialog(page)).toBeHidden();
+      await expect(tile(page, n + 1), `${name}: focus returns to the opener`).toBeFocused();
+      expect(await inertList(page), `${name}: no inert remains that the page did not have`).toEqual(before);
+    }
+    // Navigation away (pagehide, e.g. into the back/forward cache) closes the dialog and clears the inert.
+    await tile(page, 5).click();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await expect(dialog(page)).toBeHidden();
+    expect(await inertList(page), 'pagehide: inert cleared').toEqual(before);
+    // The dialog element removed while open: the inert, the tabindex and the scroll lock are undone.
+    const overflow = await page.evaluate(() => document.body.style.overflow);
+    await tile(page, 6).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.evaluate(() => document.querySelector('.fo-lightbox').remove());
+    await expect.poll(() => inertList(page), { message: 'removed: inert cleared' }).toEqual(before);
+    expect(await page.evaluate(() => document.body.style.overflow), 'removed: scroll lock undone').toBe(overflow);
+    await expect(tile(page, 6), 'removed: focus returns to the opener').toBeFocused();
     watch.check();
   });
 });
@@ -419,7 +524,7 @@ test.describe('two galleries on one page', () => {
     for (const id of created) wp('post', 'delete', String(id), '--force');
   });
 
-  test('each gallery opens its own dialog; arrows and Escape act on that one only', async ({ page }) => {
+  test('each gallery opens its own dialog; arrows and Escape act on that one only; the other gallery is inert behind it (Task 2.3c)', async ({ page }) => {
     const watch = watchConsole(page);
     await visit(page, twoUrl);
     const lists = page.locator('main ul.fo-masonry');
@@ -430,6 +535,7 @@ test.describe('two galleries on one page', () => {
     const secondTile = lists.nth(1).locator('li:nth-child(1) > button.ish-tile');
     const label = (await secondTile.locator('.ish-tile__cap').textContent()).trim();
     const n = await lists.nth(1).locator('li').count();
+    const before = await inertList(page);
     await secondTile.click();
     await expect(second).toBeVisible();
     await expect(first).toBeHidden();
@@ -440,10 +546,31 @@ test.describe('two galleries on one page', () => {
     await expect(second.locator('.fo-lightbox__bar > span')).toHaveText(new RegExp(`^02 / ${pad2(n)} · `));
     expect(await first.locator('.fo-lightbox__bar > span').textContent(), 'the first dialog is untouched').toBe(firstCounter);
     await expect(first).toBeHidden();
+    // Task 2.3c (D27, D23): the first gallery (its tiles and its own closed dialog) is inert behind the second's dialog,
+    // and focus cannot reach it.
+    expect(await liveOutsideDialog(page), 'everything outside the second dialog is inert').toEqual([]);
+    expect(await lists.nth(0).evaluate((ul) => !!ul.closest('[inert]')), 'the first gallery is inert').toBe(true);
+    expect(await first.evaluate((d) => !!d.closest('[inert]')), 'the first dialog is inert').toBe(true);
+    await second.locator('.ish-lb__img').click();
+    expect(await page.evaluate(() => document.activeElement === document.querySelectorAll('.fo-lightbox')[1]), 'a click on the photo focuses the second dialog').toBe(true);
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      expect(await second.evaluate((d) => d.contains(document.activeElement)), `${key} stays in the second dialog`).toBe(true);
+    }
     await page.keyboard.press('Escape');
     await expect(second).toBeHidden();
     await expect(first).toBeHidden();
     await expect(secondTile).toBeFocused();
+    expect(await inertList(page), 'no inert remains after close').toEqual(before);
+    // Then the first gallery opens its own dialog and the second gallery is inert behind it.
+    const firstTile = lists.nth(0).locator('li:nth-child(1) > button.ish-tile');
+    await firstTile.click();
+    await expect(first).toBeVisible();
+    expect(await liveOutsideDialog(page), 'everything outside the first dialog is inert').toEqual([]);
+    expect(await second.evaluate((d) => !!d.closest('[inert]')), 'the second dialog is inert').toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(firstTile).toBeFocused();
+    expect(await inertList(page)).toEqual(before);
     watch.check();
   });
 });

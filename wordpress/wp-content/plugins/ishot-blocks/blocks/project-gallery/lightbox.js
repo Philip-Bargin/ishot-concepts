@@ -74,10 +74,12 @@ export function visibleItems( items, hidden ) {
 
 /**
  * useFocusTrap's Tab rule (hooks.js at eafae59): the element to move focus to, or null to let the browser move it. Tab on
- * the last control wraps to the first, Shift+Tab on the first to the last. One addition (D23, kept in fix round 1 on
- * evidence): focus outside the list is brought back in (Tab → first, Shift+Tab → last). A click on the photo moves focus
- * to the focusable `<main>` around the dialog (the skip link's target), and without this the next Tab leaves the modal
- * dialog for the page (e2e, Chromium 159).
+ * the last control wraps to the first, Shift+Tab on the first to the last. Focus anywhere else that is not a control is
+ * treated as an end too (Tab → first, Shift+Tab → last). Since Task 2.3c (D23) that is above all the dialog itself: the
+ * open dialog has tabindex="-1", so a click on its photo, caption or counter focuses the dialog (before, it focused the
+ * skip link's target `<main tabindex=-1>` outside the dialog, the root defect). From the dialog the browser's own Tab
+ * would reach Close, but its Shift+Tab would leave for the browser's toolbar, so both are handled here. It also stays as
+ * the safety net for focus the browser drops on `<body>` (for example when the focused control is removed or disabled).
  */
 export function trapTarget( list, active, backwards ) {
 	if ( ! list.length ) {
@@ -95,4 +97,29 @@ export function trapTarget( list, active, backwards ) {
 		return first;
 	}
 	return null;
+}
+
+/**
+ * Task 2.3c (D27): the elements to make `inert` while `dialog` is open, so the page behind the modal dialog cannot be
+ * reached by Tab, a pointer or a screen reader's virtual cursor. Walking from the dialog up to `root` (the body), each
+ * ancestor's other element children are listed; the dialog and its ancestors stay live, and the dialog is not moved
+ * (the markup stays the prototype's). Elements that are already inert are left out, so the caller removes exactly the
+ * inert it added and the page's own inert survives. A dialog that is not inside `root` gives nothing.
+ */
+export function inertTargets( dialog, root ) {
+	const out = [];
+	let node = dialog;
+	while ( node && node !== root ) {
+		const parent = node.parentElement;
+		if ( ! parent ) {
+			return [];
+		}
+		for ( const sibling of parent.children ) {
+			if ( sibling !== node && ! sibling.hasAttribute( 'inert' ) ) {
+				out.push( sibling );
+			}
+		}
+		node = parent;
+	}
+	return node === root ? out : [];
 }
