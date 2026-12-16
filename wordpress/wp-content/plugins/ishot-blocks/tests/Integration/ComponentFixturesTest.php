@@ -858,4 +858,35 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $result['testimonials'] );
 		$this->assertSame( array(), self::fixtureTestimonials() );
 	}
+
+	/**
+	 * Task 2.5: the founder page holds ishot/founder with its placeholder defaults (no attribute: the prototype's
+	 * placeholder profile, sampleContent.js founderPlaceholder, with the "Placeholder profile." notice). No founder
+	 * name, title, biography or photo is written into a fixture.
+	 */
+	public function test_the_founder_fixture_is_the_block_with_its_placeholder_defaults(): void {
+		$this->assertSame( '<!-- wp:ishot/founder /-->', ComponentFixtures::PAGES['founder'] );
+		self::exec( 'development', true, self::LOCAL );
+		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/founder' )->post_content );
+		$this->assertStringContainsString( '<h2 id="founder-title" class="ish-h3 ish-placeholder">Founder&#039;s name</h2>', $html );
+		$this->assertStringContainsString( 'Placeholder profile.', $html );
+		$this->assertStringContainsString( 'fo-img--ph', $html, 'no photo: the placeholder frame' );
+	}
+
+	/**
+	 * Task 2.5: the share page holds ishot/share-links in the Article body's container (Article.jsx:113-118:
+	 * div.fo-section > div.fo-container.fo-container--text.ish-stack.ish-stack--lg), and the fixture page itself is the
+	 * post it shares.
+	 */
+	public function test_the_share_fixture_holds_the_share_links_in_the_article_container(): void {
+		$markup = ComponentFixtures::PAGES['share'];
+		$this->assertStringContainsString( '<div class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--text ish-stack ish-stack--lg","layout":{"type":"default"}} -->', $markup );
+		$this->assertStringContainsString( '<div class="wp-block-group fo-container fo-container--text ish-stack ish-stack--lg"><!-- wp:ishot/share-links /--></div>', $markup );
+		self::exec( 'development', true, self::LOCAL );
+		$page   = self::page( ComponentFixtures::PARENT . '/share' );
+		$parsed = parse_blocks( $page->post_content )[0];
+		$html   = ( new \WP_Block( $parsed, array( 'postId' => $page->ID ) ) )->render();
+		$this->assertStringContainsString( '<p class="fo-eyebrow">Share</p>', $html );
+		$this->assertStringContainsString( rawurlencode( get_permalink( $page ) ), $html );
+	}
 }

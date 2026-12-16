@@ -449,6 +449,15 @@ final class ComponentFixtures {
 		// Task 2.4b. Testimonials.jsx: the block prints the whole band section (heading, nav, track); its three entries are
 		// the TESTIMONIALS posts run() creates.
 		'testimonials'        => '<!-- wp:ishot/testimonials /-->',
+		// Task 2.5. Founder.jsx: the block prints the whole section; no attribute, so it shows its placeholder defaults (the
+		// prototype's placeholder profile, sampleContent.js founderPlaceholder, and the notice). No founder copy or photo.
+		'founder'             => '<!-- wp:ishot/founder /-->',
+		// Task 2.5. Article.jsx:113-118: the Share stack in the Article body's container; the fixture page is the post shared.
+		'share'               => '<!-- wp:group {"className":"fo-section","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container fo-container--text ish-stack ish-stack--lg","layout":{"type":"default"}} -->
+<div class="wp-block-group fo-container fo-container--text ish-stack ish-stack--lg"><!-- wp:ishot/share-links /--></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->',
 	);
 
 	/** Parent page title (shown by the page-title pattern on /ishot-fixtures/). */
