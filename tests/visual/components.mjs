@@ -184,7 +184,6 @@ export const COMPONENTS = [
     wpRoot: 'main section:has(#founder-title)',
     landmarks: 'founder',
     exceptions: {
-      skip: ['notice'],
       geometry: {
         'component-root': ['height'],
         split: ['height'],
@@ -196,6 +195,7 @@ export const COMPONENTS = [
         'name-group': ['y', 'height'],
         'title-line': ['y'],
         lead: ['y'],
+        notice: ['y', 'height'],
       },
       styles: { heading: ['color', 'border'] },
       reason:
@@ -205,9 +205,12 @@ export const COMPONENTS = [
         'prints nothing (brief, Task 2.5), and the fixture uses the placeholder defaults (no founder copy is written). The ' +
         'name text differs (it wraps to two lines at 768 in the reference) and the notice copy differs (one line more at 375 ' +
         'and 1440 in WordPress); every listed geometry field moves only by those two differences (the text column is ' +
-        'centred in the split, index.css:58). So the notice is skipped, the listed y and height fields are dropped from A, ' +
-        'and the name colour (with border, 0px none, differing only by currentColor) from C. Every x and width and all ' +
-        'typography stay gated. Needs owner agreement in the Stage 2 review pack.',
+        'centred in the split, index.css:58). So exactly the listed y and height fields (each fails in the gate run ' +
+        'without the exception) are dropped from A at every width, and the name colour (with border, 0px none, differing ' +
+        'only by currentColor) from C. The notice stays gated for x, width, styles and count. Known limit while it stands: ' +
+        'the vertical spacing inside the text column (eyebrow, name, title, biography, link, notice) is not gated, since ' +
+        'STYLE_PROPS reads no margin or gap; option (b) in D34 would remove most of the exception. Every x and width and ' +
+        'all typography stay gated. Needs owner agreement in the Stage 2 review pack.',
     },
   },
   {

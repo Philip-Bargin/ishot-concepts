@@ -453,7 +453,8 @@ test('components: the Task 2.5 rows compare the founder section on / and the Sha
     { task: '2.5', prototypePath: '/', prototypeRoot: 'main section:has(#founder-title)', wpPath: '/ishot-fixtures/founder/', wpRoot: 'main section:has(#founder-title)', landmarks: 'founder', motion: undefined, action: undefined, checks: undefined }
   );
   // D34 (needs owner agreement): exactly the fields the two text differences (name, notice copy) move, and the name colour.
-  assert.deepEqual(founder.exceptions.skip, ['notice']);
+  // Fix round 1 (review 2.5 r0 I-1): the notice is not skipped; only its y and height move (its x, width, styles and count stay gated).
+  assert.equal(founder.exceptions.skip, undefined);
   assert.deepEqual(founder.exceptions.geometry, {
     'component-root': ['height'],
     split: ['height'],
@@ -465,6 +466,7 @@ test('components: the Task 2.5 rows compare the founder section on / and the Sha
     'name-group': ['y', 'height'],
     'title-line': ['y'],
     lead: ['y'],
+    notice: ['y', 'height'],
   });
   for (const fields of Object.values(founder.exceptions.geometry)) assert.ok(!fields.includes('x') && !fields.includes('width'), 'every x and width stays gated');
   assert.deepEqual(founder.exceptions.styles, { heading: ['color', 'border'] });
