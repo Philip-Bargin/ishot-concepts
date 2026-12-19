@@ -68,7 +68,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Playwright browser (Chromium)
         run: npx playwright install --with-deps chromium
-      # Unit tests only: build-blocks.mjs against temp fixture packages and the visual harness's
+      # Unit tests only (node tests + the settle-images browser spec, which needs Chromium but no build or server): build-blocks.mjs against temp fixture packages and the visual harness's
       # comparison helpers. The full visual reference run is a local, owner-triggered task, not CI.
       - run: npm run test:scripts
 
