@@ -203,6 +203,93 @@ final class SiteSetupTest extends WP_UnitTestCase {
 		$this->assertSame( array(), get_posts( array( 'post_type' => 'page', 'name' => 'contact', 'post_status' => 'any' ) ), 'no page created at /contact/' );
 	}
 
+	/** An image uploaded straight to the Media Library (parent 0) holding the slug. */
+	private function unattachedAttachment( string $slug ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'post_name'      => $slug,
+				'post_parent'    => 0,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+	}
+
+	/** Every page whose slug starts with $slug (about, about-2, ...), any status. */
+	private static function pagesLike( string $slug ): array {
+		return array_values(
+			array_filter(
+				get_posts(
+					array(
+						'post_type'        => 'page',
+						'post_status'      => array_keys( get_post_stati() ),
+						'posts_per_page'   => -1,
+						'suppress_filters' => true,
+					)
+				),
+				static fn( WP_Post $p ): bool => str_starts_with( $p->post_name, $slug )
+			)
+		);
+	}
+
+	public function test_a_slug_held_by_an_unattached_attachment_is_skipped_with_the_holder_and_never_duplicated(): void {
+		$image = $this->unattachedAttachment( 'about' );
+
+		$dry = ishot_theme_setup_site( true );
+		$this->assertNotContains( 'about', $dry['created'] );
+		$this->assertSame( array(), self::pagesLike( 'about' ), 'a dry run writes nothing' );
+
+		$result = ishot_theme_setup_site();
+		$this->assertNotContains( 'about', $result['created'] );
+		$this->assertSame( array(), self::pagesLike( 'about' ), 'no about-2' );
+		$held = array_values( array_filter( $result['skipped'], static fn( string $s ): bool => str_starts_with( $s, 'about ' ) ) );
+		$this->assertCount( 1, $held );
+		$this->assertStringContainsString( '#' . $image, $held[0] );
+		$this->assertStringContainsString( 'attachment', $held[0] );
+		$this->assertSame( $held, array_values( array_filter( $dry['skipped'], static fn( string $s ): bool => str_starts_with( $s, 'about ' ) ) ), 'the dry run reports the same' );
+
+		$again = ishot_theme_setup_site();
+		$this->assertSame( array(), $again['created'] );
+		$this->assertSame( array(), self::pagesLike( 'about' ) );
+		$this->assertSame( 'about', get_post( $image )->post_name, 'the attachment is untouched' );
+	}
+
+	public function test_a_page_stored_under_another_slug_is_removed_again_and_reported(): void {
+		$rename = static function ( array $data ): array {
+			if ( 'page' === $data['post_type'] && 'home' === $data['post_name'] ) {
+				$data['post_name'] = 'home-2';
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $rename );
+		try {
+			$result = ishot_theme_setup_site();
+		} finally {
+			remove_filter( 'wp_insert_post_data', $rename );
+		}
+
+		$this->assertNotContains( 'home', $result['created'] );
+		$this->assertSame( array(), self::pagesLike( 'home' ), 'the misnamed page is deleted' );
+		$this->assertMatchesRegularExpression( '/^home \(.*home-2/', implode( "\n", $result['skipped'] ) );
+		$this->assertSame( 'posts', get_option( 'show_on_front' ), 'never the front page' );
+		$this->assertSame( 0, (int) get_option( 'page_on_front' ) );
+	}
+
+	public function test_a_held_journal_slug_is_never_the_posts_page(): void {
+		$image = $this->unattachedAttachment( 'journal' );
+
+		$result = ishot_theme_setup_site();
+
+		$this->assertSame( array(), self::pagesLike( 'journal' ) );
+		$this->assertSame( 'posts', get_option( 'show_on_front' ) );
+		$this->assertSame( 0, (int) get_option( 'page_on_front' ) );
+		$this->assertSame( 0, (int) get_option( 'page_for_posts' ) );
+		$settings = implode( "\n", $result['settings'] );
+		$this->assertMatchesRegularExpression( '/kept/i', $settings );
+		$this->assertStringContainsString( '#' . $image, $settings );
+	}
+
 	public function test_an_empty_setup_page_is_filled_once_its_pattern_is_registered_and_only_once(): void {
 		ishot_theme_setup_site();
 		$about   = self::page( 'about' );

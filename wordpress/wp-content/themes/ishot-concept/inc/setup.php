@@ -65,15 +65,32 @@ function ishot_theme_setup_site( bool $dry_run = false ): array {
 	);
 	/** @var array<string, int> $published slug => id of a published page found or created in this run (0: would be created). */
 	$published = array();
+	/** @var array<string, string> $held slug => what holds the slug when it is not a page (no page created). */
+	$held = array();
 
 	foreach ( ishot_theme_setup_pages() as $slug => $spec ) {
 		$content  = ishot_theme_setup_pattern_content( $spec['pattern'] );
 		$existing = ishot_theme_setup_find_page( $slug );
 
 		if ( null === $existing ) {
+			$holder = ishot_theme_setup_slug_holder( $slug );
+			if ( '' !== $holder ) {
+				$held[ $slug ]       = $holder;
+				$result['skipped'][] = sprintf( '%s (slug held by %s; no page created)', $slug, $holder );
+				continue;
+			}
 			$id = $dry_run ? 0 : ishot_theme_setup_create_page( $slug, $spec, $content );
 			if ( ! $dry_run && 0 === $id ) {
 				$result['skipped'][] = $slug . ' (could not be created)';
+				continue;
+			}
+			if ( ! $dry_run && get_post_field( 'post_name', $id ) !== $slug ) {
+				// Safety net: WordPress gave the page another slug, so it would not be at /{slug}/ and the next run
+				// would create another one. Take it back.
+				$stored = (string) get_post_field( 'post_name', $id );
+				wp_delete_post( $id, true );
+				$held[ $slug ]       = sprintf( 'another post (WordPress stored the new page as "%s")', $stored );
+				$result['skipped'][] = sprintf( '%s (slug held by %s; the page was removed again)', $slug, $held[ $slug ] );
 				continue;
 			}
 			$result['created'][] = $slug;
@@ -111,7 +128,7 @@ function ishot_theme_setup_site( bool $dry_run = false ): array {
 	}
 
 	$result['settings'] = array_merge(
-		ishot_theme_setup_reading( $published, $dry_run ),
+		ishot_theme_setup_reading( $published, $held, $dry_run ),
 		ishot_theme_setup_permalinks( $dry_run )
 	);
 	return $result;
@@ -155,6 +172,32 @@ function ishot_theme_setup_find_page( string $slug ): ?WP_Post {
 		);
 	}
 	return $found[0] ?? null;
+}
+
+/**
+ * What holds the slug at the top level when no page does: '' when a new top-level page would get the slug, otherwise
+ * "#ID post_type" of the holder (for pages, wp_unique_post_slug() also counts attachments with parent 0, such as an
+ * image named about.jpg uploaded straight to the Media Library, which is served at /about/).
+ *
+ * @param string $slug Page slug.
+ */
+function ishot_theme_setup_slug_holder( string $slug ): string {
+	if ( wp_unique_post_slug( $slug, 0, 'publish', 'page', 0 ) === $slug ) {
+		return '';
+	}
+	$found = get_posts(
+		array(
+			'name'             => $slug,
+			'post_type'        => array_values( get_post_types() ),
+			'post_status'      => array_keys( get_post_stati() ),
+			'post_parent'      => 0,
+			'posts_per_page'   => 1,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'suppress_filters' => true,
+		)
+	);
+	return isset( $found[0] ) ? sprintf( '#%d %s', $found[0]->ID, $found[0]->post_type ) : 'a reserved slug';
 }
 
 /**
@@ -214,16 +257,22 @@ function ishot_theme_setup_unfiltered( callable $write ): mixed {
  * Front and posts page, only on a fresh site (posts on the front, neither page chosen), and only to published pages
  * found or created in this run.
  *
- * @param array<string, int> $published Published pages of this run, slug => id (0 in a dry run: would be created).
- * @param bool               $dry_run   Write nothing.
+ * @param array<string, int>    $published Published pages of this run, slug => id (0 in a dry run: would be created).
+ * @param array<string, string> $held      Slugs held by another post (no page created), slug => holder.
+ * @param bool                  $dry_run   Write nothing.
  * @return list<string>
  */
-function ishot_theme_setup_reading( array $published, bool $dry_run ): array {
+function ishot_theme_setup_reading( array $published, array $held, bool $dry_run ): array {
 	$show  = (string) get_option( 'show_on_front' );
 	$front = (int) get_option( 'page_on_front' );
 	$posts = (int) get_option( 'page_for_posts' );
 	if ( 'posts' !== $show || 0 !== $front || 0 !== $posts ) {
 		return array( sprintf( 'Reading settings kept (show_on_front "%s", page_on_front %d, page_for_posts %d)', $show, $front, $posts ) );
+	}
+	foreach ( array( 'home', 'journal' ) as $slug ) {
+		if ( isset( $held[ $slug ] ) ) {
+			return array( sprintf( 'Reading settings kept (posts on the front): the %s slug is held by %s', $slug, $held[ $slug ] ) );
+		}
 	}
 	if ( ! isset( $published['home'], $published['journal'] ) ) {
 		return array( 'Reading settings kept (posts on the front): the home or journal page exists but is not published' );
