@@ -804,3 +804,37 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
   - **Region claim:** founder overlay and diff crops for all 6 combinations committed (`task-3.0a/founder-gate/`, from the 2026-12-18 gate crops through the Task 2.6 evidence tool); the regions sentence above now states what they show.
   - **`docs/outstanding-acceptance.md`:** D19 and D34 now read "Done in Task 3.0a (`b2d58a8`)", as the plan requires.
   - **Deferred minors (recorded, no change):** an owner who approves without editing the name or title gets the block's default placeholder name and title presented as approved (predates this task; owner follow-up). The founder e2e had no separate RED run (stated above). The editor's `plain()` does not decode entities as the server's `Services::text` does (a parity gap only for an entity typed into a field).
+
+### Task 3.0b: image settling (N-2), page-level exceptions, dev Studio details (N-1)
+
+- **Commits:** `f11162b` (code), fix rounds `e2eb3da`, `812f4ca`, `4c3313b`. Logs are in the SDD workspace `v30b/`, `v30b-fr1/`, `v30b-fr2/` and `v30b-gate/`.
+- **N-2:** `tests/visual/capture.mjs` `settleImages(page, root)` scrolls the root (or the document) into view and sets `loading = 'eager'`. It then waits for each image to finish loading or fail and decodes it, recording failures instead of throwing, and waits two animation frames. After 10 s it fails with "images not settled: …". `captureComponent` calls it right before the screenshot, and the page capture uses it in place of the inline loop.
+- **Route exceptions:** `ROUTES` entries accept `exceptions` (`skip`, `styles`, `geometry`, `reason`) plus `rebase: { landmark, contains }`. `applyExceptions` and `dropGeometryFields` moved from `components.mjs` to `compare.mjs` and are shared, and the component gate's behaviour is unchanged. A capture whose rebase landmark lacks `contains` fails (`checkRebase`). The HTML report lists every applied exception with its reason. No route carries an exception yet; the consumers are Tasks 3.2 to 3.6.
+- **Preflight:** a full-scope WordPress run with a gated state fails fast with "run component-fixtures-dev.php and page-fixtures-dev.php first" when `/ishot-fixtures/` answers 404. This includes a 404-only run.
+- **N-1 (dev data only):** Instagram cleared through the plugin's Studio settings save (`StudioForm::save`), then `studio-details-dev.php` re-run. Before: Instagram `https://www.instagram.com/ishotconcept/`, Facebook empty. After: Instagram `https://www.instagram.com/ishot_concept/`, Facebook `https://www.facebook.com/people/Ishot-Concept/100083810506889/`, both recorded as unconfirmed. The script also printed "Facebook left empty (not supplied)", which contradicts the result (deferred minor).
+- **TDD:** RED `compare.test`/`target.test` and the settle spec (no `settleImages` export) → GREEN focused node tests 76/0 and the settle spec 4/4 (delayed image painted in the crop, a 404 image reported in `failed` without hanging, no-root, timeout).
+- **Review r0 (opus): needs fixes, 0 C / 1 I / 8 M.**
+  - **I1:** `test:scripts` did not include the settle spec.
+  - **Fix round 1:** `test:scripts` appends the Playwright run, and CI's script-tests step now calls `npm run test:scripts`; before, it ran `node --test` directly and would have skipped the spec.
+  - **Re-review r1:** the spec ran under `playwright.config.mjs`, whose `vite preview` web server needs a `dist/` that the CI job never builds.
+  - **Fix round 2:** a dedicated `tests/visual/playwright.unit.config.mjs` with no web server.
+  - **Re-review r2:** I1 addressed, no new breakage.
+  - **Minors deferred** (for the final review):
+    - the probe is measured before `settleImages`;
+    - `checkRebase` and the probe can pick different elements;
+    - the reference side's `contains` check is skipped in WordPress runs;
+    - the preflight rejects only 404;
+    - the `failed` list is ignored at both call sites;
+    - a misplaced JSDoc;
+    - `r2` is duplicated;
+    - the delayed-image test has no negative control.
+- **Verification (2026-12-19):**
+  - `test:scripts`: node 158 pass, 1 POSIX-only skip; settle spec 4/4.
+  - **Frame scope, 16 states × 6:** 12 passed, 84 failed, all footer `y` (E-1), footer-relative 0.00 px; header 0 failures, styles 0, regions above 1 % 0 (`header-nav` included). This is identical to Task 2.6.
+  - **404 full scope:** 6/6.
+  - **Determinism:** two `visual:reference --scope component` runs, 180 captured each, 0 reference files changed.
+  - **Suites:** `test:php` OK 467 / 2076; `test:theme` OK 234 / 1205.
+  - **Build and lint:** `npm run build` exit 0; `lint:tokens` OK; `build:blocks:check` up to date; `qa` clean (PHPCS, PHPStan no errors).
+  - **Integrity:** `git diff --quiet eafae59 HEAD -- src public index.html vite.config.js design-system` exit 0.
+  - **Not re-run:** `test:blocks` and `test:e2e`. The diff touches only `tests/visual/*`, the `test:scripts` line and the CI test step; the last full `test:blocks` was OK 389 / 1971 at `aa8a58b`. A `test:blocks` run was stopped by low host memory.
+- **Fixtures:** created for the gate and removed after (`component-fixtures-dev.php remove` exit 0, services restored, 3 fixture testimonials deleted). The go-live query `wp post list --post_type=page,ishot_testimonial --post_status=any --meta_key=_ishot_dev_fixture` returns 0.
