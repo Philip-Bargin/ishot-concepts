@@ -17,7 +17,23 @@ const post = posts[0].slug;
 const bookingToken = sampleBookings.find((b) => b.status === 'confirmed').token; // mock token, see sampleContent.js
 
 export const ROUTES = [
-  { name: 'home', prototypePath: '/', wpPath: '/', landmarks: 'home' },
+  {
+    name: 'home',
+    prototypePath: '/',
+    wpPath: '/',
+    landmarks: 'home',
+    // Task 3.2. section[6] is the testimonials band (hero, statement, services, explore, recent work, why us, then
+    // testimonials; Home.jsx:36-153), present on WordPress with the three R-2-19 fixture testimonials.
+    exceptions: {
+      rebase: { landmark: 'section[6]', contains: '#testimonials-title' },
+      reason:
+        'D33 cause (owner agreement 2026-12-16): the prototype\'s testimonials band shows its placeholder state, whose ' +
+        '"Placeholder testimonials." notice follows the track (Testimonials.jsx:63-67), so the band is taller than ' +
+        'WordPress\'s, which never renders that notice (R-2-18). Landmarks below the band are compared with y shifted by ' +
+        'the band\'s height difference, and the band\'s own height is excluded. Stats (Q-3 b, 2026-12-19): counted live, ' +
+        'no exception; their numerals are region B text only.',
+    },
+  },
   { name: 'about', prototypePath: '/about', wpPath: '/about/', landmarks: 'page' },
   { name: 'services', prototypePath: '/services', wpPath: '/services/', landmarks: 'page' },
   { name: 'portfolio', prototypePath: '/portfolio', wpPath: '/portfolio/', landmarks: 'portfolio' },

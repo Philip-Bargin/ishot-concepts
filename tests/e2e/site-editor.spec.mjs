@@ -174,7 +174,7 @@ test('the Footer template part opens in the Site Editor with valid, editable cor
   await testInfo.attach('site-editor-footer', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-// The five base templates (Task 1.4) and the front page (Task 2.2): each opens with the header, main#main and the footer, every block
+// The five base templates (Task 1.4) and the front page (Task 2.2; its content since Task 3.2): each opens with the header, main#main and the footer, every block
 // valid and supported, and the design-system styles applied in the canvas.
 for (const slug of ['index', 'page', 'single', '404', 'search', 'front-page']) {
   test(`the ${slug} template opens in the Site Editor with valid, supported blocks and the design-system styles`, async ({ page }, testInfo) => {
@@ -207,11 +207,11 @@ for (const slug of ['index', 'page', 'single', '404', 'search', 'front-page']) {
     expect(styles.font).toMatch(/Space Grotesk/); // .fo-root (bundle.css, tokens.css)
     expect(styles.sizing).toBe('border-box');
     expect(styles.btnHeight).toBe(36);
-    // Task 2.2 (E-2): the front page's main holds the home hero (its pattern expanded by the editor), with the h1.
+    // Task 3.2 (R-3-2, refines R-2-21): the front page's main holds the Content block, which prints the Home page (its
+    // hero and sections are checked in home.spec.mjs); the template itself holds no hero any more.
     if (slug === 'front-page') {
-      await expect(root.locator('main [data-type="ishot/hero-slideshow"].fo-hero')).toHaveCount(1);
-      await expect(root.locator('main h1.fo-hero__title')).toHaveText('iShot Concept');
-      await expect(root.locator('main [data-type="ishot/hero-slideshow"] [data-wp-interactive]')).toHaveCount(0);
+      await expect(root.locator('main > [data-type="core/post-content"]')).toHaveCount(1);
+      await expect(root.locator('main [data-type="ishot/hero-slideshow"]')).toHaveCount(0);
     }
     if (slug === '404') {
       await expect(root.locator('main h1.fo-h1')).toHaveText('Page not found');

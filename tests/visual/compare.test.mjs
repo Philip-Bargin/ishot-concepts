@@ -292,6 +292,14 @@ test('report: every applied exception is listed with its reason', () => {
   assert.doesNotMatch(renderReport([{ key: 'k', refImage: 'r', actualImage: 'a', ...compareStates(page(0, 500), page(0, 500)) }]), /Exceptions applied/);
 });
 
+// Task 3.2: home's only exception is the testimonials rebase (D33 cause); the live stats (Q-3 b) need none.
+test('ROUTES: home carries only the testimonials rebase', () => {
+  const home = ROUTES.find((r) => r.name === 'home');
+  assert.deepEqual(Object.keys(home.exceptions).sort(), ['reason', 'rebase']);
+  assert.deepEqual(home.exceptions.rebase, { landmark: 'section[6]', contains: '#testimonials-title' });
+  assert.match(home.exceptions.reason, /D33/);
+});
+
 test('ROUTES: every route exception has a reason, known fields and a complete rebase', () => {
   const fields = ['skip', 'styles', 'geometry', 'reason', 'rebase'];
   for (const route of ROUTES) {
