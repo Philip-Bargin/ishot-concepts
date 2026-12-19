@@ -1,6 +1,6 @@
 // Task 3.0b (N-2): settleImages(page, rootSelector) waits for every image inside the root to load (or error) and
-// decode before a screenshot. Run on its own: npx playwright test tests/visual/settle-images.spec.mjs
-// (scripts/visual-reference.mjs and run-visual-spec.mjs name their specs, so harness runs never include it).
+// decode before a screenshot. `npm run test:scripts` runs this spec (playwright test tests/visual/settle-images.spec.mjs);
+// scripts/visual-reference.mjs and run-visual-spec.mjs name their specs, so harness runs never include it.
 // The page is served through page.route on a made-up host: no network and no dev server are involved.
 import { test, expect } from '@playwright/test';
 import { PNG } from 'pngjs';
