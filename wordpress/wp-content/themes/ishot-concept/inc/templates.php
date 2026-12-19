@@ -16,6 +16,19 @@ function ishot_theme_document_title_separator(): string {
 }
 add_filter( 'document_title_separator', 'ishot_theme_document_title_separator' );
 
+/**
+ * `frontpage_template_hierarchy` filter (R-3-23): front-page.html is the static home page, so it serves only when the
+ * site shows a page on the front. A site showing its posts on the front gets home.html (index.html until a home
+ * template exists).
+ *
+ * @param list<string> $templates Candidate templates.
+ * @return list<string>
+ */
+function ishot_theme_frontpage_template_hierarchy( array $templates ): array {
+	return 'page' === get_option( 'show_on_front' ) ? $templates : array();
+}
+add_filter( 'frontpage_template_hierarchy', 'ishot_theme_frontpage_template_hierarchy' );
+
 /** Key under which ishot_theme_note_paragraph_parent() records a paragraph's parent classes in its parsed block. */
 const ISHOT_THEME_PARENT_CLASSES = 'ishotParentClasses';
 

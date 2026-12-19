@@ -1,4 +1,5 @@
-// The base templates' layout groups on the wp-env dev site (needs the dev page shells, wordpress/dev/page-shells-dev.php).
+// The base templates' layout groups on the wp-env dev site. /book/ is on page.html (title block): Task 3.1's site setup
+// (`wp ishot-theme setup`) creates it; /about/ moved to the page-sections template, which has no title block.
 // Core's flow layout adds a block gap above every child of a Group. The templates ask for a zero gap, so
 // core's margin goes, but the design system's own margins on a child (app.css, bundle.css) still apply:
 // Stage 2–3 page bodies rely on them (.ish-strip, .ish-count, .fo-heading ...).
@@ -7,7 +8,7 @@ import { test, expect } from '@playwright/test';
 for (const width of [375, 1440]) {
   test(`a prototype class keeps its own margin inside a template group, and core adds no block gap (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/about/');
+    await page.goto('/book/');
     const result = await page.evaluate(() => {
       const probe = (parent, html) => {
         parent.insertAdjacentHTML('beforeend', html);

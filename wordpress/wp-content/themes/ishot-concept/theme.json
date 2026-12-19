@@ -543,6 +543,15 @@
       }
     }
   },
+  "customTemplates": [
+    {
+      "name": "page-sections",
+      "title": "Page sections (title inside the page)",
+      "postTypes": [
+        "page"
+      ]
+    }
+  ],
   "templateParts": [
     {
       "name": "header",

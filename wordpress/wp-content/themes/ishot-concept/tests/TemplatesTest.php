@@ -16,7 +16,7 @@ use IShot\Booking\Content\Importer;
 final class TemplatesTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
 
-	private const TEMPLATES = array( '404', 'front-page', 'index', 'page', 'search', 'single' );
+	private const TEMPLATES = array( '404', 'front-page', 'index', 'page', 'page-sections', 'search', 'single' );
 
 	private const LEAD = 'The page you\'re looking for has moved or never existed.';
 
@@ -64,8 +64,8 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->go_to( $url );
 		if ( is_404() ) {
 			get_404_template();
-		} elseif ( is_front_page() ) {
-			get_front_page_template();
+		} elseif ( is_front_page() && '' !== get_front_page_template() ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedElseif -- as wp-includes/template-loader.php: the first template found wins.
+		} elseif ( is_home() && '' !== get_home_template() ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedElseif -- as above (R-3-23: posts on the front fall through to home).
 		} elseif ( is_search() ) {
 			get_search_template();
 		} elseif ( is_page() ) {
@@ -401,7 +401,21 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#<main id="main" class="wp-block-group"><!-- wp:pattern \{"slug":"ishot-concept/home-hero"\} /--></main>#', $source, 'main holds the hero pattern and nothing else (E-1: no other section, no spacing)' );
 	}
 
+	/** A static front page (Task 3.1 sets one): front-page.html serves only then (R-3-23). */
+	private function staticFrontPage(): int {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Home',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page );
+		return $page;
+	}
+
 	public function test_the_front_page_prints_one_h1_inside_main_in_the_hero(): void {
+		$this->staticFrontPage();
 		$html = $this->request( home_url( '/' ) );
 
 		$this->assertTrue( is_front_page() );
@@ -414,17 +428,77 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $xpath->query( '//main/*' )->length, 'no other section (E-1)' );
 	}
 
-	public function test_the_front_page_is_used_whatever_the_reading_setting(): void {
-		$page = self::factory()->post->create(
-			array(
-				'post_type'  => 'page',
-				'post_title' => 'Home',
-			)
-		);
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', $page );
+	public function test_the_front_page_template_serves_a_static_front_page(): void {
+		$this->staticFrontPage();
 		$this->request( home_url( '/' ) );
 		$this->assertSame( get_stylesheet() . '//front-page', $GLOBALS['_wp_current_template_id'] );
+	}
+
+	/** R-3-23: a site showing its posts on the front uses home.html (index.html until a home template exists). */
+	public function test_the_front_page_template_is_skipped_when_the_front_shows_posts(): void {
+		update_option( 'show_on_front', 'posts' );
+		update_option( 'page_on_front', 0 );
+		$this->request( home_url( '/' ) );
+		$this->assertTrue( is_front_page() );
+		$this->assertTrue( is_home() );
+		$this->assertContains( $GLOBALS['_wp_current_template_id'], array( get_stylesheet() . '//home', get_stylesheet() . '//index' ) );
+		$this->assertSame( array(), ishot_theme_frontpage_template_hierarchy( array( 'front-page' ) ) );
+		update_option( 'show_on_front', 'page' );
+		$this->assertSame( array( 'front-page' ), ishot_theme_frontpage_template_hierarchy( array( 'front-page' ) ) );
+	}
+
+	public function test_page_sections_is_the_frame_with_one_post_content_in_main_and_no_title_or_notice(): void {
+		$source = self::source( 'page-sections' );
+		$this->assertMatchesRegularExpression( '#<main id="main" class="wp-block-group"><!-- wp:post-content \{"layout":\{"type":"default"\}\} /--></main>#', $source, 'main holds the post content and nothing else' );
+		$this->assertSame( 1, substr_count( $source, '<!-- wp:post-content' ) );
+		$this->assertStringNotContainsString( 'ishot-concept/page-title', $source );
+		$this->assertStringNotContainsString( 'wp:ishot/notice', $source );
+		$this->assertStringNotContainsString( 'wp:post-title', $source );
+
+		$main = null;
+		foreach ( parse_blocks( $source )[0]['innerBlocks'] as $block ) {
+			if ( 'core/group' === $block['blockName'] && 'main' === ( $block['attrs']['tagName'] ?? '' ) ) {
+				$main = $block;
+			}
+		}
+		$this->assertIsArray( $main );
+		$this->assertSame( 'main', $main['attrs']['anchor'] );
+		$this->assertSame( array( 'core/post-content' ), array_column( $main['innerBlocks'], 'blockName' ) );
+		$this->assertSame( array( 'type' => 'default' ), $main['innerBlocks'][0]['attrs']['layout'] );
+	}
+
+	public function test_page_sections_is_a_custom_page_template_in_theme_json(): void {
+		$expected = array(
+			'name'      => 'page-sections',
+			'title'     => 'Page sections (title inside the page)',
+			'postTypes' => array( 'page' ),
+		);
+		foreach ( array( 'theme.base.json', 'theme.json' ) as $file ) {
+			$json = json_decode( (string) file_get_contents( get_theme_file_path( $file ) ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+			$this->assertContains( $expected, $json['customTemplates'] ?? array(), $file );
+		}
+		$this->assertSame( 'Page sections (title inside the page)', wp_get_theme()->get_page_templates( null, 'page' )['page-sections'] ?? null );
+	}
+
+	public function test_a_page_on_page_sections_prints_its_content_without_the_title_block(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_name'    => 'sections-page',
+				'post_title'   => 'About',
+				'post_content' => '<!-- wp:paragraph {"className":"probe"} --><p class="probe">Body</p><!-- /wp:paragraph -->',
+				'meta_input'   => array(
+					'_wp_page_template' => 'page-sections',
+					'content_status'    => 'placeholder',
+				),
+			)
+		);
+		$html  = $this->request( get_permalink( $page ) );
+		$xpath = self::dom( $html );
+		$this->assertSame( get_stylesheet() . '//page-sections', $GLOBALS['_wp_current_template_id'] );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]//p[contains(@class, "probe")]' )->length );
+		$this->assertSame( 0, $xpath->query( '//h1' )->length, 'no title block' );
+		$this->assertSame( 0, $xpath->query( '//*[contains(@class, "fo-alert")]' )->length, 'no notice, even on a placeholder page' );
 	}
 
 	public function test_home_hero_pattern_is_hidden_from_the_inserter_and_holds_valid_blocks(): void {
