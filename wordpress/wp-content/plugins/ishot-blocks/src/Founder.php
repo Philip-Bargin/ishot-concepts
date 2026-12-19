@@ -83,7 +83,7 @@ final class Founder {
 		$ph      = $data['placeholder'];
 		$pending = $data['pending'];
 		$bio     = $pending ? self::PLACEHOLDER['bio'] : $data['bio'];
-		$notice = '';
+		$notice  = '';
 		if ( $ph ) {
 			$notice = Notice::render( __( 'Placeholder profile.', 'ishot-blocks' ), __( "The founder's photo, name, title and biography are still to be supplied.", 'ishot-blocks' ) );
 		} elseif ( $pending ) {
