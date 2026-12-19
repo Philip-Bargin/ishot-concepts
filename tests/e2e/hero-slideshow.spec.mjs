@@ -104,6 +104,7 @@ const dotsOf = (hero) => hero.locator('.fo-dots > button');
 const iconOf = (button) => button.locator('svg').getAttribute('class');
 
 let twoHeroesUrl;
+let oneHeroUrl;
 test.describe('front-page hero module', () => {
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
@@ -121,10 +122,18 @@ test.describe('front-page hero module', () => {
           method: 'POST',
           data: { title: 'e2e two heroes', status: 'publish', content: hero(ids.slice(0, 2), 'First') + hero(ids.slice(2, 4), 'Second') },
         });
-        return { id: page.id, link: page.link };
+        // Task 3.2: the front page now also runs the marquee, whose own 5-minute stop uses the same delay, so the
+        // timer-count test uses a page holding the hero alone.
+        const one = await window.wp.apiFetch({
+          path: '/wp/v2/pages',
+          method: 'POST',
+          data: { title: 'e2e one hero', status: 'publish', content: hero(ids.slice(0, 2), 'Only') },
+        });
+        return { id: page.id, link: page.link, oneId: one.id, oneLink: one.link };
       });
-      created.push(made.id);
+      created.push(made.id, made.oneId);
       twoHeroesUrl = made.link;
+      oneHeroUrl = made.oneLink;
     } finally {
       await page.close();
     }
@@ -304,7 +313,7 @@ test.describe('front-page hero module', () => {
   // Fix round 2 (owner D7 condition): at most one advance interval and one stop timer, however often the visitor
   // toggles, holds and releases; none while paused or after the stop; and none once the hero leaves the page.
   test('timers never accumulate and are cleared when the hero is removed', async ({ browser }) => {
-    const { page, hero } = await visit(browser, { timers: true });
+    const { page, hero } = await visit(browser, { timers: true, url: oneHeroUrl });
     await started(hero);
     expect(await timersOf(page), 'playing').toEqual({ advance: 1, stop: 1 });
     const toggle = toggleOf(hero);
