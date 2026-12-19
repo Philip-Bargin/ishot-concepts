@@ -912,3 +912,18 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
   - **axe `home`:** 12/12 (6 × menu closed/open).
 - **Fixtures:** `component-fixtures-dev.php remove` exit 0. The go-live query returns 0 (`v32/fixtures-remove.log`).
 - **Dev data note:** the published placeholder service "Portrait session" (#5) is the first service tile and makes the dev services figure 07 with the fixtures (01 without).
+- **Coordinator ruling: ancestor rebase (R-3-7 defect). Logs in `v32-fix/`.**
+  - Commit `63260c1`, `tests/visual/compare.mjs`: a landmark that contains the rebase landmark has its `height` compared after the same rebase delta. Containment is judged on the prototype side (`y <= top`, bottom `>= bottom`, never the landmark itself). Its `y` is not shifted, and the normal tolerance still gates the field.
+  - `resolveRebase` now also returns `top`; results carry `rebase.ancestors`. The report adds "height rebased on ancestors: main (−106 px)".
+  - Tests (`compare.test.mjs`): ancestor +40 passes, +43 fails (`main` height 680 vs 683), a moved ancestor still fails on `y`, landmarks that don't contain it keep their height check, the report line, and no-exception output is unchanged.
+  - RED 5 of 29 fail (`red-compare.log`). GREEN 29/29 (`green-compare.log`). `test:scripts` node 164 (163 pass, 1 skip), settle 4/4.
+  - **home full scope, re-run (fixtures on): still 6/6 FAIL, now on styles only.** Geometry is 0 in all states (`main` rebased: −106 / −146 px). Every state has 4 style failures, all service-tile `border` (the top accent color):
+    - `tile[0]` shows the published dev booking service "Portrait session" (#5, `menu_order` 0, `content_status` placeholder, bookable), which has no accent.
+    - Prototype services s1–s4 move one tile to the right, so each tile's accent is that of the tile before it.
+    - This is dev data, not a layout defect. The services band correctly prints the first four published services.
+    - #5 was not drafted: the booking flows use it. Not changed: dev data, exceptions.
+  - **Full `test:e2e --workers=1` (fixtures on, after the hero fix):** 119 passed, 2 failed. Both are `theme-toggle`, the last two tests in the run:
+    - `:29` "clicking toggles…survives a reload": `expect(theme).toBe('dark')`, received `light`, right after the click.
+    - `:49` "with storage blocked…": the same assertion.
+    - The hero spec passed. As instructed, not retried.
+  - Fixtures removed (exit 0); go-live query 0.
