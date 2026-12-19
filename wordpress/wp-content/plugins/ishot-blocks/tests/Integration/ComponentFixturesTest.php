@@ -260,6 +260,19 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		foreach ( $markup as $needle ) {
 			$this->assertStringContainsString( $needle, $page->post_content );
 		}
+		if ( 'statement' === $slug ) {
+			// Task 3.2 (Q-3 b): the stats are live counts and a count of 0 prints no stat, so the dev site's data is
+			// stood in for: one portfolio category and one approved published service (both figures non-zero).
+			wp_insert_term( 'Portraits', 'ishot_category', array( 'slug' => 'portraits' ) );
+			$service = self::factory()->post->create(
+				array(
+					'post_type'   => 'ishot_service',
+					'post_status' => 'publish',
+					'post_title'  => 'A service',
+				)
+			);
+			update_post_meta( $service, 'content_status', 'approved' );
+		}
 		$html = do_blocks( $page->post_content );
 		foreach ( $rendered as $needle ) {
 			$this->assertStringContainsString( $needle, $html );
