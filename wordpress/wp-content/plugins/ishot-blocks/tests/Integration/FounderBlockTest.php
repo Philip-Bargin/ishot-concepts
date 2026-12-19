@@ -13,7 +13,8 @@ use WP_UnitTestCase;
  * Task 2.5: the `ishot/founder` block (D4), the prototype's Founder (src/components/Founder.jsx:10-37 at eafae59, styles
  * index.css:261-264). Placeholder state: the prototype's placeholder profile (src/prototype/sampleContent.js
  * founderPlaceholder) with `ish-placeholder` on the name, title and bio and the "Placeholder profile." notice. Approved:
- * the owner's text without either; approved with an empty name or biography prints nothing (no half-filled section).
+ * the owner's text without either; approved with an empty name prints nothing. Task 3.0a (D34 b): approved with the
+ * biography empty or still the placeholder text is the prototype's pending-biography state (Founder.jsx:21-39).
  */
 final class FounderBlockTest extends WP_UnitTestCase {
 
@@ -164,12 +165,73 @@ final class FounderBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 'Test Person', $tags->get_attribute( 'alt' ) );
 	}
 
-	public function test_approved_with_an_empty_name_or_biography_prints_nothing(): void {
+	public function test_approved_with_an_empty_name_prints_nothing(): void {
 		$this->assertSame( '', self::html( self::approved( array( 'name' => '' ) ) ) );
 		$this->assertSame( '', self::html( self::approved( array( 'name' => '  <b> </b> ' ) ) ) );
-		$this->assertSame( '', self::html( self::approved( array( 'bio' => '' ) ) ) );
+		$this->assertSame( '', self::html( self::approved( array( 'name' => '', 'bio' => '' ) ) ) );
 		$this->assertSame( '', self::html( array( 'status' => 'approved' ) + array( 'bio' => ' ' ) ), 'approved with nothing of its own' );
-		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/founder {"status":"approved","name":"Test Person","bio":""} /-->' ) ) );
+		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/founder {"status":"approved","name":"","bio":"A test biography."} /-->' ) ) );
+	}
+
+	/**
+	 * D34 (b): Founder.jsx:21-39 at eafae59 for data.js:40-45 `founder` (bio null): the name in ink, the muted title, the
+	 * placeholder biography (Founder.jsx:10-11, 27) with ish-placeholder and the "Placeholder biography." notice.
+	 */
+	public function test_approved_with_an_empty_biography_is_the_pending_biography_state(): void {
+		$id   = $this->photo();
+		$html = self::html(
+			array(
+				'status' => 'approved',
+				'name'   => 'Judah Darlington Lindah',
+				'title'  => 'Founder',
+				'bio'    => '',
+				'photo'  => $id,
+			)
+		);
+		// Founder.jsx as React serialises it (Photo, ui.jsx:12-27: src, srcset and sizes are not compared under R4).
+		$prototype = '<section class="fo-section" aria-labelledby="founder-title"><div class="fo-container ish-split ish-founder">'
+			. '<span class="fo-img ish-r-portrait"><img src="x.jpg" alt="Judah Darlington Lindah, Founder" loading="lazy" decoding="async" style="object-position:60% 25%"></span>'
+			. '<div class="ish-stack ish-stack--lg"><p class="fo-eyebrow">Meet the founder</p><div class="ish-stack">'
+			. '<h2 id="founder-title" class="ish-h3">Judah Darlington Lindah</h2><p class="small fo-muted">Founder</p></div>'
+			. '<p class="body-lg ish-placeholder">' . esc_html( self::BIO ) . '</p>'
+			. '<a class="fo-btn fo-btn--text" href="/about/">Read our story ' . Icons::svg( 'arrow-right' ) . '</a>'
+			. '<div class="fo-alert ish-alert--info ish-measure">' . Icons::svg( 'info' ) . '<p><strong>Placeholder biography.</strong> The founder&#039;s biography is still to be supplied.</p></div>'
+			. '</div></div></section>';
+		$this->assertSame( MarkupNormaliser::normalise( $prototype ), MarkupNormaliser::normalise( $html ) );
+		$this->assertStringContainsString( Notice::render( 'Placeholder biography.', "The founder's biography is still to be supplied." ), $html );
+		$this->assertStringContainsString( '<h2 id="founder-title" class="ish-h3">Judah Darlington Lindah</h2>', $html, 'the name in ink' );
+		$this->assertStringNotContainsString( 'Placeholder profile.', $html );
+		$this->assertSame( 1, substr_count( $html, 'ish-placeholder' ), 'only the biography is muted' );
+		$this->assertTrue( Founder::data( array( 'status' => 'approved', 'name' => 'A', 'bio' => '' ) )['pending'] );
+	}
+
+	public function test_approved_with_the_default_biography_is_pending(): void {
+		$pending = self::html( self::approved( array( 'bio' => '' ) ) );
+		$this->assertStringContainsString( 'Placeholder biography.', $pending );
+		$this->assertSame( $pending, self::html( self::approved( array( 'bio' => self::BIO ) ) ), 'the placeholder text is never presented as approved' );
+		$this->assertSame( $pending, self::html( self::approved( array( 'bio' => ' <b> </b> ' ) ) ), 'a biography with no text' );
+		// The block.json default: approved without touching the biography.
+		$block = trim( do_blocks( '<!-- wp:ishot/founder {"status":"approved","name":"Test Person","title":"Test title"} /-->' ) );
+		$this->assertSame( $pending, $block );
+		$this->assertFalse( Founder::data( self::approved() )['pending'] );
+		$this->assertFalse( Founder::data( array( 'bio' => '' ) )['pending'], 'the placeholder state is never pending' );
+	}
+
+	public function test_pending_photo_alt_is_name_and_title(): void {
+		$id   = $this->photo();
+		$html = self::html(
+			array(
+				'status' => 'approved',
+				'name'   => 'Judah Darlington Lindah',
+				'title'  => 'Founder',
+				'bio'    => '',
+				'photo'  => $id,
+			)
+		);
+		$this->assertStringContainsString( Media::photo( $id, 'portrait', '(min-width: 768px) 50vw, 100vw', false, 'Judah Darlington Lindah, Founder' ), $html );
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$this->assertTrue( $tags->next_tag( 'img' ) );
+		$this->assertSame( 'Judah Darlington Lindah, Founder', $tags->get_attribute( 'alt' ) );
 	}
 
 	public function test_text_is_plain_and_escaped(): void {

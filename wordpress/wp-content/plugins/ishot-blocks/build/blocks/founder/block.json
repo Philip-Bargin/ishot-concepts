@@ -4,7 +4,7 @@
   "name": "ishot/founder",
   "title": "Meet the founder",
   "category": "widgets",
-  "description": "The founder's profile: portrait, name, title, biography and a link to your story. It shows the visibly labelled placeholder profile until you set it to Approved; an approved profile without a name or biography is not shown. A whole section, so it is offered in the inserter, once per page (its heading id is fixed, as in the prototype).",
+  "description": "The founder's profile: portrait, name, title, biography and a link to your story. Three states: the visibly labelled placeholder profile until you set it to Approved; approved with the biography still to come (empty, or still the placeholder text), your name, title and photo with the placeholder biography and a \"Placeholder biography.\" notice; approved with a biography, shown as written. An approved profile without a name is not shown. A whole section, so it is offered in the inserter, once per page (its heading id is fixed, as in the prototype).",
   "keywords": [
     "founder",
     "profile",

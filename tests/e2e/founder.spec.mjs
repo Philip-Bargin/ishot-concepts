@@ -1,7 +1,9 @@
-// Task 2.5 on the wp-env dev site: ishot/founder (Founder.jsx:10-37 at eafae59). On its component fixture page
-// /ishot-fixtures/founder/ the block shows its placeholder defaults (the prototype's placeholder profile, labelled, with
-// the "Placeholder profile." notice). In the post editor the block is offered in the inserter, is edited in place, saves
-// valid, and keeps the placeholder styling and notice until it is approved. The editor test works on a temporary draft
+// Task 2.5 and Task 3.0a on the wp-env dev site: ishot/founder (Founder.jsx:10-44 at eafae59). On its component fixture
+// page /ishot-fixtures/founder/ the block shows the pending-biography state (D34 b): approved with the owner-supplied name,
+// title and photo (data.js:40-45) and no biography, so the placeholder biography is muted and labelled with the
+// "Placeholder biography." notice. In the post editor the block is offered in the inserter, is edited in place, saves
+// valid, and keeps the placeholder styling and notice until it is approved; approved with an empty biography the canvas
+// and the front end show the pending state and its notice; with a biography, neither. The editor test works on a temporary draft
 // post whose title carries MARKER; beforeAll and afterAll delete every post carrying it (also one left by an
 // interrupted run). Screenshots go to ISHOT_EVIDENCE_DIR when set, else to the test's output folder.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/founder.spec.mjs --workers=1
@@ -40,22 +42,25 @@ test.afterAll(() => {
 });
 
 for (const width of [375, 1440]) {
-  test(`at ${width} px the fixture shows the labelled placeholder profile`, async ({ page }, testInfo) => {
+  test(`at ${width} px the fixture shows the pending-biography state`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     const response = await page.goto(PAGE_URL);
     expect(response.status(), `${PAGE_URL} exists (run component-fixtures-dev.php)`).toBe(200);
     const section = page.locator('main section:has(#founder-title)');
     await expect(section).toHaveAttribute('aria-labelledby', 'founder-title');
-    await expect(section.locator('h2#founder-title')).toHaveText("Founder's name");
-    await expect(section.locator('h2#founder-title')).toHaveClass(/\bish-placeholder\b/);
-    await expect(section.locator('.ish-stack > p.small')).toHaveClass(/\bish-placeholder\b/);
+    await expect(section.locator('h2#founder-title')).toHaveText('Judah Darlington Lindah');
+    await expect(section.locator('h2#founder-title')).not.toHaveClass(/\bish-placeholder\b/);
+    await expect(section.locator('.ish-stack > p.small')).toHaveText('Founder');
+    await expect(section.locator('.ish-stack > p.small')).toHaveClass(/\bfo-muted\b/);
     await expect(section.locator('p.body-lg')).toHaveClass(/\bish-placeholder\b/);
-    await expect(section.locator('.fo-alert')).toContainText('Placeholder profile.');
-    await expect(section.locator('.fo-img--ph')).toHaveAttribute('aria-hidden', 'true');
+    await expect(section.locator('.fo-alert')).toHaveCount(1);
+    await expect(section.locator('.fo-alert')).toContainText('Placeholder biography.');
+    await expect(section.locator('.fo-img--ph')).toHaveCount(0);
+    await expect(section.locator('.fo-img img')).toHaveAttribute('alt', 'Judah Darlington Lindah, Founder');
     await expect(section.getByRole('link', { name: 'Read our story' })).toHaveAttribute('href', '/about/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no horizontal overflow').toBe(0);
     await section.scrollIntoViewIfNeeded();
-    await saveShot(page, testInfo, `task-2.5-${width}-founder.png`);
+    await saveShot(page, testInfo, `task-3.0a-${width}-founder-pending.png`);
   });
 }
 
@@ -89,7 +94,7 @@ test.describe('editor', () => {
     });
   }
 
-  test('the founder is edited in place, saves valid and stays placeholder-styled until approved', async ({ page }, testInfo) => {
+  test('the founder is edited in place, saves valid, stays placeholder-styled until approved and shows the pending biography when approved without one', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await page.goto('/wp-login.php');
     await page.fill('#user_login', 'admin');
@@ -134,17 +139,61 @@ test.describe('editor', () => {
     await block.scrollIntoViewIfNeeded();
     await saveShot(page, testInfo, 'task-2.5-editor-founder-placeholder.png');
 
-    // Approve it in the inspector: the placeholder styling and notice go.
-    await name.click();
-    await page.evaluate(() => {
-      const ui = window.wp.data.dispatch('core/edit-post');
-      if (!window.wp.data.select('core/edit-post').isEditorSidebarOpened()) ui.openGeneralSidebar('edit-post/block');
-    });
+    // Approve it in the inspector with an empty biography (Task 3.0a, D34 b): the profile's placeholder styling and
+    // notice go; the biography stays muted with the "Placeholder biography." notice.
+    const bio = block.locator('p[aria-label="Biography"]');
+    const openInspector = async () => {
+      await name.click();
+      await page.evaluate(() => {
+        const ui = window.wp.data.dispatch('core/edit-post');
+        if (!window.wp.data.select('core/edit-post').isEditorSidebarOpened()) ui.openGeneralSidebar('edit-post/block');
+      });
+    };
+    await openInspector();
     const approved = page.getByRole('checkbox', { name: 'Approved' });
     await expect(approved).not.toBeChecked();
     await approved.check();
+    await bio.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Delete');
+    await expect(bio).toHaveText('');
     await expect(name).not.toHaveClass(/\bish-placeholder\b/);
     await expect(block.locator('p[aria-label="Title"]')).toHaveClass(/\bfo-muted\b/);
+    await expect(bio).toHaveClass(/\bish-placeholder\b/);
+    await expect(block.locator('.fo-alert')).toHaveCount(1);
+    await expect(block.locator('.fo-alert')).toContainText('Placeholder biography.');
+    await save(page);
+
+    await open(page, `/wp-admin/post.php?post=${postId}&action=edit`);
+    await page.waitForFunction(() => window.wp.data.select('core/block-editor').getBlockCount() > 0);
+    state = await blockState(page);
+    expect(state.invalid, 'saved valid').toEqual([]);
+    expect(state.attributes.status).toBe('approved');
+    expect(state.attributes.bio).toBe('');
+    await expect(name).not.toHaveClass(/\bish-placeholder\b/);
+    await expect(bio).toHaveClass(/\bish-placeholder\b/);
+    await expect(block.locator('.fo-alert')).toContainText('Placeholder biography.');
+    await expect(block.locator('.fo-alert')).not.toContainText('Placeholder profile.');
+    await block.scrollIntoViewIfNeeded();
+    await saveShot(page, testInfo, 'task-3.0a-editor-founder-pending.png');
+
+    // The front end (the draft's preview) shows the same pending state.
+    const front = await page.context().newPage();
+    await front.goto(`/?p=${postId}&preview=true`);
+    const section = front.locator('main section:has(#founder-title)');
+    await expect(section.locator('h2#founder-title')).toHaveText('Test Person');
+    await expect(section.locator('h2#founder-title')).not.toHaveClass(/\bish-placeholder\b/);
+    await expect(section.locator('p.body-lg')).toHaveClass(/\bish-placeholder\b/);
+    await expect(section.locator('.fo-alert')).toHaveCount(1);
+    await expect(section.locator('.fo-alert')).toContainText('Placeholder biography.');
+    await section.scrollIntoViewIfNeeded();
+    await saveShot(front, testInfo, 'task-3.0a-front-founder-pending.png');
+    await front.close();
+
+    // With a biography (test text, not business content) neither the placeholder styling nor a notice remains.
+    await bio.click();
+    await page.keyboard.type('A test biography.');
+    await expect(bio).not.toHaveClass(/\bish-placeholder\b/);
     await expect(block.locator('.fo-alert')).toHaveCount(0);
     await save(page);
 
@@ -154,6 +203,7 @@ test.describe('editor', () => {
     expect(state.invalid, 'saved valid').toEqual([]);
     expect(state.attributes.status).toBe('approved');
     await expect(name).not.toHaveClass(/\bish-placeholder\b/);
+    await expect(block.locator('.fo-alert')).toHaveCount(0);
     await block.scrollIntoViewIfNeeded();
     await saveShot(page, testInfo, 'task-2.5-editor-founder-approved.png');
   });

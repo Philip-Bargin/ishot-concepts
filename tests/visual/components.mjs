@@ -22,6 +22,15 @@
 // Entries are added by the task that builds the component.
 import { compareGeometry, compareRegions, compareStyles, countMismatches, TOLERANCE } from './compare.mjs';
 
+// D19: the portfolio filter chips are links in WordPress (ruling R-2-11) and buttons in the prototype.
+const CHIP_LINKS = {
+  skip: ['control'],
+  reason:
+    'D19. Owner agreed 2026-12-16 (Stage 2 checkpoint). The eight portfolio filter chips are links in WordPress (ruling R-2-11: ' +
+    'they navigate and work without JavaScript) and buttons in the prototype, so the prototype counts them as controls (14 / 10 against ' +
+    '6 / 2) only there. Only the `control` landmark is dropped; the `chip` and `tile` landmarks still compare every chip and photo.',
+};
+
 export const COMPONENTS = [
   {
     name: 'strip',
@@ -107,12 +116,13 @@ export const COMPONENTS = [
   // Task 2.3a: ishot/project-gallery. Recent work (Home.jsx:119-139: the section heading with its two text links and the
   // masonry in `recent` mode) and the Portfolio page's gallery section (Portfolio.jsx:29-64: title, filter chips, masonry,
   // count) for all work and for one category. Root = the section, found by its heading id (the WordPress fixtures print
-  // the same ids; the gallery's h2#gallery-title labels its section).
+  // the same ids; the gallery's h2#gallery-title labels its section). D19 (Task 3.0a): the two portfolio rows drop the
+  // `control` landmark only.
   ...[
     ['recent-work', '/', 'main section:has(#recent-title)'],
-    ['portfolio', '/portfolio', 'main section:has(#gallery-title)'],
-    ['portfolio-portraits', '/portfolio/portraits', 'main section:has(#gallery-title)'],
-  ].map(([name, prototypePath, root]) => ({
+    ['portfolio', '/portfolio', 'main section:has(#gallery-title)', true],
+    ['portfolio-portraits', '/portfolio/portraits', 'main section:has(#gallery-title)', true],
+  ].map(([name, prototypePath, root, chipLinks]) => ({
     name,
     task: '2.3a',
     prototypePath,
@@ -120,6 +130,7 @@ export const COMPONENTS = [
     wpPath: `/ishot-fixtures/${name}/`,
     wpRoot: root,
     landmarks: 'gallery',
+    ...(chipLinks ? { exceptions: CHIP_LINKS } : {}),
   })),
   // Task 2.3b: the gallery lightbox (Lightbox.jsx), open at the first tile of recent work: on / in the prototype and on
   // the recent-work fixture in WordPress. Root = the dialog (fixed, the whole viewport).
@@ -173,7 +184,8 @@ export const COMPONENTS = [
         'notice) from A. Plan R-2-19; needs owner agreement in the Stage 2 review pack.',
     },
   },
-  // Task 2.5: ishot/founder (Founder.jsx) on / and on its fixture (the block's placeholder defaults), and ishot/share-links
+  // Task 2.5: ishot/founder (Founder.jsx) on / and on its fixture (Task 3.0a, D34 b: the owner's name, title and photo with
+  // the biography pending, the state the reference shows; no exception), and ishot/share-links
   // as the Article's Share stack (Article.jsx:26-56) on the sample post and on its fixture (the Article body's container).
   {
     name: 'founder',
@@ -183,35 +195,6 @@ export const COMPONENTS = [
     wpPath: '/ishot-fixtures/founder/',
     wpRoot: 'main section:has(#founder-title)',
     landmarks: 'founder',
-    exceptions: {
-      geometry: {
-        'component-root': ['height'],
-        split: ['height'],
-        'text-column': ['y', 'height'],
-        heading: ['y', 'height'],
-        eyebrow: ['y'],
-        button: ['y'],
-        image: ['y'],
-        'name-group': ['y', 'height'],
-        'title-line': ['y'],
-        lead: ['y'],
-        notice: ['y', 'height'],
-      },
-      styles: { heading: ['color', 'border'] },
-      reason:
-        'D34. The prototype reference shows a state WordPress never renders: the owner-supplied name and photo with the ' +
-        'biography still pending (Founder.jsx:21-34 with data.js founder, bio null): the name in ink, a muted placeholder ' +
-        'biography and a "Placeholder biography." notice. ishot/founder has no such state: approved with an empty biography ' +
-        'prints nothing (brief, Task 2.5), and the fixture uses the placeholder defaults (no founder copy is written). The ' +
-        'name text differs (it wraps to two lines at 768 in the reference) and the notice copy differs (one line more at 375 ' +
-        'and 1440 in WordPress); every listed geometry field moves only by those two differences (the text column is ' +
-        'centred in the split, index.css:58). So exactly the listed y and height fields (each fails in the gate run ' +
-        'without the exception) are dropped from A at every width, and the name colour (with border, 0px none, differing ' +
-        'only by currentColor) from C. The notice stays gated for x, width, styles and count. Known limit while it stands: ' +
-        'the vertical spacing inside the text column (eyebrow, name, title, biography, link, notice) is not gated, since ' +
-        'STYLE_PROPS reads no margin or gap; option (b) in D34 would remove most of the exception. Every x and width and ' +
-        'all typography stay gated. Needs owner agreement in the Stage 2 review pack.',
-    },
   },
   {
     name: 'share',

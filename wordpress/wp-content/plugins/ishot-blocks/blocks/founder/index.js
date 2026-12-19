@@ -2,8 +2,11 @@
  * Editor for ishot/founder: a real edit UI (the owner edits the founder's words and photo), drawn with the same
  * design-system classes as the server markup (src/Founder.php), so the canvas shows the section's layout. The name,
  * title and biography are edited in place (rich text with no formats: the server prints plain text); the photo is
- * chosen in the media library (toolbar and inspector); the status toggle and the link are in the inspector. Until the
- * profile is approved it carries the placeholder styling and notice, as on the site. The block saves only attributes.
+ * chosen in the media library (toolbar and inspector); the status toggle and the link are in the inspector. The canvas
+ * shows the server's three states: until the profile is approved it carries the placeholder styling and the "Placeholder
+ * profile." notice; approved with the biography still to come (empty, or still the placeholder text: D34 b) the
+ * biography shows muted with the placeholder text and the "Placeholder biography." notice; approved with a biography,
+ * as written. The block saves only attributes.
  */
 import { registerBlockType } from '@wordpress/blocks';
 import {
@@ -22,6 +25,9 @@ import { __ } from '@wordpress/i18n';
 import metadata from './block.json';
 
 const NO_FORMATS = [];
+
+/** Founder::PLACEHOLDER['bio'], the block.json default. */
+const BIO_PLACEHOLDER = metadata.attributes.bio.default;
 
 /** Icons::svg( 'arrow-right' ) and Icons::svg( 'info' ), as the server prints them. */
 const ArrowRight = () => (
@@ -61,8 +67,16 @@ function Portrait( { id, alt } ) {
 function Edit( { attributes, setAttributes } ) {
 	const { status, name, title, bio, photo, linkText, linkUrl } = attributes;
 	const ph = status !== 'approved';
-	const plain = ( html ) => ( html || '' ).replace( /<[^>]*>/g, '' ).trim();
+	const plain = ( html ) => ( html || '' ).replace( /<[^>]*>/g, '' ).replace( /\s+/g, ' ' ).trim();
+	// Founder::data() `pending`: approved, with the biography empty or still the placeholder text.
+	const pending = ! ph && ( ! plain( bio ) || plain( bio ) === BIO_PLACEHOLDER );
 	const blockProps = useBlockProps( { className: 'fo-section' } );
+	let help = __( 'Approved: shown as written. An approved profile without a name is not shown on the site.', 'ishot-blocks' );
+	if ( ph ) {
+		help = __( 'Placeholder: the profile shows muted, with a "Placeholder profile." notice, until you approve it.', 'ishot-blocks' );
+	} else if ( pending ) {
+		help = __( 'Approved, biography still to come: the name, title and photo show as written; the biography shows the muted placeholder text with a "Placeholder biography." notice until you write one.', 'ishot-blocks' );
+	}
 
 	const picker = ( render ) => (
 		<MediaUploadCheck>
@@ -76,7 +90,7 @@ function Edit( { attributes, setAttributes } ) {
 		</MediaUploadCheck>
 	);
 	const pickLabel = photo ? __( 'Replace photo', 'ishot-blocks' ) : __( 'Choose photo', 'ishot-blocks' );
-	const text = ( key, tagName, className, value, label ) => (
+	const text = ( key, tagName, className, value, label, placeholder = label ) => (
 		<RichText
 			tagName={ tagName }
 			className={ className }
@@ -84,7 +98,7 @@ function Edit( { attributes, setAttributes } ) {
 			allowedFormats={ NO_FORMATS }
 			withoutInteractiveFormatting
 			disableLineBreaks
-			placeholder={ label }
+			placeholder={ placeholder }
 			aria-label={ label }
 			onChange={ ( next ) => setAttributes( { [ key ]: next } ) }
 		/>
@@ -101,16 +115,12 @@ function Edit( { attributes, setAttributes } ) {
 						__nextHasNoMarginBottom
 						label={ __( 'Approved', 'ishot-blocks' ) }
 						checked={ ! ph }
-						help={
-							ph
-								? __( 'Placeholder: the profile shows muted, with a "Placeholder profile." notice, until you approve it.', 'ishot-blocks' )
-								: __( 'Approved: shown as written. An approved profile without a name or biography is not shown on the site.', 'ishot-blocks' )
-						}
+						help={ help }
 						onChange={ ( approved ) => setAttributes( { status: approved ? 'approved' : 'placeholder' } ) }
 					/>
-					{ ! ph && ( ! plain( name ) || ! plain( bio ) ) && (
+					{ ! ph && ! plain( name ) && (
 						<Notice status="warning" isDismissible={ false }>
-							{ __( 'Add a name and a biography: until then this section is not shown on the site.', 'ishot-blocks' ) }
+							{ __( 'Add a name: until then this section is not shown on the site.', 'ishot-blocks' ) }
 						</Notice>
 					) }
 				</PanelBody>
@@ -146,7 +156,7 @@ function Edit( { attributes, setAttributes } ) {
 							{ text( 'name', 'h2', `ish-h3${ ph ? ' ish-placeholder' : '' }`, name, __( 'Name', 'ishot-blocks' ) ) }
 							{ text( 'title', 'p', `small${ ph ? ' ish-placeholder' : ' fo-muted' }`, title, __( 'Title', 'ishot-blocks' ) ) }
 						</div>
-						{ text( 'bio', 'p', `body-lg${ ph ? ' ish-placeholder' : '' }`, bio, __( 'Biography', 'ishot-blocks' ) ) }
+						{ text( 'bio', 'p', `body-lg${ ph || pending ? ' ish-placeholder' : '' }`, bio, __( 'Biography', 'ishot-blocks' ), pending ? BIO_PLACEHOLDER : undefined ) }
 						<span className="fo-btn fo-btn--text">
 							<RichText
 								tagName="span"
@@ -166,6 +176,15 @@ function Edit( { attributes, setAttributes } ) {
 								<p>
 									<strong>{ __( 'Placeholder profile.', 'ishot-blocks' ) }</strong>{ ' ' }
 									{ __( "The founder's photo, name, title and biography are still to be supplied.", 'ishot-blocks' ) }
+								</p>
+							</div>
+						) }
+						{ pending && (
+							<div className="fo-alert ish-alert--info ish-measure">
+								<Info />
+								<p>
+									<strong>{ __( 'Placeholder biography.', 'ishot-blocks' ) }</strong>{ ' ' }
+									{ __( "The founder's biography is still to be supplied.", 'ishot-blocks' ) }
 								</p>
 							</div>
 						) }

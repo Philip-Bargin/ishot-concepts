@@ -860,17 +860,21 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Task 2.5: the founder page holds ishot/founder with its placeholder defaults (no attribute: the prototype's
-	 * placeholder profile, sampleContent.js founderPlaceholder, with the "Placeholder profile." notice). No founder
-	 * name, title, biography or photo is written into a fixture.
+	 * Task 3.0a (D34 b): the founder page holds ishot/founder approved with the owner-supplied name, title and photo
+	 * (data.js:40-45 `founder` at eafae59; the imported photo:founder) and an empty biography, so it shows the pending-biography
+	 * state ("Placeholder biography."). No biography or other founder copy is written into the fixture.
 	 */
-	public function test_the_founder_fixture_is_the_block_with_its_placeholder_defaults(): void {
-		$this->assertSame( '<!-- wp:ishot/founder /-->', ComponentFixtures::PAGES['founder'] );
+	public function test_the_founder_fixture_is_the_pending_biography_state_with_the_imported_photo(): void {
+		$this->assertSame( '<!-- wp:ishot/founder {"status":"approved","name":"Judah Darlington Lindah","title":"Founder","bio":"","photo":{{id:founder}}} /-->', ComponentFixtures::PAGES['founder'] );
 		self::exec( 'development', true, self::LOCAL );
-		$html = do_blocks( self::page( ComponentFixtures::PARENT . '/founder' )->post_content );
-		$this->assertStringContainsString( '<h2 id="founder-title" class="ish-h3 ish-placeholder">Founder&#039;s name</h2>', $html );
-		$this->assertStringContainsString( 'Placeholder profile.', $html );
-		$this->assertStringContainsString( 'fo-img--ph', $html, 'no photo: the placeholder frame' );
+		$content = self::page( ComponentFixtures::PARENT . '/founder' )->post_content;
+		$this->assertStringContainsString( '"photo":' . $this->photos['founder'] . '}', $content, 'photo:founder resolved to its attachment id' );
+		$this->assertStringContainsString( '"bio":""', $content, 'no biography written' );
+		$html = do_blocks( $content );
+		$this->assertStringContainsString( '<h2 id="founder-title" class="ish-h3">Judah Darlington Lindah</h2>', $html );
+		$this->assertStringContainsString( 'Placeholder biography.', $html );
+		$this->assertStringNotContainsString( 'Placeholder profile.', $html );
+		$this->assertStringNotContainsString( 'fo-img--ph', $html, 'the imported photo, not the placeholder frame' );
 	}
 
 	/**

@@ -279,6 +279,32 @@ test('components: the gallery rows (Task 2.3a) compare recent work on / and the 
   assert.deepEqual(pick('portfolio-portraits'), { ...base, prototypePath: '/portfolio/portraits', prototypeRoot: gallery, wpPath: '/ishot-fixtures/portfolio-portraits/', wpRoot: gallery });
 });
 
+test('components: D19 (Task 3.0a) drops only the control landmark on the two portfolio rows; recent-work keeps none', () => {
+  for (const name of ['portfolio', 'portfolio-portraits']) {
+    const c = COMPONENTS.find((x) => x.name === name);
+    assert.deepEqual(Object.keys(c.exceptions).sort(), ['reason', 'skip'], `${name}: no styles or geometry`);
+    assert.deepEqual(c.exceptions.skip, ['control'], name);
+    assert.match(c.exceptions.reason, /^D19\./, name);
+    assert.match(c.exceptions.reason, /2026-12-16/, name);
+    assert.match(c.exceptions.reason, /R-2-11/, name);
+  }
+  assert.equal(COMPONENTS.find((x) => x.name === 'recent-work').exceptions, undefined);
+});
+
+test('compare: D19 passes 14 reference controls against 6 actual, and a chip count mismatch still fails', () => {
+  const portfolio = COMPONENTS.find((x) => x.name === 'portfolio');
+  const ref = relativeToRoot(probe(), { root: 'r', url: 'u' });
+  ref.counts = { ...ref.counts, control: 14, chip: 8 };
+  const act = structuredClone(ref);
+  act.counts.control = 6;
+  const out = compareComponent(portfolio, ref, act);
+  assert.deepEqual(out.geometryFailures, []);
+  assert.deepEqual(out.styleFailures, []);
+  assert.deepEqual(compareComponent({ name: 't' }, ref, act).geometryFailures.map((f) => [f.name, f.field]), [['control', 'count']], 'without the exception it fails');
+  act.counts.chip = 7;
+  assert.deepEqual(compareComponent(portfolio, ref, act).geometryFailures.map((f) => [f.name, f.field]), [['chip', 'count']]);
+});
+
 test("landmarks: the 'gallery' set adds the gallery's own parts to the generic component list", () => {
   const specs = componentLandmarksFor('gallery');
   const byName = Object.fromEntries(specs.map((l) => [l.name, l]));
@@ -452,26 +478,8 @@ test('components: the Task 2.5 rows compare the founder section on / and the Sha
     { task: founder.task, prototypePath: founder.prototypePath, prototypeRoot: founder.prototypeRoot, wpPath: founder.wpPath, wpRoot: founder.wpRoot, landmarks: founder.landmarks, motion: founder.motion, action: founder.action, checks: founder.checks },
     { task: '2.5', prototypePath: '/', prototypeRoot: 'main section:has(#founder-title)', wpPath: '/ishot-fixtures/founder/', wpRoot: 'main section:has(#founder-title)', landmarks: 'founder', motion: undefined, action: undefined, checks: undefined }
   );
-  // D34 (needs owner agreement): exactly the fields the two text differences (name, notice copy) move, and the name colour.
-  // Fix round 1 (review 2.5 r0 I-1): the notice is not skipped; only its y and height move (its x, width, styles and count stay gated).
-  assert.equal(founder.exceptions.skip, undefined);
-  assert.deepEqual(founder.exceptions.geometry, {
-    'component-root': ['height'],
-    split: ['height'],
-    'text-column': ['y', 'height'],
-    heading: ['y', 'height'],
-    eyebrow: ['y'],
-    button: ['y'],
-    image: ['y'],
-    'name-group': ['y', 'height'],
-    'title-line': ['y'],
-    lead: ['y'],
-    notice: ['y', 'height'],
-  });
-  for (const fields of Object.values(founder.exceptions.geometry)) assert.ok(!fields.includes('x') && !fields.includes('width'), 'every x and width stays gated');
-  assert.deepEqual(founder.exceptions.styles, { heading: ['color', 'border'] });
-  assert.match(founder.exceptions.reason, /^D34\./);
-  assert.match(founder.exceptions.reason, /owner agreement/);
+  // Task 3.0a (D34 b): the fixture shows the pending-biography state, as the reference does, so the exception is gone.
+  assert.equal(founder.exceptions, undefined);
   const share = COMPONENTS.find((x) => x.name === 'share');
   assert.ok(share);
   const root = 'main .ish-stack:has(> .ish-social)';
