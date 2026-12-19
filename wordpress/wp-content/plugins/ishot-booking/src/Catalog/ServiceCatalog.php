@@ -23,7 +23,10 @@ final class ServiceCatalog {
 				'show_in_rest' => true,
 				'rest_base'    => 'ishot-services',
 				'has_archive'  => false,
-				'rewrite'      => array( 'slug' => 'services' ),
+				'rewrite'      => array(
+					'slug'       => 'services',
+					'with_front' => false,
+				),
 				'menu_icon'    => 'dashicons-camera',
 				'supports'     => array( 'title', 'editor', 'excerpt', 'thumbnail', 'page-attributes', 'custom-fields' ),
 				// Services and prices belong to managers, not to anyone with edit_posts (authors).
