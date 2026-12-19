@@ -3,6 +3,11 @@
 // landmarks: key into landmarks.mjs (common landmarks plus that page's extras).
 // gate: optional, default true. gate: false = review-only: geometry (A) and style (C) results are reported
 //   but do not fail the run; the state needs the owner's manual visual review (plan §5.3).
+// exceptions: optional (Task 3.0b, R-3-7), the component fields of components.mjs { skip?, styles?, geometry?, reason }
+//   plus rebase?: { landmark, contains }. Prototype landmarks at or below the bottom of `landmark` (e.g. 'section[3]')
+//   are compared with y shifted by its height difference (WordPress minus prototype) and its own height is excluded;
+//   the capture fails unless `landmark` contains the `contains` selector. Each needs a reason and owner agreement in
+//   the Stage 3 pack; compare-report.html lists every applied exception with its reason.
 import { categories } from '../../src/data.js';
 import { projects, posts, sampleBookings } from '../../src/prototype/sampleContent.js';
 

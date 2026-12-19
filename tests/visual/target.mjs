@@ -20,3 +20,17 @@ export const ACTIVE_COMPONENTS = selectComponents(COMPONENTS, process.env.VISUAL
 export const pathFor = (route) => (IS_WP ? route.wpPath : route.prototypePath);
 /** A component's URL path and root selector on the current target. */
 export const componentTarget = (c) => (IS_WP ? { path: c.wpPath, root: c.wpRoot } : { path: c.prototypePath, root: c.prototypeRoot });
+
+export const FIXTURES_HINT = 'run component-fixtures-dev.php and page-fixtures-dev.php first';
+
+/**
+ * Preflight (Task 3.0b): a full-scope WordPress run that includes a gated state compares real pages, which need the
+ * dev fixture data (plan Stage 3 page gate). Fails fast when /ishot-fixtures/ answers 404. Frame and component scope,
+ * review-only states and the prototype target are not checked: { checked: false }.
+ */
+export async function assertFixturesPresent({ isWp = IS_WP, scope = SCOPE, routes = ACTIVE_ROUTES, baseUrl = BASE_URL, fetchImpl = globalThis.fetch } = {}) {
+  if (!isWp || scope !== 'full' || !routes.some((r) => r.gate !== false)) return { checked: false };
+  const { status } = await fetchImpl(`${baseUrl}/ishot-fixtures/`, { redirect: 'manual' });
+  if (status === 404) throw new Error(`${baseUrl}/ishot-fixtures/ answers 404: ${FIXTURES_HINT}`);
+  return { checked: true, status };
+}

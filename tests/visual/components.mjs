@@ -17,10 +17,11 @@
 //   exceptions     optional { skip?: landmark names, styles?: { landmark: [properties] },
 //                  geometry?: { landmark: [x|y|width|height] }, reason } — each one needs the owner's agreement in
 //                  the Stage 2 review pack. `geometry` drops single fields of one landmark from check A only.
+//                  The same fields (plus rebase) are accepted by routes.mjs entries; compare.mjs applies both.
 // Geometry is measured relative to the root (components.mjs relativeToRoot): the root keeps its absolute x and
 // width (container alignment is still checked) and its height; its page y is ignored (E-1 page lengths).
 // Entries are added by the task that builds the component.
-import { compareGeometry, compareRegions, compareStyles, countMismatches, TOLERANCE } from './compare.mjs';
+import { applyExceptions, compareGeometry, compareRegions, compareStyles, countMismatches, dropGeometryFields, TOLERANCE } from './compare.mjs';
 
 // D19: the portfolio filter chips are links in WordPress (ruling R-2-11) and buttons in the prototype.
 const CHIP_LINKS = {
@@ -241,7 +242,6 @@ export const ACTIONS = {
 export const componentKey = (name, width, theme) => `component.${name}@${width}@${theme}`;
 
 const r2 = (n) => Math.round(n * 100) / 100;
-const baseName = (name) => name.replace(/\[\d+\]$/, '');
 
 /**
  * Turns a raw component probe (absolute page boxes, geometry.mjs probeLandmarks with a root) into the compared
@@ -264,24 +264,6 @@ export function relativeToRoot(raw, { root, url }) {
 /** The screenshot is clipped to the root's box, so for region crops the root starts at x 0 as well. */
 export const regionGeometry = (geometry) => geometry.map((l) => (l.name === ROOT ? { ...l, x: 0 } : l));
 
-/** Applies exceptions.skip (whole landmarks) and exceptions.styles (single properties of one landmark). */
-function applyExceptions(state, exceptions = {}) {
-  const skip = new Set(exceptions.skip ?? []);
-  const dropProps = exceptions.styles ?? {};
-  const keep = (name) => !skip.has(baseName(name));
-  return {
-    ...state,
-    geometry: state.geometry.filter((l) => keep(l.name)),
-    styles: state.styles
-      .filter((s) => keep(s.name))
-      .map((s) => {
-        const drop = dropProps[baseName(s.name)];
-        return drop ? { ...s, styles: Object.fromEntries(Object.entries(s.styles).filter(([p]) => !drop.includes(p))) } : s;
-      }),
-    counts: Object.fromEntries(Object.entries(state.counts ?? {}).filter(([name]) => keep(name))),
-  };
-}
-
 /**
  * Compares a component reference with an actual capture under the entry's checks and exceptions.
  * Returns the compare.mjs result shape, so the report and evaluateGate work unchanged.
@@ -293,10 +275,9 @@ export function compareComponent(component, ref, actual, opts = {}) {
   const b = applyExceptions(actual, component.exceptions);
   const mismatches = countMismatches(a, b);
   const skip = new Set(mismatches.map((m) => m.name));
-  const dropFields = component.exceptions?.geometry ?? {};
   const geometryFailures = [
     ...mismatches,
-    ...(checks.includes('A') ? compareGeometry(a.geometry, b.geometry, tolerance, skip) : []).filter((f) => !(dropFields[baseName(f.name)] ?? []).includes(f.field)),
+    ...dropGeometryFields(checks.includes('A') ? compareGeometry(a.geometry, b.geometry, tolerance, skip) : [], component.exceptions?.geometry),
   ];
   const styleFailures = checks.includes('C') ? compareStyles(a.styles, b.styles, skip) : [];
   const havePngs = Boolean(ref.png && actual.png);

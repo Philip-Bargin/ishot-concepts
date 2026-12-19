@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
-import { compareStates, evaluateGate, flaggedRegions, regionsGate } from './compare.mjs';
+import { compareStates, evaluateGate, flaggedRegions, regionsGate, renderReport, resolveRebase } from './compare.mjs';
+import { ROUTES } from './routes.mjs';
 
 const lm = (over = {}) => ({ name: 'card[0]', x: 20, y: 100, width: 100, height: 60, ...over });
 const st = (over = {}) => ({
@@ -188,4 +189,119 @@ test('regionsGate: only gated prototype states fail on flagged regions; the wp t
   assert.equal(regionsGate({ gate: false, target: 'prototype' }), false);
   assert.equal(regionsGate({ gate: true, target: 'wp' }), false);
   assert.equal(regionsGate({ gate: false, target: 'wp' }), false);
+});
+
+// ---- Task 3.0b: page-level exceptions (R-3-7): the component exception fields plus rebase ----
+
+// A page: a section that WordPress renders 40 px taller, a heading inside it, and a later landmark below it.
+const page = (sectionHeight, laterY, extra = {}) => ({
+  png: null,
+  geometry: [
+    lm({ name: 'section[0]', x: 0, y: 200, width: 400, height: 300 + sectionHeight }),
+    lm({ name: 'heading[0]', x: 20, y: 220, width: 200, height: 40, text: true }),
+    lm({ name: 'footer', x: 0, y: laterY, width: 400, height: 120 }),
+  ],
+  styles: [st({ name: 'section[0]' }), st({ name: 'heading[0]' }), st({ name: 'footer' })],
+  counts: { section: 1, heading: 1, footer: 1 },
+  ...extra,
+});
+const REBASE = { skip: [], reason: 'test: the testimonials notice', rebase: { landmark: 'section[0]', contains: '#t-title' } };
+
+test('rebase: a section 40 px taller moves a later landmark to y + 40, which passes; y + 43 fails', () => {
+  const ref = page(0, 500);
+  const pass = compareStates(ref, page(40, 540), { exceptions: REBASE });
+  assert.deepEqual(pass.geometryFailures, [], 'the later landmark is compared at y + 40 and the section height is excluded');
+  assert.deepEqual(pass.rebase, { landmark: 'section[0]', contains: '#t-title', bottom: 500, delta: 40 });
+  const fail = compareStates(ref, page(40, 543), { exceptions: REBASE });
+  assert.deepEqual(fail.geometryFailures.map((f) => [f.name, f.field, f.expected, f.actual]), [['footer', 'y', 540, 543]]);
+  // without the exception the same pair fails on the section height and the footer y
+  const plain = compareStates(ref, page(40, 540));
+  assert.deepEqual(plain.geometryFailures.map((f) => [f.name, f.field]), [['section[0]', 'height'], ['footer', 'y']]);
+});
+
+test('rebase: landmarks above the bottom of the rebased landmark are not shifted, and only its height is excluded', () => {
+  const ref = page(0, 500);
+  const moved = page(40, 540);
+  moved.geometry[0] = { ...moved.geometry[0], y: 203 }; // the section itself moved: still a failure
+  moved.geometry[1] = { ...moved.geometry[1], y: 260 }; // inside the section, above its bottom: compared unshifted
+  const r = compareStates(ref, moved, { exceptions: REBASE });
+  assert.deepEqual(r.geometryFailures.map((f) => [f.name, f.field]), [['section[0]', 'y'], ['heading[0]', 'y']]);
+});
+
+test('rebase: a landmark that does not contain the `contains` selector on either side throws', () => {
+  const ok = { landmark: 'section[0]', contains: '#t-title', contained: true };
+  const bad = { ...ok, contained: false };
+  assert.throws(() => compareStates(page(0, 500, { rebaseCheck: bad }), page(40, 540, { rebaseCheck: ok }), { exceptions: REBASE }), /does not contain "#t-title"/);
+  assert.throws(() => compareStates(page(0, 500, { rebaseCheck: ok }), page(40, 540, { rebaseCheck: bad }), { exceptions: REBASE }), /does not contain "#t-title"/);
+  // a check recorded for another landmark is a mismatch too
+  assert.throws(() => compareStates(page(0, 500), page(40, 540, { rebaseCheck: { ...ok, landmark: 'section[1]' } }), { exceptions: REBASE }), /section\[1\]/);
+  // the landmark itself missing on one side
+  const noSection = page(40, 540);
+  noSection.geometry = noSection.geometry.slice(1);
+  assert.throws(() => compareStates(page(0, 500), noSection, { exceptions: REBASE }), /rebase landmark "section\[0\]" not found/i);
+  assert.doesNotThrow(() => compareStates(page(0, 500, { rebaseCheck: ok }), page(40, 540, { rebaseCheck: ok }), { exceptions: REBASE }));
+});
+
+test('rebase: a shift resolved on the full states is used as given (frame scope filters the section out)', () => {
+  const ref = page(0, 500);
+  const act = page(40, 540);
+  const shift = resolveRebase(ref, act, REBASE.rebase);
+  assert.deepEqual(shift, { landmark: 'section[0]', contains: '#t-title', bottom: 500, delta: 40 });
+  const onlyFooter = (s) => ({ ...s, geometry: s.geometry.filter((l) => l.name === 'footer'), styles: s.styles.filter((x) => x.name === 'footer'), counts: { footer: 1 } });
+  const r = compareStates(onlyFooter(ref), onlyFooter(act), { exceptions: REBASE, rebaseShift: shift });
+  assert.deepEqual(r.geometryFailures, []);
+});
+
+test('page exceptions: skip, styles and geometry behave as on components', () => {
+  const ref = page(0, 500);
+  const act = page(0, 500);
+  act.geometry[1] = { ...act.geometry[1], width: 260 };
+  act.styles[2] = st({ name: 'footer', styles: { 'font-size': '16px', color: 'rgb(9, 9, 9)', padding: '8px 8px 8px 8px' } });
+  act.geometry[0] = { ...act.geometry[0], height: 330 };
+  const failing = compareStates(ref, act);
+  assert.equal(failing.geometryFailures.length, 2);
+  assert.equal(failing.styleFailures.length, 1);
+  const r = compareStates(ref, act, { exceptions: { skip: ['heading'], styles: { footer: ['color'] }, geometry: { section: ['height'] }, reason: 'test' } });
+  assert.deepEqual(r.geometryFailures, []);
+  assert.deepEqual(r.styleFailures, []);
+  assert.equal(r.exceptions.reason, 'test');
+  assert.equal(r.rebase, null);
+});
+
+test('page exceptions: with no exceptions the output is identical to before', () => {
+  const png = makePng(400, 700, (x, y) => [x % 256, y % 256, 90]);
+  const ref = page(0, 500, { png });
+  const act = page(40, 543, { png });
+  const before = compareStates(ref, act);
+  assert.deepEqual(Object.keys(before), ['geometryFailures', 'styleFailures', 'regionDiffs', 'regionStatus', 'regionNote']);
+  assert.deepEqual(compareStates(ref, act, {}), before);
+  assert.deepEqual(compareStates(ref, act, { exceptions: undefined }), before);
+  assert.deepEqual(compareStates(ref, act, { exceptions: null }), before);
+});
+
+test('report: every applied exception is listed with its reason', () => {
+  const result = compareStates(page(0, 500), page(40, 540), { exceptions: { ...REBASE, skip: ['notice'], styles: { quote: ['color'] }, geometry: { main: ['height'] } } });
+  const html = renderReport([{ key: 'home@1440@dark', refImage: 'r.png', actualImage: 'a.png', gate: true, ...result }]);
+  assert.match(html, /Exceptions applied/);
+  assert.match(html, /test: the testimonials notice/);
+  assert.match(html, /skip: notice/);
+  assert.match(html, /styles \(C\) quote: color/);
+  assert.match(html, /geometry \(A\) main: height/);
+  assert.match(html, /rebase below section\[0\] \(contains #t-title\): y at or below 500 shifted by 40 px/);
+  // a state without exceptions has no such list
+  assert.doesNotMatch(renderReport([{ key: 'k', refImage: 'r', actualImage: 'a', ...compareStates(page(0, 500), page(0, 500)) }]), /Exceptions applied/);
+});
+
+test('ROUTES: every route exception has a reason, known fields and a complete rebase', () => {
+  const fields = ['skip', 'styles', 'geometry', 'reason', 'rebase'];
+  for (const route of ROUTES) {
+    if (route.exceptions === undefined) continue;
+    const ex = route.exceptions;
+    assert.ok(typeof ex.reason === 'string' && ex.reason.trim() !== '', `${route.name}: an exception needs a reason`);
+    assert.deepEqual(Object.keys(ex).filter((k) => !fields.includes(k)), [], `${route.name}: unknown exception fields`);
+    if (ex.rebase) {
+      assert.match(ex.rebase.landmark, /^[a-z-]+(\[\d+\])?$/, `${route.name}: rebase.landmark is a landmark name`);
+      assert.ok(typeof ex.rebase.contains === 'string' && ex.rebase.contains !== '', `${route.name}: rebase.contains is a selector`);
+    }
+  }
 });

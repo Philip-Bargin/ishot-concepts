@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { FREEZE_CSS, applyMasks, assertFrozen, contextOptions, initScript, openState, waitForAnimations } from './capture.mjs';
+import { FREEZE_CSS, applyMasks, assertFrozen, checkRebase, contextOptions, initScript, openState, waitForAnimations } from './capture.mjs';
+import { landmarksFor } from './landmarks.mjs';
 
 // A stand-in for a Playwright page that records the calls applyMasks makes.
 function fakePage({ paintDelay = 20 } = {}) {
@@ -147,4 +148,23 @@ test('freeze: openState refuses a page without the freeze stylesheet', async () 
     $$eval: async () => [],
   };
   await assert.rejects(openState(page, { url: 'http://wp/', width: 375, theme: 'light' }), /Freeze stylesheet missing at http:\/\/wp\//);
+});
+
+// Task 3.0b (R-3-7): a route's rebase landmark must contain its `contains` selector, or the capture fails.
+test('rebase: checkRebase finds the named landmark and fails the capture when it lacks the `contains` selector', { timeout: 60000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const html = `<!doctype html><main><section style="height:50px"><h2>a</h2></section><section hidden><h2 id="t">hidden</h2></section>
+      <section style="height:80px"><h2 id="t-title">b</h2></section></main>`;
+    await page.goto(`data:text/html,${encodeURIComponent(html)}`);
+    const specs = landmarksFor('page');
+    // the hidden section is not rendered, so it is not counted: section[1] is the third element
+    assert.deepEqual(await checkRebase(page, specs, { landmark: 'section[1]', contains: '#t-title' }, 'data:'), { landmark: 'section[1]', contains: '#t-title', contained: true });
+    await assert.rejects(checkRebase(page, specs, { landmark: 'section[0]', contains: '#t-title' }, 'data:'), /Rebase landmark "section\[0\]" does not contain "#t-title" at data:/);
+    await assert.rejects(checkRebase(page, specs, { landmark: 'section[5]', contains: '#t-title' }, 'data:'), /does not contain/);
+    await assert.rejects(checkRebase(page, specs, { landmark: 'nonsense[0]', contains: '#t-title' }, 'data:'), /no landmark spec "nonsense"/);
+  } finally {
+    await browser.close();
+  }
 });

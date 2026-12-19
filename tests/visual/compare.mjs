@@ -14,6 +14,7 @@ export const PIXEL_THRESHOLD = 0.1; // pixelmatch colour threshold (anti-aliasin
 export const REGION_FLAG_RATIO = 0.01; // over 1 % of pixels flags a region for manual review
 
 const baseName = (name) => name.replace(/\[\d+\]$/, '');
+const r2 = (n) => Math.round(n * 100) / 100;
 
 function countsOf(state) {
   if (state.counts) return state.counts;
@@ -121,21 +122,80 @@ export function compareRegions(refPng, actualPng, refGeometry, actualGeometry, s
   return diffs;
 }
 
+/** Applies exceptions.skip (whole landmarks) and exceptions.styles (single properties of one landmark) to one side. */
+export function applyExceptions(state, exceptions = {}) {
+  const skip = new Set(exceptions.skip ?? []);
+  const dropProps = exceptions.styles ?? {};
+  const keep = (name) => !skip.has(baseName(name));
+  return {
+    ...state,
+    geometry: state.geometry.filter((l) => keep(l.name)),
+    styles: state.styles
+      .filter((s) => keep(s.name))
+      .map((s) => {
+        const drop = dropProps[baseName(s.name)];
+        return drop ? { ...s, styles: Object.fromEntries(Object.entries(s.styles).filter(([p]) => !drop.includes(p))) } : s;
+      }),
+    counts: Object.fromEntries(Object.entries(state.counts ?? {}).filter(([name]) => keep(name))),
+  };
+}
+
+/** Drops the check A failures named by exceptions.geometry ({ landmark base name: [x|y|width|height] }). */
+export const dropGeometryFields = (failures, fields = {}) => failures.filter((f) => !(fields[baseName(f.name)] ?? []).includes(f.field));
+
+/**
+ * Route exceptions.rebase (R-3-7): { landmark, contains }. Resolved on the full states (before any scope filter):
+ * the landmark must exist on both sides, and a capture-time check (capture.mjs checkRebase, recorded as
+ * `rebaseCheck`) must say it contains the `contains` selector on each side that carries one. Returns
+ * { landmark, contains, bottom: its prototype bottom, delta: WordPress height minus prototype height }.
+ */
+export function resolveRebase(ref, actual, rebase) {
+  const { landmark, contains } = rebase;
+  for (const [side, state] of [['reference', ref], ['actual', actual]]) {
+    const check = state.rebaseCheck;
+    if (!check) continue;
+    if (check.landmark !== landmark || check.contains !== contains) {
+      throw new Error(`Rebase check on the ${side} side was made for "${check.landmark}" / "${check.contains}", not "${landmark}" / "${contains}"`);
+    }
+    if (!check.contained) throw new Error(`Rebase landmark "${landmark}" does not contain "${contains}" on the ${side} side`);
+  }
+  const a = ref.geometry.find((l) => l.name === landmark);
+  const b = actual.geometry.find((l) => l.name === landmark);
+  if (!a || !b) throw new Error(`Rebase landmark "${landmark}" not found on the ${a ? 'actual' : 'reference'} side`);
+  return { landmark, contains, bottom: r2(a.y + a.height), delta: r2(b.height - a.height) };
+}
+
+/** Prototype landmarks at or below the rebased landmark's bottom, with y moved by its height difference (check A only). */
+const rebaseGeometry = (geometry, shift) => geometry.map((l) => (l.y >= shift.bottom ? { ...l, y: r2(l.y + shift.delta) } : l));
+
+/**
+ * opts.exceptions: a route's { skip?, styles?, geometry?, reason, rebase? } (routes.mjs), the component fields plus
+ * rebase. opts.rebaseShift: a resolveRebase result computed on the unfiltered states (frame scope drops the rebased
+ * landmark); without it the shift is resolved on the states given. With no exceptions the result is unchanged.
+ */
 export function compareStates(ref, actual, opts = {}) {
   const tolerance = { ...TOLERANCE, ...(opts.tolerance ?? {}) };
-  const mismatches = countMismatches(ref, actual);
+  const exceptions = opts.exceptions ?? null;
+  const shift = exceptions?.rebase ? opts.rebaseShift ?? resolveRebase(ref, actual, exceptions.rebase) : null;
+  const a = exceptions ? applyExceptions(ref, exceptions) : ref;
+  const b = exceptions ? applyExceptions(actual, exceptions) : actual;
+  const mismatches = countMismatches(a, b);
   const skip = new Set(mismatches.map((m) => m.name));
-  const geometryFailures = [...mismatches, ...compareGeometry(ref.geometry, actual.geometry, tolerance, skip)];
-  const styleFailures = compareStyles(ref.styles, actual.styles, skip);
+  let geometry = compareGeometry(shift ? rebaseGeometry(a.geometry, shift) : a.geometry, b.geometry, tolerance, skip);
+  if (exceptions) geometry = dropGeometryFields(geometry, exceptions.geometry);
+  if (shift) geometry = geometry.filter((f) => !(f.name === shift.landmark && f.field === 'height'));
+  const geometryFailures = [...mismatches, ...geometry];
+  const styleFailures = compareStyles(a.styles, b.styles, skip);
   const havePngs = Boolean(ref.png && actual.png);
-  return {
+  const result = {
     geometryFailures,
     styleFailures,
-    regionDiffs: havePngs ? compareRegions(ref.png, actual.png, ref.geometry, actual.geometry, skip) : [],
+    regionDiffs: havePngs ? compareRegions(ref.png, actual.png, a.geometry, b.geometry, skip) : [],
     // never silent: 'not-run' means no pixel comparison happened for this state
     regionStatus: havePngs ? 'compared' : 'not-run',
     regionNote: havePngs ? undefined : ref.regionNote ?? 'reference or actual PNG missing',
   };
+  return exceptions ? { ...result, exceptions, rebase: shift } : result;
 }
 
 /**
@@ -178,12 +238,33 @@ export function componentReferenceFingerprint(componentsFile) {
   return crypto.createHash('sha256').update(fs.readFileSync(componentsFile)).digest('hex');
 }
 
+/** The applied exceptions of a result (route or component) as report lines; [] when it has none. */
+export function exceptionLines(exceptions, shift = null) {
+  if (!exceptions) return [];
+  const lines = [];
+  if (exceptions.skip?.length) lines.push(`skip: ${exceptions.skip.join(', ')}`);
+  for (const [name, props] of Object.entries(exceptions.styles ?? {})) lines.push(`styles (C) ${name}: ${props.join(', ')}`);
+  for (const [name, fields] of Object.entries(exceptions.geometry ?? {})) lines.push(`geometry (A) ${name}: ${fields.join(', ')}`);
+  if (exceptions.rebase) {
+    const { landmark, contains } = exceptions.rebase;
+    const moved = shift ? `: y at or below ${shift.bottom} shifted by ${shift.delta} px, its height excluded` : '';
+    lines.push(`rebase below ${landmark} (contains ${contains})${moved}`);
+  }
+  return lines;
+}
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /**
  * HTML side-by-side report. entries: [{ key, refImage, actualImage, geometryFailures, styleFailures,
  * regionDiffs, regionStatus, regionNote, gate }]. Image paths are relative to the report file.
  */
+const exceptionsHtml = (e) => {
+  const lines = exceptionLines(e.exceptions, e.rebase ?? null);
+  if (!e.exceptions) return '';
+  return `<h4>Exceptions applied (${lines.length})</h4><p>Reason: ${esc(e.exceptions.reason ?? '(none given)')}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+};
+
 export function renderReport(entries) {
   const rows = entries
     .map((e) => {
@@ -202,6 +283,7 @@ ${list('Geometry failures', e.geometryFailures, (f) => `${f.name} ${f.field}: ex
 ${list('Style failures', e.styleFailures, (f) => `${f.name} ${f.property}: expected ${f.expected}, got ${f.actual}`)}
 ${list('Alignment failures', alignment, (f) => `${f.name} ${f.field} vs ${f.against}: expected ${f.expected}, got ${f.actual}`)}
 ${list('Regions over 1 %', flagged, (r) => `${r.name}: ${(r.ratio * 100).toFixed(2)} %`)}
+${exceptionsHtml(e)}
 <div class="pair"><figure><figcaption>Reference</figcaption><img loading="lazy" src="${esc(e.refImage)}"></figure>
 <figure><figcaption>Actual</figcaption><img loading="lazy" src="${esc(e.actualImage)}"></figure>
 <figure><figcaption>Overlay (50 % blend)</figcaption><div class="overlay"><img loading="lazy" src="${esc(e.refImage)}"><img loading="lazy" src="${esc(e.actualImage)}"></div></figure></div></section>`;

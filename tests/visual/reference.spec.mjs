@@ -9,10 +9,10 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { captureState, contextOptions, THEMES, VIEWPORTS } from './capture.mjs';
 import { ALIGNMENT_STATES, checkAlignment } from './alignment.mjs';
-import { compareStates, evaluateGate, flaggedRegions, referenceFingerprint, regionsGate } from './compare.mjs';
+import { compareStates, evaluateGate, flaggedRegions, referenceFingerprint, regionsGate, resolveRebase } from './compare.mjs';
 import { assertPrototypeIntegrity } from './integrity.mjs';
 import { filterByScope } from './scope.mjs';
-import { ACTIVE_ROUTES, BASE_URL, IS_WP, SCOPE, TARGET, pathFor } from './target.mjs';
+import { ACTIVE_ROUTES, BASE_URL, IS_WP, SCOPE, TARGET, assertFixturesPresent, pathFor } from './target.mjs';
 
 const OUT = path.resolve('tests/visual/.output');
 const REF_DIR = path.resolve('tests/visual/reference');
@@ -38,15 +38,17 @@ if (MODE === 'check' && !regions.ok) console.warn(`WARNING: region comparison wi
 
 const keyOf = (name, width, theme) => `${name}@${width}@${theme}`;
 
-test.beforeAll(() => {
+test.beforeAll(async () => {
   assertPrototypeIntegrity();
+  // full-scope WordPress runs need the fixture data on the dev site (fails fast with what to run)
+  if (SCOPE !== 'component') await assertFixturesPresent();
 });
 
 async function capture(browser, route, width, theme) {
   const context = await browser.newContext(contextOptions(width));
   try {
     const page = await context.newPage();
-    return await captureState(page, { url: `${BASE_URL}${pathFor(route)}`, width, theme, landmarks: route.landmarks, requireLandmarks: !IS_WP });
+    return await captureState(page, { url: `${BASE_URL}${pathFor(route)}`, width, theme, landmarks: route.landmarks, requireLandmarks: !IS_WP, rebase: route.exceptions?.rebase ?? null });
   } finally {
     await context.close();
   }
@@ -91,12 +93,17 @@ for (const route of PAGE_ROUTES) {
         };
         // Alignment reads the unfiltered geometry (container-edge is not a frame landmark); scope filters both sides.
         const alignmentFailures = IS_WP && ALIGNMENT_STATES.includes(route.name) ? checkAlignment(fullRef.geometry, shot.geometry) : [];
-        const result = { ...compareStates(filterByScope(fullRef, SCOPE), filterByScope(shot, SCOPE)), alignmentFailures };
+        // Route exceptions (R-3-7): the rebase shift is resolved on the unfiltered states (frame scope drops its landmark).
+        const exceptions = route.exceptions ?? null;
+        const rebaseShift = exceptions?.rebase ? resolveRebase(fullRef, shot, exceptions.rebase) : undefined;
+        const compared = compareStates(filterByScope(fullRef, SCOPE), filterByScope(shot, SCOPE), { exceptions, rebaseShift });
+        const result = { ...compared, alignmentFailures };
         const gate = evaluateGate(result, { gate: route.gate !== false });
         fs.mkdirSync(path.join(OUT, 'current'), { recursive: true });
         fs.writeFileSync(path.join(OUT, 'current', `${key}.png`), shot.png);
         fs.writeFileSync(path.join(OUT, 'current', `${key}.result.json`), JSON.stringify({ key, gate: route.gate !== false, ...result }));
         if (result.regionStatus !== 'compared') testInfo.annotations.push({ type: 'warning', description: `region comparison not run: ${result.regionNote}` });
+        if (exceptions) testInfo.annotations.push({ type: 'exception', description: `needs owner agreement: ${exceptions.reason}` });
         if (gate.reviewOnly) testInfo.annotations.push({ type: 'review-only', description: 'gate: false, needs the owner manual review' });
         if (!gate.pass) {
           expect(result.geometryFailures, 'geometry').toEqual([]);

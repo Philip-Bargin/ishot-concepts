@@ -1,5 +1,5 @@
 // Controlled rendering (plan §5.1). One capture = one page state at one width and theme.
-//   captureState(page, { url, width, theme, landmarks?, masks? }) -> { png, geometry, styles }
+//   captureState(page, { url, width, theme, landmarks?, masks?, rebase? }) -> { png, geometry, styles, counts, rebaseCheck? }
 //   captureComponent(page, { url, width, theme, root, landmarks?, action?, styleProps?, motion? }) -> { png, geometry, styles, counts }
 // Every capture uses reduced motion, except a component entry with `motion: true` (a state visitors without reduced
 // motion see, such as the marquee's toggle); its action then holds the page still (components.mjs ACTIONS).
@@ -115,30 +115,96 @@ export async function assertFrozen(page, url) {
   if (!present) throw new Error(`Freeze stylesheet missing at ${url}`);
 }
 
+export const SETTLE_IMAGES_TIMEOUT_MS = 10_000;
+
+/**
+ * Task 3.0b (N-2). Brings the root (or the document) into view, makes every img inside it eager, and waits until each
+ * has loaded with naturalWidth > 0 or errored, then decodes it (decode errors are recorded, not thrown) and lets two
+ * animation frames pass. The scroll position is put back before the frames, so the capture is otherwise unchanged.
+ * Resolves { settled, failed: [src of each image that errored or did not decode] }; rejects with
+ * "images not settled: {src list}" when images are still loading after the timeout (10 s).
+ */
+export async function settleImages(page, rootSelector = null, { timeoutMs = SETTLE_IMAGES_TIMEOUT_MS } = {}) {
+  const out = await page.evaluate(
+    async ({ selector, timeout }) => {
+      const root = selector ? document.querySelector(selector) : document.documentElement;
+      if (!root) return { missingRoot: true };
+      const back = [window.scrollX, window.scrollY];
+      root.scrollIntoView({ block: 'start' });
+      const imgs = [...root.querySelectorAll('img')];
+      imgs.forEach((img) => {
+        img.loading = 'eager';
+      });
+      const pending = new Set(imgs);
+      const failed = [];
+      let settled = 0;
+      const one = async (img) => {
+        if (!img.complete) await new Promise((r) => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); });
+        let ok = img.naturalWidth > 0;
+        if (ok) ok = await img.decode().then(() => true, () => false);
+        pending.delete(img);
+        if (ok) settled += 1;
+        else failed.push(img.currentSrc || img.src);
+      };
+      let timer;
+      const timedOut = await Promise.race([
+        Promise.all(imgs.map(one)).then(() => false),
+        new Promise((r) => { timer = setTimeout(() => r(true), timeout); }),
+      ]);
+      clearTimeout(timer);
+      if (timedOut) return { pending: [...pending].map((img) => img.currentSrc || img.src) };
+      window.scrollTo(back[0], back[1]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { settled, failed };
+    },
+    { selector: rootSelector, timeout: timeoutMs }
+  );
+  if (out.missingRoot) throw new Error(`settleImages: root "${rootSelector}" not found`);
+  if (out.pending) throw new Error(`images not settled: ${out.pending.join(', ')}`);
+  return out;
+}
+
 async function settle(page, viewportHeight) {
+  // scroll through so lazy images and observers fire
   await page.evaluate(async (step) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    // scroll through so lazy images and observers fire, then force every image eager and decode it
     for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
       window.scrollTo(0, y);
       await sleep(40);
     }
     window.scrollTo(0, document.documentElement.scrollHeight);
-    const imgs = [...document.images];
-    imgs.forEach((img) => {
-      img.loading = 'eager';
-    });
-    await Promise.all(
-      imgs.map(async (img) => {
-        if (!img.complete) await new Promise((r) => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); });
-        await img.decode().catch(() => {});
-      })
-    );
+  }, viewportHeight);
+  await settleImages(page);
+  await page.evaluate(async () => {
     await document.fonts.ready;
     window.scrollTo(0, 0);
     document.activeElement?.blur?.();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }, viewportHeight);
+  });
+}
+
+/**
+ * Task 3.0b (R-3-7): a route's exceptions.rebase names a landmark (e.g. section[3]) that must contain the `contains`
+ * selector, on whichever side is being captured. The landmark is found the way probeLandmarks names it (rendered
+ * matches of its spec, in order). Returns the check, recorded on the capture as `rebaseCheck`; throws when it fails.
+ */
+export async function checkRebase(page, specs, { landmark, contains }, url) {
+  const [, base, index] = landmark.match(/^(.+?)(?:\[(\d+)\])?$/);
+  const spec = specs.find((s) => s.name === base);
+  if (!spec) throw new Error(`Rebase landmark "${landmark}": no landmark spec "${base}" at ${url}`);
+  const contained = await page.evaluate(
+    ({ selector, all, i, inner }) => {
+      const rendered = [...document.querySelectorAll(selector)].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width !== 0 || r.height !== 0;
+      });
+      const el = all ? rendered[i] : rendered[0];
+      return Boolean(el && el.querySelector(inner));
+    },
+    { selector: spec.selector, all: spec.all, i: Number(index ?? 0), inner: contains }
+  );
+  if (!contained) throw new Error(`Rebase landmark "${landmark}" does not contain "${contains}" at ${url}`);
+  return { landmark, contains, contained };
 }
 
 /** Controlled rendering up to a settled page: viewport, media, fixed clock, theme, freeze stylesheet, load. */
@@ -166,7 +232,7 @@ export async function openState(page, { url, width, theme, motion = false }) {
  * requireLandmarks: false for the WordPress target, where a missing landmark is a comparison failure
  * (count mismatch) and must be reported, not thrown.
  */
-export async function captureState(page, { url, width, theme, landmarks = 'common', masks = MASKS, requireLandmarks = true }) {
+export async function captureState(page, { url, width, theme, landmarks = 'common', masks = MASKS, requireLandmarks = true, rebase = null }) {
   const viewport = await openState(page, { url, width, theme });
 
   await settle(page, viewport.height);
@@ -174,10 +240,11 @@ export async function captureState(page, { url, width, theme, landmarks = 'commo
   const { geometry, styles, counts } = await probeLandmarks(page, specs);
   const absent = findMissingRequired(specs, counts);
   if (requireLandmarks && absent.length) throw new Error(`Required landmarks not found at ${url} (${width}px, ${theme}): ${absent.join(', ')}`);
+  const rebaseCheck = rebase ? await checkRebase(page, specs, rebase, url) : null;
   await applyMasks(page, masks);
   await page.mouse.move(0, 0);
   const png = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
-  return { png, geometry, styles, counts };
+  return rebaseCheck ? { png, geometry, styles, counts, rebaseCheck } : { png, geometry, styles, counts };
 }
 
 /**
@@ -198,6 +265,7 @@ export async function captureComponent(page, { url, width, theme, root, landmark
   const state = relativeToRoot(raw, { root, url });
   await applyMasks(page, masks);
   await page.mouse.move(0, 0);
+  await settleImages(page, root);
   const { x, y, width: w, height: h } = raw.root;
   const png = await page.screenshot({ fullPage: true, clip: { x, y, width: w, height: h }, animations: 'disabled', caret: 'hide' });
   return { png, ...state };
