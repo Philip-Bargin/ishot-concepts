@@ -147,7 +147,7 @@ export const dropGeometryFields = (failures, fields = {}) => failures.filter((f)
  * Route exceptions.rebase (R-3-7): { landmark, contains }. Resolved on the full states (before any scope filter):
  * the landmark must exist on both sides, and a capture-time check (capture.mjs checkRebase, recorded as
  * `rebaseCheck`) must say it contains the `contains` selector on each side that carries one. Returns
- * { landmark, contains, bottom: its prototype bottom, delta: WordPress height minus prototype height }.
+ * { landmark, contains, top / bottom: its prototype top and bottom, delta: WordPress height minus prototype height }.
  */
 export function resolveRebase(ref, actual, rebase) {
   const { landmark, contains } = rebase;
@@ -162,11 +162,21 @@ export function resolveRebase(ref, actual, rebase) {
   const a = ref.geometry.find((l) => l.name === landmark);
   const b = actual.geometry.find((l) => l.name === landmark);
   if (!a || !b) throw new Error(`Rebase landmark "${landmark}" not found on the ${a ? 'actual' : 'reference'} side`);
-  return { landmark, contains, bottom: r2(a.y + a.height), delta: r2(b.height - a.height) };
+  return { landmark, contains, top: r2(a.y), bottom: r2(a.y + a.height), delta: r2(b.height - a.height) };
 }
 
 /** Prototype landmarks at or below the rebased landmark's bottom, with y moved by its height difference (check A only). */
 const rebaseGeometry = (geometry, shift) => geometry.map((l) => (l.y >= shift.bottom ? { ...l, y: r2(l.y + shift.delta) } : l));
+
+/**
+ * Coordinator ruling (Task 3.2, R-3-7 defect): prototype landmarks that contain the rebased landmark (y at or above
+ * its top, bottom at or below its bottom; never the landmark itself). Their height is compared with the same delta
+ * added on the prototype side; their y is not shifted and the normal tolerance still gates the field.
+ */
+const rebaseAncestors = (geometry, shift) =>
+  geometry.filter((l) => l.name !== shift.landmark && l.y <= shift.top && r2(l.y + l.height) >= shift.bottom).map((l) => l.name);
+const rebaseAncestorHeights = (geometry, shift, ancestors) =>
+  geometry.map((l) => (ancestors.includes(l.name) ? { ...l, height: r2(l.height + shift.delta) } : l));
 
 /**
  * opts.exceptions: a route's { skip?, styles?, geometry?, reason, rebase? } (routes.mjs), the component fields plus
@@ -181,7 +191,9 @@ export function compareStates(ref, actual, opts = {}) {
   const b = exceptions ? applyExceptions(actual, exceptions) : actual;
   const mismatches = countMismatches(a, b);
   const skip = new Set(mismatches.map((m) => m.name));
-  let geometry = compareGeometry(shift ? rebaseGeometry(a.geometry, shift) : a.geometry, b.geometry, tolerance, skip);
+  const ancestors = shift ? rebaseAncestors(a.geometry, shift) : [];
+  const refGeometry = shift ? rebaseAncestorHeights(rebaseGeometry(a.geometry, shift), shift, ancestors) : a.geometry;
+  let geometry = compareGeometry(refGeometry, b.geometry, tolerance, skip);
   if (exceptions) geometry = dropGeometryFields(geometry, exceptions.geometry);
   if (shift) geometry = geometry.filter((f) => !(f.name === shift.landmark && f.field === 'height'));
   const geometryFailures = [...mismatches, ...geometry];
@@ -195,7 +207,7 @@ export function compareStates(ref, actual, opts = {}) {
     regionStatus: havePngs ? 'compared' : 'not-run',
     regionNote: havePngs ? undefined : ref.regionNote ?? 'reference or actual PNG missing',
   };
-  return exceptions ? { ...result, exceptions, rebase: shift } : result;
+  return exceptions ? { ...result, exceptions, rebase: shift ? { ...shift, ancestors } : null } : result;
 }
 
 /**
@@ -249,6 +261,7 @@ export function exceptionLines(exceptions, shift = null) {
     const { landmark, contains } = exceptions.rebase;
     const moved = shift ? `: y at or below ${shift.bottom} shifted by ${shift.delta} px, its height excluded` : '';
     lines.push(`rebase below ${landmark} (contains ${contains})${moved}`);
+    if (shift?.ancestors?.length) lines.push(`height rebased on ancestors: ${shift.ancestors.join(', ')} (${shift.delta} px)`);
   }
   return lines;
 }

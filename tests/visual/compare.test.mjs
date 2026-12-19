@@ -211,7 +211,7 @@ test('rebase: a section 40 px taller moves a later landmark to y + 40, which pas
   const ref = page(0, 500);
   const pass = compareStates(ref, page(40, 540), { exceptions: REBASE });
   assert.deepEqual(pass.geometryFailures, [], 'the later landmark is compared at y + 40 and the section height is excluded');
-  assert.deepEqual(pass.rebase, { landmark: 'section[0]', contains: '#t-title', bottom: 500, delta: 40 });
+  assert.deepEqual(pass.rebase, { landmark: 'section[0]', contains: '#t-title', top: 200, bottom: 500, delta: 40, ancestors: [] });
   const fail = compareStates(ref, page(40, 543), { exceptions: REBASE });
   assert.deepEqual(fail.geometryFailures.map((f) => [f.name, f.field, f.expected, f.actual]), [['footer', 'y', 540, 543]]);
   // without the exception the same pair fails on the section height and the footer y
@@ -246,10 +246,50 @@ test('rebase: a shift resolved on the full states is used as given (frame scope 
   const ref = page(0, 500);
   const act = page(40, 540);
   const shift = resolveRebase(ref, act, REBASE.rebase);
-  assert.deepEqual(shift, { landmark: 'section[0]', contains: '#t-title', bottom: 500, delta: 40 });
+  assert.deepEqual(shift, { landmark: 'section[0]', contains: '#t-title', top: 200, bottom: 500, delta: 40 });
   const onlyFooter = (s) => ({ ...s, geometry: s.geometry.filter((l) => l.name === 'footer'), styles: s.styles.filter((x) => x.name === 'footer'), counts: { footer: 1 } });
   const r = compareStates(onlyFooter(ref), onlyFooter(act), { exceptions: REBASE, rebaseShift: shift });
   assert.deepEqual(r.geometryFailures, []);
+});
+
+// Coordinator ruling (Task 3.2): a landmark that contains the rebased one (judged on the prototype side) has its
+// height compared after taking off the same delta; its y is not shifted and the normal tolerance still applies.
+const withMain = (sectionHeight, mainExtra, laterY) => {
+  const p = page(sectionHeight, laterY);
+  p.geometry = [lm({ name: 'main', x: 0, y: 0, width: 400, height: 640 + mainExtra }), ...p.geometry];
+  p.styles = [st({ name: 'main' }), ...p.styles];
+  p.counts = { main: 1, ...p.counts };
+  return p;
+};
+
+test('rebase: an ancestor 40 px taller with the section +40 passes; +43 fails on its height', () => {
+  const ref = withMain(0, 0, 500);
+  const pass = compareStates(ref, withMain(40, 40, 540), { exceptions: REBASE });
+  assert.deepEqual(pass.geometryFailures, []);
+  assert.deepEqual(pass.rebase.ancestors, ['main']);
+  const fail = compareStates(ref, withMain(40, 43, 540), { exceptions: REBASE });
+  assert.deepEqual(fail.geometryFailures.map((f) => [f.name, f.field, f.expected, f.actual]), [['main', 'height', 680, 683]]);
+  // the ancestor's y is not shifted: a moved main still fails on y
+  const moved = withMain(40, 40, 540);
+  moved.geometry[0] = { ...moved.geometry[0], y: 5 };
+  assert.deepEqual(compareStates(ref, moved, { exceptions: REBASE }).geometryFailures.map((f) => [f.name, f.field]), [['main', 'y']]);
+});
+
+test('rebase: a landmark that does not contain the rebased one keeps its height comparison', () => {
+  const ref = page(0, 500);
+  const act = page(40, 540);
+  // heading[0] lies inside the section and the footer lies below it: neither contains it
+  act.geometry[1] = { ...act.geometry[1], height: 80 };
+  act.geometry[2] = { ...act.geometry[2], height: 160 };
+  const r = compareStates(ref, act, { exceptions: REBASE });
+  assert.deepEqual(r.rebase.ancestors, []);
+  assert.deepEqual(r.geometryFailures.map((f) => [f.name, f.field]), [['heading[0]', 'height'], ['footer', 'height']]);
+});
+
+test('report: the ancestors whose height was rebased are listed under the rebase', () => {
+  const result = compareStates(withMain(0, 0, 500), withMain(40, 40, 540), { exceptions: REBASE });
+  const html = renderReport([{ key: 'home@1440@dark', refImage: 'r.png', actualImage: 'a.png', gate: true, ...result }]);
+  assert.match(html, /height rebased on ancestors: main/);
 });
 
 test('page exceptions: skip, styles and geometry behave as on components', () => {
