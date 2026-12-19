@@ -29,7 +29,7 @@
 		"interactivity": true
 	},
 	"textdomain": "ishot-blocks",
-	"editorScript": [ "file:./index.js", "file:./studio-bindings.js" ],
+	"editorScript": [ "file:./index.js", "file:./studio-bindings.js", "file:./counts-bindings.js" ],
 	"render": "file:./render.php",
 	"viewScriptModule": "file:./view.js"
 }

@@ -253,7 +253,7 @@ final class ProjectGalleryBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 'recent', $type->attributes['mode']['default'] );
 		$this->assertSame( '', $type->attributes['category']['default'] );
 		$this->assertSame( 0, $type->attributes['limit']['default'] );
-		$this->assertCount( 2, $type->editor_script_handles, 'the ServerSideRender editor and the ishot/studio bindings editor source' );
+		$this->assertCount( 3, $type->editor_script_handles, 'the ServerSideRender editor and the ishot/studio and ishot/counts bindings editor sources' );
 		$this->assertNotEmpty( $type->view_script_module_ids, 'Load more in place comes from an Interactivity API module' );
 	}
 
