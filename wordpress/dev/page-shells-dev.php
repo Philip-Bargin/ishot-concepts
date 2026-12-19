@@ -13,6 +13,10 @@
  * notice shows. The wp-env default permalink structure becomes /journal/%postname%/ (Task 3.1 sets it
  * for real); any other structure is left alone.
  * Otherwise it prints the reason and exits 1 having changed nothing.
+ *
+ * Superseded (Task 3.1, R-3-20): the theme's site setup (`wp ishot-theme setup`) now creates the real pages and sets
+ * the permalinks; `page-fixtures-dev.php retire-shells` deletes the empty shells this script made. Kept for now;
+ * removing it is backlog.
  */
 
 require_once __DIR__ . '/lib/guard.php';
