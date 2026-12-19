@@ -19,7 +19,9 @@ defined( 'ABSPATH' ) || exit;
  *   or landmark when a plugin block prints nothing); a `nav.fo-footer__col` is labelled by its
  *   eyebrow (`aria-labelledby` = the eyebrow's id). A value already set is kept.
  * - A `section` group is labelled by its first heading's id (ishot_theme_label_section(), Task 2.1c), and the stats
- *   list `.ish-stats` gets `--n` = its number of stats (ishot_theme_stats_count()).
+ *   list `.ish-stats` gets `--n` = its number of stats printed (ishot_theme_stats_count()). Task 3.2 (Q-3 b): a stat
+ *   (`.fo-stat`) whose value is empty (a live count of 0) is not printed (ishot_theme_drop_empty_stat()), nor a stats
+ *   list left with no stat.
  * - An action row (`.ish-actions`) with no child is not printed (the section-heading pattern's optional link).
  * - A group with the hook class `ish-reveal` gets the scroll-reveal directives (ishot_theme_reveal_directives(),
  *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible. This is the
@@ -65,6 +67,9 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 	}
 	if ( true === $tags->has_class( 'ish-stats' ) ) {
 		return ishot_theme_stats_count( $content, $block );
+	}
+	if ( true === $tags->has_class( 'fo-stat' ) ) {
+		return ishot_theme_drop_empty_stat( $content );
 	}
 	$is_column  = true === $tags->has_class( 'fo-footer__col' );
 	$is_social  = true === $tags->has_class( 'ish-social' );
@@ -155,9 +160,10 @@ function ishot_theme_label_section( string $content ): string {
 }
 
 /**
- * The stats list (`.ish-stats`) gets `--n` = its number of child blocks, as the prototype's Stats sets
- * `style={{ "--n": items.length }}` (ui.jsx:161; app.css `.ish-stats` columns). An `--n` already in the style is kept;
- * any other style is kept and `--n` appended.
+ * The stats list (`.ish-stats`) gets `--n` = its number of stats printed, as the prototype's Stats sets
+ * `style={{ "--n": items.length }}` (ui.jsx:161; app.css `.ish-stats` columns). A stat left out by
+ * ishot_theme_drop_empty_stat() is not counted, and a list with child blocks but no stat printed is not printed (no
+ * empty row; Task 3.2, Q-3 b). An `--n` already in the style is kept; any other style is kept and `--n` appended.
  *
  * @param string               $content Rendered stats group.
  * @param array<string, mixed> $block   Parsed block (its inner blocks).
@@ -167,14 +173,91 @@ function ishot_theme_stats_count( string $content, array $block ): string {
 	if ( 0 === $inner ) {
 		return $content;
 	}
+	$printed = ishot_theme_child_element_count( $content );
+	if ( null === $printed ) {
+		return $content;
+	}
+	if ( 0 === $printed ) {
+		return '';
+	}
 	$tags = new WP_HTML_Tag_Processor( $content );
 	$tags->next_tag();
 	$style = trim( (string) $tags->get_attribute( 'style' ) );
 	if ( 1 === preg_match( '/(^|;)\s*--n\s*:/', $style ) ) {
 		return $content;
 	}
-	$tags->set_attribute( 'style', ( '' === $style ? '' : rtrim( $style, '; ' ) . ';' ) . '--n:' . $inner );
+	$tags->set_attribute( 'style', ( '' === $style ? '' : rtrim( $style, '; ' ) . ';' ) . '--n:' . $printed );
 	return $tags->get_updated_html();
+}
+
+/**
+ * The number of direct child elements of $content's first element, or null when the HTML API cannot read it.
+ *
+ * @param string $content Rendered markup whose first tag is the parent.
+ */
+function ishot_theme_child_element_count( string $content ): ?int {
+	// get_current_depth() is WP 6.6+. The theme requires 6.7; never fatal on an older core.
+	if ( ! method_exists( 'WP_HTML_Processor', 'get_current_depth' ) ) { // @phpstan-ignore function.alreadyNarrowedType (the stubs are 6.7; the guard is for older cores)
+		return null;
+	}
+	$html = WP_HTML_Processor::create_fragment( $content );
+	if ( null === $html ) {
+		return null;
+	}
+	$depth = null;
+	$count = 0;
+	while ( $html->next_tag() ) {
+		$current = $html->get_current_depth();
+		if ( null === $depth ) {
+			$depth = $current;
+			continue;
+		}
+		if ( $current <= $depth ) {
+			break;
+		}
+		if ( $current === $depth + 1 ) {
+			++$count;
+		}
+	}
+	return null === $html->get_last_error() ? $count : null;
+}
+
+/**
+ * A stat (`.fo-stat`) whose value (`.fo-stat__value`) holds no text is not printed (Task 3.2, owner decision Q-3 (b)):
+ * the stats pattern's values are live counts (ishot-blocks `ishot/counts`), which resolve to '' for a count of 0, and
+ * the page never states "00" or a label without its figure. A stat with no value element, or markup the HTML API cannot
+ * read, is returned unchanged.
+ *
+ * @param string $content Rendered stat group.
+ */
+function ishot_theme_drop_empty_stat( string $content ): string {
+	if ( ! method_exists( 'WP_HTML_Processor', 'get_current_depth' ) ) { // @phpstan-ignore function.alreadyNarrowedType (the stubs are 6.7; the guard is for older cores)
+		return $content;
+	}
+	$html = WP_HTML_Processor::create_fragment( $content );
+	if ( null === $html ) {
+		return $content;
+	}
+	$depth = null;
+	$text  = '';
+	while ( $html->next_token() ) {
+		if ( null === $depth ) {
+			if ( '#tag' === $html->get_token_type() && ! $html->is_tag_closer() && true === $html->has_class( 'fo-stat__value' ) ) {
+				$depth = $html->get_current_depth();
+			}
+			continue;
+		}
+		if ( $html->get_current_depth() < $depth ) {
+			break;
+		}
+		if ( '#text' === $html->get_token_type() ) {
+			$text .= $html->get_modifiable_text();
+		}
+	}
+	if ( null !== $html->get_last_error() || null === $depth ) {
+		return $content;
+	}
+	return '' === trim( html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), " \t\n\r\0\x0B\u{00A0}" ) ? '' : $content;
 }
 
 /**

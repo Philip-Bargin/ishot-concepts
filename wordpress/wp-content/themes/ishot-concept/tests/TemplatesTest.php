@@ -1,6 +1,6 @@
 <?php
 /**
- * The base templates (index, page, single, 404, search), the minimal front page (Task 2.2, E-2), the `page-title`
+ * The base templates (index, page, single, 404, search), the front page (Task 2.2; Task 3.2 prints its content), the `page-title`
  * and `home-hero` patterns and the document title. Reference: src/App.jsx (App, NotFound),
  * src/components/ui.jsx (PageTitle) and src/pages/Home.jsx:36-52 at eafae59.
  *
@@ -396,9 +396,11 @@ final class TemplatesTest extends WP_UnitTestCase {
 		return (string) ob_get_clean();
 	}
 
-	public function test_front_page_is_the_frame_with_the_home_hero_pattern_in_main(): void {
+	/** Task 3.2 (R-3-2, refines R-2-21): main prints the front page's content, the home pattern inserted by setup. */
+	public function test_front_page_is_the_frame_with_the_post_content_in_main(): void {
 		$source = self::source( 'front-page' );
-		$this->assertMatchesRegularExpression( '#<main id="main" class="wp-block-group"><!-- wp:pattern \{"slug":"ishot-concept/home-hero"\} /--></main>#', $source, 'main holds the hero pattern and nothing else (E-1: no other section, no spacing)' );
+		$this->assertMatchesRegularExpression( '#<main id="main" class="wp-block-group"><!-- wp:post-content \{"layout":\{"type":"default"\}\} /--></main>#', $source, 'main holds the post content and nothing else' );
+		$this->assertStringNotContainsString( 'ishot-concept/home-hero', $source );
 	}
 
 	/** A static front page (Task 3.1 sets one): front-page.html serves only then (R-3-23). */
@@ -414,8 +416,22 @@ final class TemplatesTest extends WP_UnitTestCase {
 		return $page;
 	}
 
-	public function test_the_front_page_prints_one_h1_inside_main_in_the_hero(): void {
-		$this->staticFrontPage();
+	/** The home pattern's content, as setup stores it in the front page. */
+	private static function homeContent(): string {
+		ob_start();
+		include get_theme_file_path( 'patterns/home.php' );
+		return (string) ob_get_clean();
+	}
+
+	public function test_the_front_page_prints_its_content_inside_main_with_one_h1_in_the_hero(): void {
+		wp_insert_term( 'Portraits', 'ishot_category', array( 'slug' => 'portraits' ) ); // the marquee's words
+		$page = $this->staticFrontPage();
+		wp_update_post(
+			array(
+				'ID'           => $page,
+				'post_content' => self::homeContent(),
+			)
+		);
 		$html = $this->request( home_url( '/' ) );
 
 		$this->assertTrue( is_front_page() );
@@ -423,9 +439,15 @@ final class TemplatesTest extends WP_UnitTestCase {
 		$xpath = self::dom( $html );
 		$this->assertSame( 1, $xpath->query( '//h1' )->length, 'one h1 on the page (E-2)' );
 		$this->assertSame( 1, $xpath->query( '//main[@id="main"]//h1' )->length, 'inside main#main' );
-		$this->assertSame( 1, $xpath->query( '//main[@id="main"]/section[contains(concat(" ", @class, " "), " fo-hero ")]' )->length, 'the hero is a direct child of main' );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]//section[contains(concat(" ", @class, " "), " fo-hero ")]//h1' )->length, 'the h1 is the hero title' );
 		$this->assertSame( 'iShot Concept', trim( (string) preg_replace( '/\s+/', ' ', $xpath->query( '//main//h1' )->item( 0 )->textContent ) ) );
-		$this->assertSame( 1, $xpath->query( '//main/*' )->length, 'no other section (E-1)' );
+		$labels = array();
+		foreach ( $xpath->query( '//main[@id="main"]//section[@aria-labelledby]' ) as $section ) {
+			$labels[] = $section->getAttribute( 'aria-labelledby' );
+		}
+		$this->assertSame( array( 'statement-title', 'services-title', 'categories-title', 'recent-title', 'why-title', 'founder-title', 'cta-title' ), $labels, 'the page content, in Home.jsx order, inside main' );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]//section[contains(@class, "fo-marquee")]' )->length );
+		$this->assertSame( 0, $xpath->query( '//main//*[contains(@class, "fo-alert")][not(ancestor::section[@aria-labelledby="founder-title"])]' )->length, 'no page notice: the front page has no title or notice section (the founder block\'s own pending-biography notice is D34 b)' );
 	}
 
 	public function test_the_front_page_template_serves_a_static_front_page(): void {
@@ -557,16 +579,31 @@ final class TemplatesTest extends WP_UnitTestCase {
 	}
 
 	public function test_without_ishot_blocks_the_front_page_degrades_to_header_main_footer(): void {
-		$this->unregistered['ishot/hero-slideshow'] = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/hero-slideshow' );
-		unregister_block_type( 'ishot/hero-slideshow' );
+		$page = $this->staticFrontPage();
+		wp_update_post(
+			array(
+				'ID'           => $page,
+				'post_content' => self::homeContent(),
+			)
+		);
+		// The ishot-blocks plugin's blocks (its build/blocks folders); the theme's own frame blocks stay.
+		foreach ( glob( WP_PLUGIN_DIR . '/ishot-blocks/build/blocks/*/block.json' ) as $file ) {
+			$name = (string) ( wp_json_file_decode( $file, array( 'associative' => true ) )['name'] ?? '' );
+			if ( WP_Block_Type_Registry::get_instance()->is_registered( $name ) ) {
+				$this->unregistered[ $name ] = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+				unregister_block_type( $name );
+			}
+		}
 
-		$xpath    = self::dom( do_blocks( self::source( 'front-page' ) ) );
-		$root     = $xpath->query( '/html/body/div' )->item( 0 );
+		$xpath    = self::dom( $this->request( home_url( '/' ) ) );
+		$root     = $xpath->query( '//div[contains(concat(" ", @class, " "), " fo-root ")]' )->item( 0 );
 		$children = array_values( array_filter( iterator_to_array( $root->childNodes ), static fn( $n ) => $n instanceof DOMElement ) );
 		$this->assertSame( array( 'div', 'main', 'div' ), array_map( static fn( $n ) => $n->tagName, $children ) );
-		$this->assertSame( 0, $xpath->query( '//main/*' )->length, 'the unsupported hero prints nothing' );
 		$this->assertSame( 1, $xpath->query( '//header' )->length );
 		$this->assertSame( 1, $xpath->query( '//footer' )->length );
+		$this->assertSame( 1, $xpath->query( '//main[@id="main"]' )->length );
+		$this->assertSame( 0, $xpath->query( '//main//*[contains(@class, "fo-hero") or contains(@class, "fo-tiles") or contains(@class, "fo-marquee")]' )->length, 'the plugin blocks print nothing' );
+		$this->assertSame( 1, $xpath->query( '//main//h2[@id="statement-title"]' )->length, 'the core sections still print' );
 	}
 
 	public function test_theme_css_lets_the_hero_title_inherit_and_hides_the_controls_until_the_module_starts(): void {

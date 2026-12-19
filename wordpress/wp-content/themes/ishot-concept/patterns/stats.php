@@ -3,16 +3,20 @@
  * Title: Stats
  * Slug: ishot-concept/stats
  * Categories: ishot-sections
- * Description: Figures with a label, as the prototype's Stats row. Only use figures the studio has confirmed.
+ * Description: The number of published services and of portfolio categories, counted live, as the prototype's Stats row. A figure of zero is not shown.
  * Inserter: yes
  * Keywords: stats, figures, numbers
  *
  * The prototype's Stats (src/components/ui.jsx:159-170 at eafae59): dl.fo-stats.ish-stats[style=--n:{count}] >
  * div.fo-stat > dt.fo-stat__label + dd.fo-stat__value. Core Group saves and validates with tagName `dl`, `div`, `dt`
  * and `dd`, so the list semantics are kept (ruling R-2-4). A dt/dd group holds the text in a paragraph (Group holds
- * blocks, not text); the paragraph inherits the dt/dd type. The group filter (inc/groups.php) sets `--n` to the
- * number of stats. Values: the prototype's "06 Signature services" and "07 Portfolio categories" (src/data.js
- * `stats`). Plan §4.2: not placed on a page until the owner confirms the figures (Stage 3, open question Q-3).
+ * blocks, not text); the paragraph inherits the dt/dd type. Labels: the prototype's "Signature services" and
+ * "Portfolio categories" (src/data.js `stats`). Values: owner decision Q-3 (b), 2026-12-19 (Task 3.2): counted live,
+ * so they are sourced by construction. Each value paragraph's content is bound to the ishot-blocks `ishot/counts`
+ * source (`services`: the published services the services band shows; `categories`: the portfolio categories the
+ * gallery's chips show), a two-digit numeral as the prototype's "06" and "07". Nothing is saved as the figure, so
+ * without the source no unsourced number prints. The group filter (inc/groups.php) leaves out a stat whose value is
+ * empty (a count of 0), the whole row when none is left, and sets `--n` to the number of stats printed.
  *
  * @package IShot\Theme
  */
@@ -27,8 +31,8 @@
 <!-- /wp:group -->
 
 <!-- wp:group {"tagName":"dd","className":"fo-stat__value","layout":{"type":"default"}} -->
-<dd class="wp-block-group fo-stat__value"><!-- wp:paragraph -->
-<p>06</p>
+<dd class="wp-block-group fo-stat__value"><!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"ishot/counts","args":{"key":"services"}}}}} -->
+<p></p>
 <!-- /wp:paragraph --></dd>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
@@ -41,8 +45,8 @@
 <!-- /wp:group -->
 
 <!-- wp:group {"tagName":"dd","className":"fo-stat__value","layout":{"type":"default"}} -->
-<dd class="wp-block-group fo-stat__value"><!-- wp:paragraph -->
-<p>07</p>
+<dd class="wp-block-group fo-stat__value"><!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"ishot/counts","args":{"key":"categories"}}}}} -->
+<p></p>
 <!-- /wp:paragraph --></dd>
 <!-- /wp:group --></div>
 <!-- /wp:group --></dl>

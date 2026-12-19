@@ -41,3 +41,11 @@
 	max-width: none !important;
 	max-height: none !important;
 }
+
+/*
+ * D10 (Task 3.2): the editor gives every child of a flow layout a top margin (`:root :where(.is-layout-flow) > *`,
+ * the editor's default block gap), so in the Site Editor `main` sat one gap below the header. The front end prints no
+ * such margin: theme.json sets `styles.spacing.blockGap: null`, so core outputs no flow-layout gap and the hero meets
+ * the header. This mirrors that for `main` in the canvas only (editor stylesheet; never loaded on the front end).
+ */
+.fo-root > main { margin-block-start: 0; }

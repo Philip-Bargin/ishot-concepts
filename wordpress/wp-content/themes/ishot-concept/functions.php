@@ -75,6 +75,7 @@ require_once __DIR__ . '/inc/groups.php';
 require_once __DIR__ . '/inc/headings.php';
 require_once __DIR__ . '/inc/logo.php';
 require_once __DIR__ . '/inc/navigation.php';
+require_once __DIR__ . '/inc/page-patterns.php';
 require_once __DIR__ . '/inc/setup.php';
 require_once __DIR__ . '/inc/skip-link.php';
 require_once __DIR__ . '/inc/templates.php';
@@ -115,9 +116,13 @@ function ishot_theme_register_built_blocks(): void {
 }
 add_action( 'init', 'ishot_theme_register_built_blocks' );
 
-/** `init` callback: the inserter category of the theme's section patterns (patterns/*.php, `Categories: ishot-sections`). */
+/**
+ * `init` callback: the categories of the theme's patterns: section patterns (patterns/*.php, `Categories:
+ * ishot-sections`) and page patterns (`ishot-pages`, Task 3.2: the pages site setup fills, inc/setup.php).
+ */
 function ishot_theme_register_pattern_categories(): void {
 	register_block_pattern_category( 'ishot-sections', array( 'label' => __( 'iShot sections', 'ishot-concept' ) ) );
+	register_block_pattern_category( 'ishot-pages', array( 'label' => __( 'iShot pages', 'ishot-concept' ) ) );
 }
 add_action( 'init', 'ishot_theme_register_pattern_categories', 9 );
 

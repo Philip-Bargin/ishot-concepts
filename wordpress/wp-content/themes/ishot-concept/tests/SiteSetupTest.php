@@ -30,15 +30,27 @@ final class SiteSetupTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '' );
 	}
 
+	/** @var array<string, array<string, mixed>> The theme's own registrations a test replaced, restored in tear_down() (Task 3.2: `home` exists). */
+	private array $replaced = array();
+
 	public function tear_down(): void {
 		foreach ( $this->patterns as $name ) {
 			unregister_block_pattern( $name );
 		}
+		foreach ( $this->replaced as $name => $pattern ) {
+			register_block_pattern( $name, $pattern );
+		}
 		$this->patterns = array();
+		$this->replaced = array();
 		parent::tear_down();
 	}
 
 	private function registerPattern( string $name, string $content ): void {
+		$registry = WP_Block_Patterns_Registry::get_instance();
+		if ( ! in_array( $name, $this->patterns, true ) && $registry->is_registered( $name ) ) {
+			$this->replaced[ $name ] = $registry->get_registered( $name );
+			unregister_block_pattern( $name );
+		}
 		register_block_pattern(
 			$name,
 			array(

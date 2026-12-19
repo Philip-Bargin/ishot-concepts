@@ -9,13 +9,27 @@
  */
 
 use IShot\Blocks\Tests\Support\MarkupNormaliser;
+use IShot\Blocks\Tests\Support\PrototypeContent;
 use IShot\Blocks\Tests\Support\ValidBlockMarkup;
 
 /** Each section pattern parses as the editor would, is content-only, and prints the prototype's markup and copy. */
 final class SectionPatternsTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
+	use PrototypeContent;
 
-	private const PATTERNS = array( 'section-heading', 'feature-list', 'stats', 'why-us', 'cta-band' );
+	private const PATTERNS = array( 'section-heading', 'section-heading-plain', 'feature-list', 'stats', 'why-us', 'cta-band' );
+
+	public function set_up(): void {
+		parent::set_up();
+		// The stats count the published services (imported placeholders, shown on a local site) and the categories.
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_true' );
+		foreach ( get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) {
+			wp_delete_post( (int) $id, true );
+		}
+		foreach ( get_terms( array( 'taxonomy' => 'ishot_category', 'hide_empty' => false, 'fields' => 'ids' ) ) as $id ) {
+			wp_delete_term( (int) $id, 'ishot_category' );
+		}
+	}
 
 	private static function pattern( string $slug ): array {
 		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'ishot-concept/' . $slug );
@@ -133,6 +147,24 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( 'A lead.', self::xpath( do_blocks( $content ) )->query( '//div[contains(@class,"fo-heading")]/p[@class="body-lg fo-muted ish-measure"]' )->item( 0 )->textContent );
 	}
 
+	/** D4 (owner, 2026-12-19: yes): the section heading without its action row, so no link has to be deleted. */
+	public function test_section_heading_plain_is_the_section_heading_without_the_action(): void {
+		$pattern = self::pattern( 'section-heading-plain' );
+		$this->assertSame( 'Section heading (no link)', $pattern['title'] );
+		$this->assertStringNotContainsString( '<a ', $pattern['content'] );
+		$this->assertSame(
+			str_replace( "\n\n<!-- wp:paragraph {\"placeholder\":\"Link (optional)\"} -->\n" . self::ACTION . "\n<!-- /wp:paragraph -->", '', self::pattern( 'section-heading' )['content'] ),
+			$pattern['content'],
+			'the section-heading markup minus its action paragraph, nothing else'
+		);
+		$html = do_blocks( $pattern['content'] );
+		$this->assertSame( array(), self::actions( $html ) );
+		$this->assertSame(
+			MarkupNormaliser::normalise( '<div class="fo-heading"><div class="fo-heading__row"><div class="ish-stack"><p class="fo-eyebrow">How we work</p><h2 class="fo-h2">Our process</h2></div></div></div>' ),
+			MarkupNormaliser::normalise( self::reduced( $html ) )
+		);
+	}
+
 	public function test_feature_list_prints_the_prototype_process_list(): void {
 		$items = '';
 		foreach (
@@ -150,7 +182,31 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( MarkupNormaliser::normalise( '<ol class="fo-features ish-plain">' . $items . '</ol>' ), MarkupNormaliser::normalise( self::reduced( $html ) ) );
 	}
 
+	/** Q-3 (b), 2026-12-19: each value is bound to the ishot-blocks `ishot/counts` source; the labels stay as written. */
+	public function test_stats_values_are_bound_to_the_live_counts(): void {
+		$bound = array();
+		$walk  = static function ( array $blocks ) use ( &$walk, &$bound ): void {
+			foreach ( $blocks as $block ) {
+				if ( 'core/paragraph' === $block['blockName'] && isset( $block['attrs']['metadata']['bindings'] ) ) {
+					$bound[] = array( $block['attrs']['metadata']['bindings'], trim( $block['innerHTML'] ) );
+				}
+				$walk( $block['innerBlocks'] );
+			}
+		};
+		$walk( parse_blocks( self::pattern( 'stats' )['content'] ) );
+		$binding = static fn( string $key ): array => array(
+			'content' => array(
+				'source' => 'ishot/counts',
+				'args'   => array( 'key' => $key ),
+			),
+		);
+		$this->assertSame( array( array( $binding( 'services' ), '<p></p>' ), array( $binding( 'categories' ), '<p></p>' ) ), $bound, 'no figure saved: without the source nothing unsourced prints' );
+	}
+
+	/** The prototype's categories and services count as its figures, "06" and "07". */
 	public function test_stats_prints_a_definition_list_with_the_prototype_figures_and_count(): void {
+		$this->seedCategories();
+		$this->seedServices();
 		$html  = do_blocks( self::pattern( 'stats' )['content'] );
 		$xpath = self::xpath( $html );
 		$dl    = $xpath->query( '//dl[contains(@class,"fo-stats") and contains(@class,"ish-stats")]' )->item( 0 );
@@ -166,6 +222,58 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 			);
 		}
 		$this->assertSame( array( array( 'Signature services', '06' ), array( 'Portfolio categories', '07' ) ), $read );
+	}
+
+	public function test_stats_follow_the_published_services(): void {
+		$this->seedCategories();
+		$this->seedServices();
+		$this->seedService( 'extra', 'Extra session', 7 );
+		$this->seedService( 'extra-2', 'Second extra session', 8 );
+		$this->assertStringContainsString( '<p>08</p>', do_blocks( self::pattern( 'stats' )['content'] ), 'two services added' );
+		foreach ( array( 's1', 's2', 's3', 's4', 's5' ) as $key ) {
+			wp_update_post( array( 'ID' => $this->service_ids[ $key ], 'post_status' => 'draft' ) );
+		}
+		$this->assertStringContainsString( '<p>03</p>', do_blocks( self::pattern( 'stats' )['content'] ), 'five unpublished' );
+	}
+
+	/** A count of 0 prints no stat ("00" is never stated); --n counts the stats printed. */
+	public function test_a_stat_whose_count_is_zero_is_not_printed(): void {
+		$this->seedCategories();
+		$xpath = self::xpath( do_blocks( self::pattern( 'stats' )['content'] ) );
+		$dl    = $xpath->query( '//dl[contains(@class,"ish-stats")]' )->item( 0 );
+		$this->assertNotNull( $dl );
+		$this->assertStringContainsString( '--n:1', $dl->getAttribute( 'style' ) );
+		$this->assertSame( 1, $xpath->query( './div[contains(concat(" ",@class," ")," fo-stat ")]', $dl )->length );
+		$this->assertSame( 'Portfolio categories', trim( $xpath->query( '//dt' )->item( 0 )->textContent ) );
+		$this->assertSame( '07', trim( $xpath->query( '//dd' )->item( 0 )->textContent ) );
+		$this->assertStringNotContainsString( 'Signature services', $dl->ownerDocument->saveHTML( $dl ) );
+	}
+
+	public function test_with_both_counts_zero_the_stats_row_is_not_printed(): void {
+		$this->assertSame( '', trim( do_blocks( self::pattern( 'stats' )['content'] ) ) );
+	}
+
+	/** Without the source (ishot-blocks not active) the saved values are empty, so nothing unsourced is printed. */
+	public function test_without_the_counts_source_the_stats_row_is_not_printed(): void {
+		$this->seedCategories();
+		$this->seedServices();
+		$this->assertNotNull( get_block_bindings_source( 'ishot/counts' ) );
+		unregister_block_bindings_source( 'ishot/counts' );
+		try {
+			$this->assertSame( '', trim( do_blocks( self::pattern( 'stats' )['content'] ) ) );
+		} finally {
+			\IShot\Blocks\CountsBinding::register();
+		}
+		$this->assertNotNull( get_block_bindings_source( 'ishot/counts' ) );
+	}
+
+	/** An owner's static stat with an empty value (cleared in contentOnly) is not printed either. */
+	public function test_a_stat_with_an_empty_value_is_dropped_and_a_filled_one_kept(): void {
+		$stat = static fn( string $value ): string => '<div class="wp-block-group fo-stat"><dt class="wp-block-group fo-stat__label"><p>Label</p></dt><dd class="wp-block-group fo-stat__value"><p>' . $value . '</p></dd></div>';
+		$this->assertSame( '', ishot_theme_render_group( $stat( '' ) ) );
+		$this->assertSame( '', ishot_theme_render_group( $stat( ' ' ) ) );
+		$this->assertSame( $stat( '12' ), ishot_theme_render_group( $stat( '12' ) ) );
+		$this->assertSame( '<div class="wp-block-group fo-stat"><dt class="wp-block-group fo-stat__label"><p>Label</p></dt></div>', ishot_theme_render_group( '<div class="wp-block-group fo-stat"><dt class="wp-block-group fo-stat__label"><p>Label</p></dt></div>' ), 'a stat without a value element is not ours to judge' );
 	}
 
 	public function test_why_us_prints_the_prototype_section(): void {
@@ -300,7 +408,8 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( $in, ishot_theme_render_group( $in ) );
 	}
 
-	public function test_the_stats_count_is_the_number_of_child_blocks_and_an_own_style_is_kept(): void {
+	/** Task 3.2 (Q-3): --n is the number of stats printed (a stat with no value is dropped), and none printed drops the row. */
+	public function test_the_stats_count_is_the_number_of_stats_printed_and_an_own_style_is_kept(): void {
 		$block = array(
 			'innerBlocks' => array(
 				array( 'blockName' => 'core/group' ),
@@ -308,9 +417,12 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 				array( 'blockName' => 'core/group' ),
 			),
 		);
-		$this->assertSame( '<dl style="--n:3" class="wp-block-group fo-stats ish-stats"></dl>', ishot_theme_render_group( '<dl class="wp-block-group fo-stats ish-stats"></dl>', $block ) );
-		$this->assertSame( '<dl class="wp-block-group ish-stats" style="color:red;--n:3"></dl>', ishot_theme_render_group( '<dl class="wp-block-group ish-stats" style="color:red"></dl>', $block ) );
-		$this->assertSame( '<dl class="wp-block-group ish-stats" style="--n:5"></dl>', ishot_theme_render_group( '<dl class="wp-block-group ish-stats" style="--n:5"></dl>', $block ), 'an own --n is kept' );
+		$three = '<div class="fo-stat">a</div><div class="fo-stat">b</div><div class="fo-stat">c</div>';
+		$this->assertSame( '<dl style="--n:3" class="wp-block-group fo-stats ish-stats">' . $three . '</dl>', ishot_theme_render_group( '<dl class="wp-block-group fo-stats ish-stats">' . $three . '</dl>', $block ) );
+		$this->assertSame( '<dl style="--n:2" class="wp-block-group fo-stats ish-stats"><div class="fo-stat">a</div><div class="fo-stat">c</div></dl>', ishot_theme_render_group( '<dl class="wp-block-group fo-stats ish-stats"><div class="fo-stat">a</div><div class="fo-stat">c</div></dl>', $block ), 'one stat dropped' );
+		$this->assertSame( '<dl class="wp-block-group ish-stats" style="color:red;--n:3">' . $three . '</dl>', ishot_theme_render_group( '<dl class="wp-block-group ish-stats" style="color:red">' . $three . '</dl>', $block ) );
+		$this->assertSame( '<dl class="wp-block-group ish-stats" style="--n:5">' . $three . '</dl>', ishot_theme_render_group( '<dl class="wp-block-group ish-stats" style="--n:5">' . $three . '</dl>', $block ), 'an own --n is kept' );
+		$this->assertSame( '', ishot_theme_render_group( "<dl class=\"wp-block-group fo-stats ish-stats\">\n\n</dl>", $block ), 'no stat printed: no empty row' );
 	}
 
 	/** Fix round 1 M5: the marquee toggle printed `hidden` until its module starts must stay hidden (.fo-icon-btn sets display). */
