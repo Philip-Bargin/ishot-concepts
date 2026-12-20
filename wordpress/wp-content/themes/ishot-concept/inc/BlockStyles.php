@@ -50,6 +50,8 @@ final class BlockStyles {
 			'portrait'  => array( 'Portrait 4:5', 'fo-img ish-r-portrait', 'wrapper' ),
 			'landscape' => array( 'Landscape 4:3', 'fo-img ish-r-landscape', 'wrapper' ),
 			'square'    => array( 'Square 1:1', 'fo-img ish-r-square', 'wrapper' ),
+			'tall'      => array( 'Tall 2:3', 'fo-img ish-r-tall', 'wrapper' ), // Task 3.3a (R-3-18): About.jsx:44.
+			'wide'      => array( 'Wide 21:9', 'fo-img ish-r-wide', 'wrapper' ), // About.jsx:20, the media band.
 		),
 		'core/gallery'    => array( 'strip' => array( 'Photo strip (5 photos)', 'ish-strip', 'wrapper' ) ),
 		'core/group'      => array(

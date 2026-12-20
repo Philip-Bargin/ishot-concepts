@@ -408,6 +408,42 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 		$this->assertSame( $in, ishot_theme_render_group( $in ) );
 	}
 
+	/**
+	 * Task 3.3a (Services.jsx:15, `aria-label="Featured services"`): core Group has no aria-label in WordPress 6.7, so a
+	 * section group with no anchored heading of its own is labelled by its block name (metadata.name, List View).
+	 */
+	public function test_a_section_with_no_anchored_heading_is_labelled_by_its_block_name(): void {
+		$block = array( 'attrs' => array( 'metadata' => array( 'name' => 'Featured services & "more"' ) ) );
+		$out   = ishot_theme_render_group( '<section class="wp-block-group fo-section fo-band"><div><h3 class="fo-card__title">Tile</h3></div></section>', $block );
+		$node  = self::xpath( $out )->query( '/html/body/section' )->item( 0 );
+		$this->assertSame( 'Featured services & "more"', $node->getAttribute( 'aria-label' ) );
+		$this->assertFalse( $node->hasAttribute( 'aria-labelledby' ) );
+	}
+
+	/** @return array<string, array{0: string, 1: string}> markup, attribute that must stay as it is */
+	public static function namedButNotByName(): array {
+		return array(
+			'anchored heading wins' => array( '<section class="wp-block-group"><h2 id="x-title">T</h2></section>', 'aria-labelledby' ),
+			'own aria-label kept'   => array( '<section class="wp-block-group" aria-label="Own"><p>T</p></section>', 'aria-label' ),
+			'not a section'         => array( '<div class="wp-block-group"><p>T</p></div>', '' ),
+		);
+	}
+
+	/** @dataProvider namedButNotByName */
+	public function test_the_block_name_does_not_replace_another_label( string $in, string $kept ): void {
+		$out = ishot_theme_render_group( $in, array( 'attrs' => array( 'metadata' => array( 'name' => 'Named' ) ) ) );
+		$this->assertStringNotContainsString( 'Named', $out );
+		if ( '' !== $kept ) {
+			$this->assertSame( 1, substr_count( $out, $kept . '=' ) );
+		}
+		$this->assertSame( 0, substr_count( $out, 'aria-label="Named"' ) );
+	}
+
+	public function test_a_section_with_no_block_name_and_no_anchored_heading_gets_no_label(): void {
+		$in = '<section class="wp-block-group fo-section ish-title"><div><h1 class="fo-h1">About</h1></div></section>';
+		$this->assertSame( $in, ishot_theme_render_group( $in, array( 'attrs' => array( 'metadata' => array( 'name' => '  ' ) ) ) ) );
+	}
+
 	/** Task 3.2 (Q-3): --n is the number of stats printed (a stat with no value is dropped), and none printed drops the row. */
 	public function test_the_stats_count_is_the_number_of_stats_printed_and_an_own_style_is_kept(): void {
 		$block = array(

@@ -62,6 +62,8 @@ final class BlockStylesTest extends WP_UnitTestCase {
 			'image portrait'     => array( 'core/image', 'portrait', 'Portrait 4:5' ),
 			'image landscape'    => array( 'core/image', 'landscape', 'Landscape 4:3' ),
 			'image square'       => array( 'core/image', 'square', 'Square 1:1' ),
+			'image tall'         => array( 'core/image', 'tall', 'Tall 2:3' ),
+			'image wide'         => array( 'core/image', 'wide', 'Wide 21:9' ),
 			'gallery strip'      => array( 'core/gallery', 'strip', 'Photo strip (5 photos)' ),
 			'group band'         => array( 'core/group', 'band', 'Band' ),
 			'group mist'         => array( 'core/group', 'mist', 'Mist' ),
@@ -97,6 +99,8 @@ final class BlockStylesTest extends WP_UnitTestCase {
 			'image portrait'    => array( '<!-- wp:image {"className":"is-style-portrait"} --><figure class="wp-block-image is-style-portrait"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-portrait' ) ),
 			'image landscape'   => array( '<!-- wp:image {"className":"is-style-landscape"} --><figure class="wp-block-image is-style-landscape"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-landscape' ) ),
 			'image square'      => array( '<!-- wp:image {"className":"is-style-square"} --><figure class="wp-block-image is-style-square"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-square' ) ),
+			'image tall'        => array( '<!-- wp:image {"className":"is-style-tall"} --><figure class="wp-block-image is-style-tall"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-tall' ) ),
+			'image wide'        => array( '<!-- wp:image {"className":"is-style-wide"} --><figure class="wp-block-image is-style-wide"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->', 'FIGURE', '', array( 'fo-img', 'ish-r-wide' ) ),
 			'group band'        => array( '<!-- wp:group {"tagName":"section","className":"fo-section is-style-band"} --><section class="wp-block-group fo-section is-style-band"></section><!-- /wp:group -->', 'SECTION', '', array( 'fo-band' ) ),
 			'group mist'        => array( '<!-- wp:group {"tagName":"section","className":"fo-section is-style-mist"} --><section class="wp-block-group fo-section is-style-mist"></section><!-- /wp:group -->', 'SECTION', '', array( 'fo-mist' ) ),
 		);
@@ -333,6 +337,8 @@ final class BlockStylesTest extends WP_UnitTestCase {
 		$map = BlockStyles::editorClasses();
 		$this->assertSame( 'fo-eyebrow', $map['core/paragraph']['eyebrow'] );
 		$this->assertSame( 'fo-img ish-r-portrait', $map['core/image']['portrait'] );
+		$this->assertSame( 'fo-img ish-r-tall', $map['core/image']['tall'], 'Task 3.3a (R-3-18)' );
+		$this->assertSame( 'fo-img ish-r-wide', $map['core/image']['wide'] );
 		$this->assertSame( 'ish-strip', $map['core/gallery']['strip'] );
 		$this->assertArrayNotHasKey( 'core/button', $map, 'the text button is styled on its link by the theme.css alias' );
 		$inline = implode( "\n", (array) wp_scripts()->get_data( BlockStyles::EDITOR_HANDLE, 'before' ) );

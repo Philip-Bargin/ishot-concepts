@@ -63,7 +63,8 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		return $tags->get_updated_html();
 	}
 	if ( 'SECTION' === $tags->get_tag() ) {
-		return ishot_theme_label_section( $content );
+		$name = $block['attrs']['metadata']['name'] ?? '';
+		return ishot_theme_label_section( $content, is_string( $name ) ? $name : '' );
 	}
 	if ( true === $tags->has_class( 'ish-stats' ) ) {
 		return ishot_theme_stats_count( $content, $block );
@@ -130,12 +131,16 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
  * A `section` group is labelled by its first heading when that heading has an id (anchor): the prototype's sections
  * carry `aria-labelledby` = their h2's id (src/pages/Home.jsx, ui.jsx CtaBand), which Group has no attribute for.
  * A label already set is kept; no heading, a first heading with no id, or a heading inside a nested section adds none.
+ * Task 3.3a: a section with no anchored heading is then labelled by its block name (`metadata.name`, set in List View)
+ * as `aria-label`, as the prototype's `aria-label="Featured services"` (Services.jsx:15); core Group has no aria-label
+ * attribute in WordPress 6.7. An anchored heading always wins, and a blank name adds nothing.
  *
  * @param string $content Rendered section group (its first tag is the SECTION).
+ * @param string $name    The group's block name (metadata.name), or ''.
  */
-function ishot_theme_label_section( string $content ): string {
+function ishot_theme_label_section( string $content, string $name = '' ): string {
 	$scan = new WP_HTML_Tag_Processor( $content );
-	if ( ! $scan->next_tag() || null !== $scan->get_attribute( 'aria-labelledby' ) ) {
+	if ( ! $scan->next_tag() || null !== $scan->get_attribute( 'aria-labelledby' ) || null !== $scan->get_attribute( 'aria-label' ) ) {
 		return $content;
 	}
 	$label = null;
@@ -150,12 +155,13 @@ function ishot_theme_label_section( string $content ): string {
 			break;
 		}
 	}
-	if ( null === $label ) {
+	$name = trim( $name );
+	if ( null === $label && '' === $name ) {
 		return $content;
 	}
 	$tags = new WP_HTML_Tag_Processor( $content );
 	$tags->next_tag();
-	$tags->set_attribute( 'aria-labelledby', $label );
+	$tags->set_attribute( null === $label ? 'aria-label' : 'aria-labelledby', $label ?? $name );
 	return $tags->get_updated_html();
 }
 
