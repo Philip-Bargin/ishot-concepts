@@ -77,6 +77,21 @@ final class NightModeTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-wp-init="callbacks.sync"', $html );
 	}
 
+	/**
+	 * Task 3.2 (theme-toggle e2e regression): before its Interactivity region hydrates the button can do nothing, so
+	 * a click there was silently lost (the heavier front page hydrates the footer later). Like the hero and marquee
+	 * controls, the server prints it hidden and hydration reveals it (`ready`, set by callbacks.sync).
+	 */
+	public function test_toggle_is_printed_hidden_until_it_hydrates(): void {
+		$html = do_blocks( '<!-- wp:ishot/theme-toggle /-->' );
+
+		$this->assertMatchesRegularExpression( '#<button[^>]*\shidden[\s=>]#', $html, 'printed hidden' );
+		$this->assertStringContainsString( 'data-wp-bind--hidden="!context.ready"', $html );
+		$this->assertMatchesRegularExpression( '#data-wp-context=\'\{[^\']*"ready":false[^\']*\}\'#', $html );
+		$view = (string) file_get_contents( get_theme_file_path( 'build/blocks/theme-toggle/view.js' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertMatchesRegularExpression( '#\.ready\s*=\s*(!0|true)#', $view, 'the built view module reveals it on hydration' );
+	}
+
 	public function test_toggle_block_passes_the_shared_storage_key_through_context(): void {
 		$html = do_blocks( '<!-- wp:ishot/theme-toggle /-->' );
 

@@ -40,6 +40,7 @@ if ( $ishot_remove ) {
 	echo 'Fixture pages removed: ', array() === $ishot_result['removed'] ? 'none' : implode( ', ', $ishot_result['removed'] ), PHP_EOL;
 	echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;
 	echo 'Services restored to their earlier status: ', array() === $ishot_result['restored'] ? 'none' : implode( ', ', $ishot_result['restored'] ), PHP_EOL;
+	echo 'Other services put back to their earlier status: ', array() === $ishot_result['unparked'] ? 'none' : implode( ', ', $ishot_result['unparked'] ), PHP_EOL;
 	echo 'Fixture testimonials deleted: ', array() === $ishot_result['testimonials'] ? 'none' : implode( ', ', $ishot_result['testimonials'] ), PHP_EOL;
 	return;
 }
@@ -54,4 +55,5 @@ if ( ! $ishot_result['ok'] ) {
 echo 'Fixture pages created (published, placeholder): ', array() === $ishot_result['created'] ? 'none' : implode( ', ', $ishot_result['created'] ), PHP_EOL;
 echo 'Left unchanged: ', array() === $ishot_result['skipped'] ? 'none' : implode( ', ', $ishot_result['skipped'] ), PHP_EOL;
 echo 'Imported services published for the fixtures (remove restores them): ', array() === $ishot_result['published'] ? 'none' : implode( ', ', $ishot_result['published'] ), PHP_EOL;
+echo 'Other published services set to draft for the fixtures (remove restores them): ', array() === $ishot_result['parked'] ? 'none' : implode( ', ', $ishot_result['parked'] ), PHP_EOL;
 echo 'Fixture testimonials created (dev only, prototype placeholder copy; remove deletes them): ', array() === $ishot_result['testimonials'] ? 'none' : implode( ', ', $ishot_result['testimonials'] ), PHP_EOL;

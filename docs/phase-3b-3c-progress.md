@@ -927,3 +927,12 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
     - `:49` "with storage blocked…": the same assertion.
     - The hero spec passed. As instructed, not retried.
   - Fixtures removed (exit 0); go-live query 0.
+- **Coordinator ruling: park other published services for the fixtures, and the theme-toggle e2e regression (2026-12-20).**
+  - `wordpress/dev/lib/ComponentFixtures.php`: new `PARKED_STATUS` meta. `run()` sets every published `ishot_service` the fixtures do not use to draft, records its status first (the first record is kept on re-runs) and returns `parked` (slugs, menu order). `remove()` puts each back and returns `unparked`. Unpublished services and the fixtures' own s1–s6 are never touched. Every DevGuard guard still runs first. `component-fixtures-dev.php` prints both lists.
+  - Tests (`ComponentFixturesTest`): parked and restored with every field unchanged, `Services::published()` starts s1–s6, idempotent, each guard alone blocks parking. GREEN: `--filter ComponentFixtures` 80/80 (683 assertions).
+  - Theme toggle (`theme-toggle/render.php`, `view.js`, rebuilt): cause of the 2 e2e failures was a click before the footer's Interactivity region hydrated (lost). The button is now printed `hidden` with `ready:false` in its context; `callbacks.sync` sets `ready` and `data-wp-bind--hidden="!context.ready"` shows it. Without JavaScript it stays hidden. Tests: `NightModeTest` 11/11; `theme-toggle.spec` 6/6 (new: hidden without JS; 5 visits at 4× CPU throttle, click as soon as shown always gives dark).
+  - **Dev site:** fixtures run parked `portrait-session` (#5); a second run parked nothing.
+  - **home full scope (fixtures on): 6/6 PASS** (was 6/6 FAIL on service-tile `border`).
+  - **Full `test:e2e --workers=1` (fixtures on): 122 passed, 1 failed:** `testimonials.spec.mjs:180` (editor), `page.evaluate` rejected on `apiFetch('/wp/v2/pages?slug=testimonials…')`. Unrelated to this change. Re-run of `testimonials.spec` alone: 8/8 pass, so intermittent; logged, not fixed.
+  - `test:scripts` node: 164 (163 pass, 1 skip).
+  - Fixtures removed (exit 0): s1–s6 back to draft, `portrait-session` back to publish, no `PARKED_STATUS` record left, go-live query 0.

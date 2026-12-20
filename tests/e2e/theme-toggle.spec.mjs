@@ -26,6 +26,31 @@ test('a stored dark choice is applied at DOMContentLoaded (no flash)', async ({ 
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
+// Task 3.2 regression: a click before the Interactivity region hydrated was lost (5 of 8 on the front page,
+// v32-fix/probe-theme-toggle.log). The button is now printed hidden and revealed on hydration, so it is never shown
+// while it cannot work; without JavaScript it stays hidden (Night mode needs scripts).
+test('the button stays hidden without JavaScript, since it could do nothing', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(url());
+  await expect(toggle(page)).toBeHidden();
+  await expect(page.getByRole('contentinfo').locator('button.ish-linkbtn')).toHaveAttribute('hidden', '');
+  await context.close();
+});
+
+test('a click as soon as the button is shown always works (no click before hydration is lost)', async ({ browser }) => {
+  for (let i = 0; i < 5; i += 1) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); // a slow phone: hydration lands well after load
+    await page.goto(url());
+    await toggle(page).click();
+    expect(await theme(page), `visit ${i + 1}`).toBe('dark');
+    await context.close();
+  }
+});
+
 test('clicking toggles the theme and aria-pressed, and the choice survives a reload', async ({ page }) => {
   await page.goto(url());
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');

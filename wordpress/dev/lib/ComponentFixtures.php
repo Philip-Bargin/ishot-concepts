@@ -43,6 +43,13 @@ final class ComponentFixtures {
 	public const SERVICE_STATUS = '_ishot_dev_fixture_service_status';
 
 	/**
+	 * Task 3.2 (coordinator ruling): on any other published service (an owner's or a dev booking service) the fixtures
+	 * set to draft, its status before that, so the published list starts with the prototype's s1 to s6 and remove()
+	 * puts it back. Unpublished services are never touched.
+	 */
+	public const PARKED_STATUS = '_ishot_dev_fixture_parked_status';
+
+	/**
 	 * Task 2.4b (R-2-19): the testimonials fixture's entries, `ishot_testimonial` posts carrying MARKER, slug => menu_order.
 	 * Their copy is the prototype's own placeholder (src/prototype/sampleContent.js testimonialPlaceholders at eafae59),
 	 * dev only: published, with consent and approved, so ishot/testimonials renders them on its real path. remove()
@@ -467,7 +474,7 @@ final class ComponentFixtures {
 	/**
 	 * The only entry point for creating. It reads the guard inputs itself; callers cannot supply them.
 	 *
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, parked: list<string>, testimonials: list<string>}
 	 */
 	public static function run(): array {
 		return self::execute( ...self::guardInputs() );
@@ -500,9 +507,9 @@ final class ComponentFixtures {
 
 	/**
 	 * Deletes every page and testimonial carrying MARKER and puts every service the fixtures published back to its
-	 * earlier status (SERVICE_STATUS). Same guards as run().
+	 * earlier status (SERVICE_STATUS), and every service it parked back to its status (PARKED_STATUS). Same guards as run().
 	 *
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, testimonials: list<string>}
 	 */
 	public static function remove(): array {
 		return self::executeRemove( ...self::guardInputs() );
@@ -551,7 +558,7 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, created: list<string>, skipped: list<string>, published: list<string>, parked: list<string>, testimonials: list<string>}
 	 */
 	private static function execute( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
@@ -560,6 +567,7 @@ final class ComponentFixtures {
 			'created'      => array(),
 			'skipped'      => array(),
 			'published'    => array(),
+			'parked'       => array(),
 			'testimonials' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
@@ -574,6 +582,7 @@ final class ComponentFixtures {
 			return $result; // the owner's page: create nothing beneath it
 		}
 		$result['published']    = self::publishServices();
+		$result['parked']       = self::parkOtherServices();
 		$result['testimonials'] = self::createTestimonials();
 		if ( null === $existing ) {
 			$parent_id = self::create( self::PARENT, self::PARENT_TITLE, '', 0 );
@@ -611,7 +620,7 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, testimonials: list<string>}
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
@@ -620,6 +629,7 @@ final class ComponentFixtures {
 			'removed'      => array(),
 			'kept'         => array(),
 			'restored'     => array(),
+			'unparked'     => array(),
 			'testimonials' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
@@ -627,6 +637,7 @@ final class ComponentFixtures {
 		}
 		$result['ok']           = true;
 		$result['restored']     = self::restoreServices();
+		$result['unparked']     = self::unparkServices();
 		$result['testimonials'] = self::removeTestimonials();
 
 		$marked = get_posts(
@@ -864,6 +875,82 @@ final class ComponentFixtures {
 			$restored[] = 0 === strpos( $key, 'service:' ) ? substr( $key, strlen( 'service:' ) ) : (string) $post->ID;
 		}
 		return $restored;
+	}
+
+	/**
+	 * Sets every published service the fixtures do not use to draft, recording its status in PARKED_STATUS first (a
+	 * record already there is kept, so a second run keeps the first status). Only the status changes.
+	 *
+	 * @return list<string> The slugs of the services parked now, in menu order.
+	 */
+	private static function parkOtherServices(): array {
+		$own = array();
+		foreach ( self::serviceKeys() as $key ) {
+			$own[] = self::service( $key );
+		}
+		$parked = array();
+		$others = get_posts(
+			array(
+				'post_type'        => 'ishot_service',
+				'post_status'      => 'publish',
+				'posts_per_page'   => -1,
+				'orderby'          => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+				'post__not_in'     => array_values( array_filter( $own ) ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- dev-only script: six ids at most.
+				'suppress_filters' => true,
+			)
+		);
+		foreach ( $others as $post ) {
+			if ( '' === (string) get_post_meta( $post->ID, self::PARKED_STATUS, true ) ) {
+				update_post_meta( $post->ID, self::PARKED_STATUS, $post->post_status );
+			}
+			wp_update_post(
+				array(
+					'ID'          => $post->ID,
+					'post_status' => 'draft',
+				)
+			);
+			$parked[] = $post->post_name;
+		}
+		return $parked;
+	}
+
+	/**
+	 * Puts every service carrying PARKED_STATUS back to that status and drops the record.
+	 *
+	 * @return list<string> The slugs of the services put back, in menu order.
+	 */
+	private static function unparkServices(): array {
+		$unparked = array();
+		$services = get_posts(
+			array(
+				'post_type'        => 'ishot_service',
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+				'meta_key'         => self::PARKED_STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: the handful of services this script parked.
+				'suppress_filters' => true,
+			)
+		);
+		foreach ( $services as $post ) {
+			$status = (string) get_post_meta( $post->ID, self::PARKED_STATUS, true );
+			if ( in_array( $status, array_keys( get_post_stati() ), true ) && $status !== $post->post_status ) {
+				wp_update_post(
+					array(
+						'ID'          => $post->ID,
+						'post_status' => $status,
+					)
+				);
+			}
+			delete_post_meta( $post->ID, self::PARKED_STATUS );
+			$unparked[] = $post->post_name;
+		}
+		return $unparked;
 	}
 
 	/**

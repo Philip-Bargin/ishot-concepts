@@ -18,7 +18,9 @@ store( 'ishot/theme', {
 	},
 	callbacks: {
 		sync() {
-			getContext().pressed = root.dataset.theme === 'dark';
+			const context = getContext();
+			context.pressed = root.dataset.theme === 'dark';
+			context.ready = true; // hydrated: the button works now, so show it
 		},
 	},
 } );

@@ -529,6 +529,68 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Task 3.2 (coordinator ruling): while the fixtures are on, any other published service (an owner's or a dev
+	 * booking service, e.g. "Portrait session") is set to draft so Services::published() starts with s1 to s6 as in
+	 * the prototype; remove() puts each back to its exact earlier status and lists it. Unpublished ones are not touched.
+	 */
+	public function test_other_published_services_are_parked_for_the_fixtures_and_restored_on_remove(): void {
+		$make = static function ( string $slug, string $status, int $order ): int {
+			return self::factory()->post->create(
+				array(
+					'post_type'   => 'ishot_service',
+					'post_status' => $status,
+					'post_name'   => $slug,
+					'post_title'  => ucfirst( $slug ),
+					'menu_order'  => $order,
+				)
+			);
+		};
+		$owner   = $make( 'portrait-session', 'publish', 0 );
+		update_post_meta( $owner, 'content_status', Fields::PLACEHOLDER );
+		$second  = $make( 'owner-approved', 'publish', 9 );
+		update_post_meta( $second, 'content_status', 'approved' );
+		$draft   = $make( 'owner-draft', 'draft', 10 );
+		$pending = $make( 'owner-pending', 'pending', 11 );
+		$before  = array_map( static fn( $id ) => get_post_meta( $id ), array( $owner, $second, $draft, $pending ) );
+
+		$result = self::exec( 'development', true, self::LOCAL );
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( array( 'portrait-session', 'owner-approved' ), $result['parked'] );
+		$this->assertSame( 'draft', get_post_status( $owner ) );
+		$this->assertSame( 'draft', get_post_status( $second ) );
+		$this->assertSame( 'publish', get_post_meta( $owner, ComponentFixtures::PARKED_STATUS, true ) );
+		$this->assertSame( 'draft', get_post_status( $draft ), 'an unpublished service is not touched' );
+		$this->assertSame( '', get_post_meta( $draft, ComponentFixtures::PARKED_STATUS, true ) );
+		$this->assertSame( 'pending', get_post_status( $pending ) );
+		foreach ( $this->services as $key => $id ) {
+			$this->assertSame( 'publish', get_post_status( $id ), "{$key}: the fixtures' own services are never parked" );
+			$this->assertSame( '', get_post_meta( $id, ComponentFixtures::PARKED_STATUS, true ), $key );
+		}
+		$this->assertSame( array( 's1', 's2', 's3', 's4', 's5', 's6' ), array_map( static fn( $p ) => substr( (string) get_post_meta( $p['id'], Importer::KEY_META, true ), strlen( 'service:' ) ), \IShot\Blocks\Services::published( array(), 0 ) ), 'the published list is the six imported services, in order' );
+
+		$again = self::exec( 'development', true, self::LOCAL );
+		$this->assertSame( array(), $again['parked'], 'a second run parks nothing more' );
+		$this->assertSame( 'publish', get_post_meta( $owner, ComponentFixtures::PARKED_STATUS, true ), 'the first status is kept' );
+
+		$removed = self::execRemove( 'development', true, self::LOCAL );
+		$this->assertTrue( $removed['ok'] );
+		$this->assertSame( array( 'portrait-session', 'owner-approved' ), $removed['unparked'] );
+		$this->assertSame( 'publish', get_post_status( $owner ) );
+		$this->assertSame( 'publish', get_post_status( $second ) );
+		$this->assertSame( 'draft', get_post_status( $draft ) );
+		$this->assertSame( 'pending', get_post_status( $pending ) );
+		$this->assertSame( $before, array_map( static fn( $id ) => get_post_meta( $id ), array( $owner, $second, $draft, $pending ) ), 'the owner services keep every field, and no record is left' );
+		$this->assertSame( array(), self::execRemove( 'development', true, self::LOCAL )['unparked'], 'idempotent' );
+	}
+
+	/** @dataProvider singleFailures */
+	public function test_each_guard_alone_blocks_parking_other_services( string $env, mixed $opt_in, string $home ): void {
+		$owner = self::factory()->post->create( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_name' => 'owner-service' ) );
+		self::exec( $env, $opt_in, $home );
+		$this->assertSame( 'publish', get_post_status( $owner ) );
+	}
+
+	/**
 	 * Task 2.4a: the placeholder publish guard (iShot Booking ContentTypes::enforceApproval) still has the last word. Where
 	 * it refuses placeholders (a staging or production site, simulated by its filter), the services stay drafts, the run
 	 * reports none published and no status record is left behind.
