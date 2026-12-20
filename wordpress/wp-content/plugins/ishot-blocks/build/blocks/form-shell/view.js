@@ -1,0 +1,1 @@
+function e(e,t){if(e.preventDefault(),t.querySelector(":scope > .fo-alert--danger"))return;const r=t.getAttribute("data-ishot-failure")||"",o=t.querySelector(":scope > .ish-actions");""!==r&&o&&o.insertAdjacentHTML("beforebegin",r)}for(const t of document.querySelectorAll("form.ish-form[data-ishot-failure]"))t.addEventListener("submit",r=>e(r,t));

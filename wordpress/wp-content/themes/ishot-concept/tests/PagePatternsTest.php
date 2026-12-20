@@ -16,7 +16,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 	use PrototypeContent;
 
 	/** The page patterns and the slug of the page each fills. */
-	private const PAGES = array( 'home', 'about', 'services', 'creative-direction' );
+	private const PAGES = array( 'home', 'about', 'services', 'creative-direction', 'contact' );
 
 	/** The About photos (About.jsx:20, 44): the media band and the story's tall photo, both described. */
 	private const ABOUT_PHOTOS = array( 'redFurSofa', 'burgundyLounge' );
@@ -529,6 +529,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 			'about'              => array( 'about', 5 ),
 			'services'           => array( 'services', 5 ),
 			'creative-direction' => array( 'creative-direction', 4 ),
+			'contact'            => array( 'contact', 3 ),
 		);
 	}
 
@@ -651,6 +652,61 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$series   = $this->importPost( 'ishot_project', 'project:studio-portrait-series' );
 		$birthday = $this->importPost( 'ishot_project', 'project:birthday-call-concept' );
 		$this->assertSame( array( array( 'ids' => array( $birthday, $series ) ) ), array_column( $cards(), 'attrs' ), 'Creative.jsx:57-60' );
+	}
+
+	public function test_contact_sections_are_in_the_prototype_order_with_its_ids(): void {
+		$this->assertSame( array( 'section#contact-title', 'section#map-title', 'section#cta-title' ), self::order( 'contact' ) );
+	}
+
+	public function test_contact_blocks_carry_the_prototype_settings(): void {
+		$blocks = self::flatten( parse_blocks( self::markup( 'contact' ) ) );
+		$by     = static fn( string $name ): array => array_values( array_filter( $blocks, static fn( array $b ): bool => $name === $b['blockName'] ) );
+		$this->assertSame( array( array( 'variant' => 'contact' ) ), array_column( $by( 'ishot/contact-details' ), 'attrs' ), 'Contact.jsx:200-218, the prototype notes (the block defaults)' );
+		$this->assertCount( 1, $by( 'ishot/social-links' ) );
+		$this->assertSame( array( array() ), array_column( $by( 'ishot/form-shell' ), 'attrs' ), 'the enquiry variant (default)' );
+		$this->assertSame( array( array() ), array_column( $by( 'ishot/map' ), 'attrs' ), 'placed from the Studio address' );
+		$this->assertSame( array(), $by( 'core/image' ) );
+	}
+
+	public function test_contact_renders_the_title_form_map_and_cta_with_the_prototype_copy(): void {
+		\IShot\Booking\Settings::update(
+			array(
+				'studio_phone'        => '0881405259',
+				'studio_public_email' => 'ishotconcept01@gmail.com',
+				'studio_address'      => 'Monrovia, Liberia',
+			)
+		);
+		$html  = do_blocks( self::markup( 'contact' ) );
+		$xpath = self::xpath( $html );
+		$this->assertSame(
+			array(
+				'section.fo-section.ish-title|contact-title|',
+				'section.fo-section|map-title|',
+				'section.fo-section.fo-section--tall.fo-band|cta-title|',
+			),
+			self::rendered( $html )
+		);
+		$split = '//section[@aria-labelledby="contact-title"]/div[contains(@class,"fo-container--content")][contains(@class,"ish-split--top")][contains(@class,"ish-split")]';
+		$this->assertSame( 1, $xpath->query( $split )->length, 'Contact.jsx:193' );
+		$stack = $split . '/div[contains(@class,"ish-stack--lg")]';
+		$this->assertSame( array( 'Get in touch' ), self::texts( $html, $stack . '/p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( "Let's talk" ), self::texts( $html, $stack . '/h1[@id="contact-title"][contains(@class,"fo-h1")]' ) );
+		$this->assertSame( array( "Tell us about your moment and we'll shape the right session." ), self::texts( $html, $stack . '/p[@class="lead fo-muted"]' ) );
+		$this->assertSame( array( 'Studio', 'Phone', 'Email' ), self::texts( $html, $stack . '/div[contains(@class,"ish-contact-list")]/div/p[contains(@class,"h5")]' ) );
+		$this->assertSame( 3, $xpath->query( $stack . '/div[contains(@class,"ish-social")]//a | ' . $stack . '/div[contains(@class,"ish-social")]//span[contains(@class,"fo-icon-btn")]' )->length, 'SocialLinks: Instagram, Facebook, WhatsApp' );
+		$this->assertSame( 1, $xpath->query( $split . '/form[contains(@class,"ish-form")][@aria-labelledby="form-title"]' )->length, 'the form beside the stack (Contact.jsx:223)' );
+		$this->assertSame( array( 'Find us' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Monrovia, Liberia' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//h2[@id="map-title"]' ) );
+		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//p[contains(@class,"ish-measure")]' )->length, 'no lead (Contact.jsx:229)' );
+		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//a' )->length, 'no action' );
+		$map = $xpath->query( '//section[@aria-labelledby="map-title"]/div[contains(@class,"fo-container")]/div[contains(@class,"fo-img")][contains(@class,"ish-r-wide")]/iframe' );
+		$this->assertSame( 1, $map->length, 'Contact.jsx:230-237' );
+		$this->assertSame( 'Map of Monrovia, Liberia', $map->item( 0 )->getAttribute( 'title' ) );
+		$this->assertSame( array( 'Know your date?' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Book a session' ), self::texts( $html, '//h2[@id="cta-title"]' ) );
+		$this->assertSame( array( 'Pick a service, a date and a time in a few steps.' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[@class="lead"]' ) );
+		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Start booking' ) ), self::buttons( $html ) );
+		$this->assertSame( array( "Let's talk" ), self::texts( $html, '//h1' ), 'one h1' );
 	}
 
 	public function test_only_administrators_can_unlock_blocks(): void {

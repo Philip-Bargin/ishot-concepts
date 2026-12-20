@@ -61,7 +61,7 @@ final class SiteSetupTest extends WP_UnitTestCase {
 		$this->patterns = array_values( array_unique( array_merge( $this->patterns, array( $name ) ) ) );
 	}
 
-	/** Takes the theme's own pattern away for this test (Task 3.3a: `about` and `services` exist); restored in tear_down(). */
+	/** Takes the theme's own pattern away for this test (Task 3.3a: `about` and `services` exist; 3.3c: `contact`); restored in tear_down(). */
 	private function withoutPattern( string $name ): void {
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		if ( ! isset( $this->replaced[ $name ] ) && $registry->is_registered( $name ) ) {
@@ -505,6 +505,7 @@ final class SiteSetupTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_dry_run_reports_a_fill_without_filling(): void {
+		$this->withoutPattern( 'ishot-concept/contact' ); // Task 3.3c: the theme's own pattern would fill the page at once
 		ishot_theme_setup_site();
 		$this->registerPattern( 'ishot-concept/contact', '<!-- wp:paragraph --><p>Contact</p><!-- /wp:paragraph -->' );
 		$before = self::snapshot();
