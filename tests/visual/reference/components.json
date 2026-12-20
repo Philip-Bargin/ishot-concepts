@@ -2,7 +2,7 @@
  "meta": {
   "browser": "chromium 159.0.8154.6",
   "channel": "bundled",
-  "components": 180
+  "components": 192
  },
  "components": {
   "component.contact-list@1440@dark": {
@@ -54250,6 +54250,366 @@
      "y": 0,
      "width": 197.33,
      "height": 197.33
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@1440@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 752,
+     "y": 0,
+     "width": 544,
+     "height": 816
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@1440@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 752,
+     "y": 0,
+     "width": 544,
+     "height": 816
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@375@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 24,
+     "y": 0,
+     "width": 327,
+     "height": 490.5
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@375@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 24,
+     "y": 0,
+     "width": 327,
+     "height": 490.5
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@768@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 416,
+     "y": 0,
+     "width": 288,
+     "height": 432
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-tall@768@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 416,
+     "y": 0,
+     "width": 288,
+     "height": 432
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@1440@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 80,
+     "y": 0,
+     "width": 1280,
+     "height": 548.56
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@1440@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 80,
+     "y": 0,
+     "width": 1280,
+     "height": 548.56
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@375@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 24,
+     "y": 0,
+     "width": 327,
+     "height": 140.14
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@375@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 24,
+     "y": 0,
+     "width": 327,
+     "height": 140.14
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(23, 45, 96)",
+      "background-color": "rgb(241, 243, 248)",
+      "border": "0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96) | 0px none rgb(23, 45, 96)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@768@dark": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 64,
+     "y": 0,
+     "width": 640,
+     "height": 274.28
+    }
+   ],
+   "styles": [
+    {
+     "name": "component-root",
+     "styles": {
+      "font-family": "\"Space Grotesk\", \"Helvetica Neue\", Arial, system-ui, sans-serif",
+      "font-size": "16px",
+      "font-weight": "400",
+      "line-height": "24px",
+      "letter-spacing": "normal",
+      "color": "rgb(244, 246, 250)",
+      "background-color": "rgb(22, 36, 75)",
+      "border": "0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250) | 0px none rgb(244, 246, 250)",
+      "padding": "0px 0px 0px 0px"
+     }
+    }
+   ]
+  },
+  "component.style-image-wide@768@light": {
+   "counts": {
+    "component-root": 1
+   },
+   "landmarks": [
+    {
+     "name": "component-root",
+     "x": 64,
+     "y": 0,
+     "width": 640,
+     "height": 274.28
     }
    ],
    "styles": [
