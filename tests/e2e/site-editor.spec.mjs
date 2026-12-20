@@ -119,6 +119,7 @@ test('logo, social links and the Night toggle render in the block editor', async
   await expect(logo.locator('img.ish-logo__full')).toBeVisible({ timeout: 30000 });
   await expect(logo.locator('img.ish-logo__rev')).toHaveCount(1);
   await expect(canvas.locator('[data-type="ishot/social-links"] .fo-icon-btn')).toHaveCount(3);
+  await expect(canvas.locator('[data-type="ishot/theme-toggle"] button.ish-linkbtn')).toBeVisible(); // review 3.2 I-1: visible, not only in the DOM
   await expect(canvas.locator('[data-type="ishot/theme-toggle"] button.ish-linkbtn')).toHaveText('Night mode');
   await expectSupported(page, canvas);
 
@@ -136,7 +137,8 @@ test('the Footer template part opens in the Site Editor with valid, editable cor
   await expect(footer.locator('[data-type="ishot/logo"] img.ish-logo__full')).toHaveAttribute('alt', 'iShot Concept');
   await expect(footer.locator('[data-type="ishot/social-links"] .fo-icon-btn')).toHaveCount(3);
   await expect(footer.locator('[data-type="ishot/contact-details"] a[href^="mailto:"]')).toHaveCount(1);
-  await expect(footer.locator('[data-type="ishot/theme-toggle"] button.ish-linkbtn')).toHaveText('Night mode');
+  await expect(footer.locator('[data-type="ishot/theme-toggle"] button.ish-linkbtn')).toBeVisible(); // review 3.2 I-1: visible, not only in the DOM
+  await expect(canvas.locator('[data-type="ishot/theme-toggle"] button.ish-linkbtn')).toHaveText('Night mode');
   // The bound legal paragraph shows the line from the client bindings source, not the source label.
   const year = new Date().getFullYear();
   await expect(footer.locator('.ish-footer__legal [data-type="core/paragraph"]')).toHaveText(`© ${year} iShot Concept · Photography, creative direction, visual storytelling`);

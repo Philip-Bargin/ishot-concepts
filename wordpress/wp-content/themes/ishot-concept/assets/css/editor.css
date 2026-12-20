@@ -49,3 +49,10 @@
  * the header. This mirrors that for `main` in the canvas only (editor stylesheet; never loaded on the front end).
  */
 .fo-root > main { margin-block-start: 0; }
+
+/*
+ * Night mode toggle (Task 3.2 review I-1): the front end prints the button `hidden` until its Interactivity region
+ * hydrates (blocks/theme-toggle/render.php). The editor shows the block through ServerSideRender, where nothing
+ * hydrates, so without this the owner would see an empty, hard-to-select block in the footer. The canvas shows it.
+ */
+[data-type="ishot/theme-toggle"] .ish-linkbtn[hidden] { display: revert; }

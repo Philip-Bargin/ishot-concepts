@@ -41,6 +41,9 @@ if ( $ishot_remove ) {
 	echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;
 	echo 'Services restored to their earlier status: ', array() === $ishot_result['restored'] ? 'none' : implode( ', ', $ishot_result['restored'] ), PHP_EOL;
 	echo 'Other services put back to their earlier status: ', array() === $ishot_result['unparked'] ? 'none' : implode( ', ', $ishot_result['unparked'] ), PHP_EOL;
+	if ( array() !== $ishot_result['unpark_refused'] ) {
+		echo 'NOT put back (this site refuses to publish placeholders; the record is kept, run remove again where it is allowed): ', implode( ', ', $ishot_result['unpark_refused'] ), PHP_EOL;
+	}
 	echo 'Fixture testimonials deleted: ', array() === $ishot_result['testimonials'] ? 'none' : implode( ', ', $ishot_result['testimonials'] ), PHP_EOL;
 	return;
 }

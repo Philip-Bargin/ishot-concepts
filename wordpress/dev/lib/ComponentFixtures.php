@@ -509,7 +509,7 @@ final class ComponentFixtures {
 	 * Deletes every page and testimonial carrying MARKER and puts every service the fixtures published back to its
 	 * earlier status (SERVICE_STATUS), and every service it parked back to its status (PARKED_STATUS). Same guards as run().
 	 *
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, unpark_refused: list<string>, testimonials: list<string>}
 	 */
 	public static function remove(): array {
 		return self::executeRemove( ...self::guardInputs() );
@@ -620,7 +620,7 @@ final class ComponentFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, testimonials: list<string>}
+	 * @return array{ok: bool, reason: string, removed: list<string>, kept: list<string>, restored: list<string>, unparked: list<string>, unpark_refused: list<string>, testimonials: list<string>}
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
@@ -629,15 +629,16 @@ final class ComponentFixtures {
 			'removed'      => array(),
 			'kept'         => array(),
 			'restored'     => array(),
-			'unparked'     => array(),
-			'testimonials' => array(),
+			'unparked'       => array(),
+			'unpark_refused' => array(),
+			'testimonials'   => array(),
 		);
 		if ( '' !== $result['reason'] ) {
 			return $result;
 		}
 		$result['ok']           = true;
 		$result['restored']     = self::restoreServices();
-		$result['unparked']     = self::unparkServices();
+		[ $result['unparked'], $result['unpark_refused'] ] = self::unparkServices();
 		$result['testimonials'] = self::removeTestimonials();
 
 		$marked = get_posts(
@@ -918,12 +919,15 @@ final class ComponentFixtures {
 	}
 
 	/**
-	 * Puts every service carrying PARKED_STATUS back to that status and drops the record.
+	 * Puts every service carrying PARKED_STATUS back to that status and drops the record. Where the status does not
+	 * stick (iShot Booking's placeholder publish guard refused it, review 3.2 r0 I-2), the record is kept, so a later
+	 * remove where publishing is allowed restores it, and the service is listed as refused, not as restored.
 	 *
-	 * @return list<string> The slugs of the services put back, in menu order.
+	 * @return array{0: list<string>, 1: list<string>} The slugs put back, and the slugs refused, each in menu order.
 	 */
 	private static function unparkServices(): array {
 		$unparked = array();
+		$refused  = array();
 		$services = get_posts(
 			array(
 				'post_type'        => 'ishot_service',
@@ -947,10 +951,14 @@ final class ComponentFixtures {
 					)
 				);
 			}
+			if ( in_array( $status, array_keys( get_post_stati() ), true ) && get_post_status( $post->ID ) !== $status ) {
+				$refused[] = $post->post_name;
+				continue;
+			}
 			delete_post_meta( $post->ID, self::PARKED_STATUS );
 			$unparked[] = $post->post_name;
 		}
-		return $unparked;
+		return array( $unparked, $refused );
 	}
 
 	/**

@@ -583,6 +583,31 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), self::execRemove( 'development', true, self::LOCAL )['unparked'], 'idempotent' );
 	}
 
+	/**
+	 * Review 3.2 r0 I-2: when the placeholder publish guard refuses to put a parked placeholder service back to publish,
+	 * remove() does not report it as restored: it lists it as refused and keeps its record, so a later remove where
+	 * publishing is allowed still restores it.
+	 */
+	public function test_a_refused_unpark_is_reported_and_keeps_its_record(): void {
+		$owner = self::factory()->post->create( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_name' => 'portrait-session' ) );
+		update_post_meta( $owner, 'content_status', Fields::PLACEHOLDER );
+		$this->assertSame( array( 'portrait-session' ), self::exec( 'development', true, self::LOCAL )['parked'] );
+
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$removed = self::execRemove( 'development', true, self::LOCAL );
+		remove_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$this->assertSame( array(), $removed['unparked'] );
+		$this->assertSame( array( 'portrait-session' ), $removed['unpark_refused'] );
+		$this->assertSame( 'draft', get_post_status( $owner ) );
+		$this->assertSame( 'publish', get_post_meta( $owner, ComponentFixtures::PARKED_STATUS, true ), 'kept for a later remove' );
+
+		$again = self::execRemove( 'development', true, self::LOCAL );
+		$this->assertSame( array( 'portrait-session' ), $again['unparked'] );
+		$this->assertSame( array(), $again['unpark_refused'] );
+		$this->assertSame( 'publish', get_post_status( $owner ) );
+		$this->assertSame( '', get_post_meta( $owner, ComponentFixtures::PARKED_STATUS, true ) );
+	}
+
 	/** @dataProvider singleFailures */
 	public function test_each_guard_alone_blocks_parking_other_services( string $env, mixed $opt_in, string $home ): void {
 		$owner = self::factory()->post->create( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_name' => 'owner-service' ) );
