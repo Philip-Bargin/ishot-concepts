@@ -17,7 +17,7 @@
  *     the process heading) and the `feature-list` pattern (its default copy is src/data.js `process`);
  *  5. CTA (58-64): the `cta-band` pattern with "Not sure which fits?" / "Let's shape your concept" / the lead /
  *     "Start a concept" → /contact/.
- * Every outer section is `contentOnly`; no core/pattern and no core/html (R-3-8).
+ * Every outer section also carries `lock` {move, remove} (D6, ishot_theme_lock_sections()). Every outer section is `contentOnly`; no core/pattern and no core/html (R-3-8).
  *
  * @package IShot\Theme
  */
@@ -28,6 +28,7 @@ $ishot_services_cta = str_replace(
 	ishot_theme_pattern_markup( 'cta-band' )
 );
 
+ob_start();
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- block markup: the section patterns are the theme's own files.
 ?>
 <!-- wp:group {"tagName":"section","className":"fo-section ish-title","templateLock":"contentOnly","layout":{"type":"default"}} -->
@@ -75,4 +76,5 @@ $ishot_services_cta = str_replace(
 <?php echo $ishot_services_cta; ?>
 
 <?php
+echo ishot_theme_lock_sections( (string) ob_get_clean() );
 // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped

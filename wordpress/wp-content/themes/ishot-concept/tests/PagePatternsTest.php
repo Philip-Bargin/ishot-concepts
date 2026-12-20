@@ -523,6 +523,35 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $by( 'core/image' ) );
 	}
 
+	/** @return array<string, array{string}> The pages whose sections are locked against move and remove (D6, Task 3.3a). */
+	public static function locked_pages(): array {
+		return array(
+			'about'    => array( 'about' ),
+			'services' => array( 'services' ),
+		);
+	}
+
+	/** @dataProvider locked_pages */
+	public function test_every_top_level_section_is_locked_against_move_and_remove( string $slug ): void {
+		$this->importPhotos( self::ABOUT_PHOTOS );
+		$top = self::top( self::markup( $slug ) );
+		$this->assertCount( 5, $top );
+		foreach ( $top as $block ) {
+			$this->assertSame( array( 'move' => true, 'remove' => true ), $block['attrs']['lock'] ?? null, (string) ( $block['attrs']['className'] ?? $block['blockName'] ) . ': D6, a section is neither moved nor removed by a non-administrator' );
+			$this->assertSame( 'contentOnly', $block['attrs']['templateLock'] ?? null );
+		}
+		$this->assertValidBlockMarkup( self::markup( $slug ), $slug . ' locked' );
+	}
+
+	/** The filter alone (get_block_editor_settings() needs the global styles a previous test may have reset). */
+	public function test_only_administrators_can_unlock_blocks(): void {
+		$context = new WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertFalse( apply_filters( 'block_editor_settings_all', array( 'canLockBlocks' => true ), $context )['canLockBlocks'], 'D6: an editor cannot unlock a section' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertTrue( apply_filters( 'block_editor_settings_all', array( 'canLockBlocks' => true ), $context )['canLockBlocks'], 'D6: an administrator (edit_theme_options) can' );
+	}
+
 	/** Stage 2 minor: `multiple: false` is editor-only, so one founder block across every pattern, template and part. */
 	public function test_one_founder_block_across_all_patterns_templates_and_parts(): void {
 		$count = 0;

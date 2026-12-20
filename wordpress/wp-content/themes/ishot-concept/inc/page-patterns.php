@@ -9,6 +9,40 @@
 
 defined( 'ABSPATH' ) || exit;
 
+add_filter( 'block_editor_settings_all', 'ishot_theme_can_lock_blocks' );
+
+/**
+ * D6 (approved): only administrators (`edit_theme_options`) can lock or unlock blocks, so the page sections' move and
+ * remove lock (ishot_theme_lock_sections()) holds for managers and editors. Task 3.3a.
+ *
+ * @param array<string, mixed> $settings Block editor settings.
+ * @return array<string, mixed>
+ */
+function ishot_theme_can_lock_blocks( array $settings ): array {
+	$settings['canLockBlocks'] = current_user_can( 'edit_theme_options' );
+	return $settings;
+}
+
+/**
+ * D6: every top-level block of a page pattern gets `lock` {move, remove}, so a non-administrator can neither move nor
+ * remove a section (`templateLock: contentOnly` locks only what is inside it). Re-serialised as the block editor saves
+ * it. Task 3.3a.
+ *
+ * @param string $markup Page pattern block markup.
+ */
+function ishot_theme_lock_sections( string $markup ): string {
+	$blocks = parse_blocks( $markup );
+	foreach ( $blocks as $i => $block ) {
+		if ( null !== $block['blockName'] ) {
+			$blocks[ $i ]['attrs']['lock'] = array(
+				'move'   => true,
+				'remove' => true,
+			);
+		}
+	}
+	return serialize_blocks( $blocks );
+}
+
 /**
  * The Home hero's attributes (src/pages/Home.jsx:36-52 at eafae59), shared by the `home-hero` pattern and the `home`
  * page pattern: the slideshow with the prototype's copy and the four Home slides (Home.jsx:15: phoneBirthday, gownStair,

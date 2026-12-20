@@ -56,9 +56,12 @@ export const COMPONENTS = [
     ['style-image-square', '/', 'main section:has(#recent-title) li:nth-child(3) .fo-img', 'main figure.is-style-square'],
     // The WordPress root is the term link inside the styled wrapper: it is the text visitors read (fix round 1, I2).
     ['style-post-terms-eyebrow', '/journal', 'main .fo-card__meta .fo-eyebrow', 'main .wp-block-post-terms.is-style-eyebrow a'],
+    // Task 3.3a: the About page's own photos (About.jsx:20 media band, 44 story).
+    ['style-image-tall', '/about', 'main section:has(#story-title) .fo-img.ish-r-tall', 'main figure.is-style-tall'],
+    ['style-image-wide', '/about', 'main .ish-media-band .fo-img.ish-r-wide', 'main figure.is-style-wide'],
   ].map(([name, prototypePath, prototypeRoot, wpRoot]) => ({
     name,
-    task: '2.1b',
+    task: prototypePath === '/about' ? '3.3a' : '2.1b',
     prototypePath,
     prototypeRoot,
     wpPath: '/ishot-fixtures/block-styles/',

@@ -61,6 +61,8 @@ const CANVAS = [
   ['core/image', 'is-style-portrait', ['fo-img', 'ish-r-portrait']],
   ['core/image', 'is-style-landscape', ['fo-img', 'ish-r-landscape']],
   ['core/image', 'is-style-square', ['fo-img', 'ish-r-square']],
+  ['core/image', 'is-style-tall', ['fo-img', 'ish-r-tall']],
+  ['core/image', 'is-style-wide', ['fo-img', 'ish-r-wide']],
   ['core/gallery', 'is-style-strip', ['ish-strip']],
   ['core/post-terms', 'is-style-eyebrow', ['fo-eyebrow']],
 ];
@@ -98,7 +100,10 @@ async function expectImagesAsOnTheFrontEnd(page, canvas, media) {
       return { fig: [f.x, f.y, f.width, f.height].map(Math.round), img: [i.x, i.y, i.width, i.height].map(Math.round) };
     })
   );
-  expect(fills).toHaveLength(8);
+  expect(fills).toHaveLength(10);
+  // Task 3.3a: the About ratios, from the design tokens (--ratio-tall, --ratio-wide).
+  const ratio = (style) => canvas.locator(`[data-type="core/image"].${style}`).first().evaluate((e) => getComputedStyle(e).aspectRatio);
+  expect([await ratio('is-style-tall'), await ratio('is-style-wide')]).toEqual(['2 / 3', '21 / 9']);
   for (const { fig, img } of fills) {
     for (let k = 0; k < 4; k++) expect(Math.abs(fig[k] - img[k]), `img box ${img} fills figure box ${fig}`).toBeLessThanOrEqual(1);
   }
@@ -157,6 +162,8 @@ test('each block style shows its design-system class on the canvas element and s
       image(photos[0], 'is-style-portrait'),
       image(photos[1], 'is-style-landscape'),
       image(photos[2], 'is-style-square'),
+      image(photos[3], 'is-style-tall'),
+      image(photos[4], 'is-style-wide'),
       createBlock('core/gallery', { linkTo: 'none', className: 'is-style-strip' }, photos.map((p) => image(p))),
       createBlock('core/post-terms', { term: 'category', className: 'is-style-eyebrow' }),
     ]);

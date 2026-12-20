@@ -172,17 +172,21 @@ test('components: the block-style rows (Task 2.1b) are C-only root checks on the
   const styles = COMPONENTS.filter((c) => c.name.startsWith('style-'));
   assert.deepEqual(
     styles.map((c) => c.name),
-    ['style-eyebrow', 'style-statement', 'style-button-text', 'style-band', 'style-mist', 'style-image-portrait', 'style-image-landscape', 'style-image-square', 'style-post-terms-eyebrow']
+    ['style-eyebrow', 'style-statement', 'style-button-text', 'style-band', 'style-mist', 'style-image-portrait', 'style-image-landscape', 'style-image-square', 'style-post-terms-eyebrow', 'style-image-tall', 'style-image-wide']
   );
   for (const c of styles) {
-    assert.equal(c.task, '2.1b', c.name);
+    // Task 3.3a adds the About image styles: compared with the About page's own photos (About.jsx:20, 44).
+    const about = c.name === 'style-image-tall' || c.name === 'style-image-wide';
+    assert.equal(c.task, about ? '3.3a' : '2.1b', c.name);
     assert.deepEqual(c.checks, ['C'], c.name);
     assert.equal(c.landmarks, 'root', c.name);
     assert.equal(c.wpPath, '/ishot-fixtures/block-styles/', c.name);
-    assert.ok(['/', '/journal'].includes(c.prototypePath), c.name);
+    assert.ok((about ? ['/about'] : ['/', '/journal']).includes(c.prototypePath), c.name);
     assert.match(c.wpRoot, /^main .*\.is-style-/, `${c.name}: the WordPress root is the styled block`);
   }
   assert.equal(styles.find((c) => c.name === 'style-post-terms-eyebrow').prototypePath, '/journal');
+  assert.equal(styles.find((c) => c.name === 'style-image-tall').prototypeRoot, 'main section:has(#story-title) .fo-img.ish-r-tall');
+  assert.equal(styles.find((c) => c.name === 'style-image-wide').prototypeRoot, 'main .ish-media-band .fo-img.ish-r-wide');
 });
 
 test('components: the post-terms eyebrow row probes the term link visitors read, not only its wrapper (fix round 1, I2)', () => {

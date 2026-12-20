@@ -16,7 +16,7 @@
  *     of src/data.js `values`;
  *  5. CTA (56): the `cta-band` pattern with "Ready to tell your story?" and no lead (text="").
  * Both photos carry the attachment's alt text, as the prototype's `<Photo>` prints `photo.alt`. A photo that is not
- * imported leaves an empty image for the owner to fill. Every outer group is `contentOnly`; no core/pattern and no
+ * imported leaves an empty image for the owner to fill. Every outer group is `contentOnly` and locked against move and remove (D6, ishot_theme_lock_sections()); no core/pattern and no
  * core/html (R-3-8).
  *
  * @package IShot\Theme
@@ -34,6 +34,7 @@ $ishot_about_cta = str_replace(
 	ishot_theme_pattern_markup( 'cta-band' )
 );
 
+ob_start();
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- block markup: the image URLs and alt text are escaped in ishot_theme_image_block(), the section patterns are the theme's own files.
 ?>
 <!-- wp:group {"tagName":"section","className":"fo-section ish-title","templateLock":"contentOnly","layout":{"type":"default"}} -->
@@ -127,4 +128,5 @@ $ishot_about_cta = str_replace(
 <?php echo $ishot_about_cta; ?>
 
 <?php
+echo ishot_theme_lock_sections( (string) ob_get_clean() );
 // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped

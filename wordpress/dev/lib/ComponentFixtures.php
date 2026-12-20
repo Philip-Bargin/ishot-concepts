@@ -84,7 +84,7 @@ final class ComponentFixtures {
 <!-- /wp:gallery --></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->',
-		// Task 2.1b block styles, each on prototype copy (Home.jsx:59-68 statement, 85-86 band, 123-124 mist) and photos;
+		// Task 2.1b block styles (Task 3.3a adds the About ratios tall and wide), each on prototype copy (Home.jsx:59-68 statement, 85-86 band, 123-124 mist) and photos;
 		// compared with the elements carrying the same design-system class on / and /journal (check C only). The query
 		// shows the newest post so `post-terms` has a post to render (pages have no categories).
 		'block-styles'        => '<!-- wp:group {"tagName":"section","className":"fo-section fo-section--tall","layout":{"type":"default"}} -->
@@ -139,7 +139,7 @@ final class ComponentFixtures {
 
 <!-- wp:group {"tagName":"section","className":"fo-section","layout":{"type":"default"}} -->
 <section class="wp-block-group fo-section"><!-- wp:group {"className":"fo-container ish-stack","layout":{"type":"default"}} -->
-<div class="wp-block-group fo-container ish-stack">{{image:redFurSofa|portrait}}{{image:burgundyLounge|landscape}}{{image:graduate|square}}<!-- wp:query {"queryId":1,"query":{"perPage":1,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"","inherit":false}} -->
+<div class="wp-block-group fo-container ish-stack">{{image:redFurSofa|portrait}}{{image:burgundyLounge|landscape}}{{image:graduate|square}}{{image:burgundyLounge|tall}}{{image:redFurSofa|wide}}<!-- wp:query {"queryId":1,"query":{"perPage":1,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"","inherit":false}} -->
 <div class="wp-block-query"><!-- wp:post-template -->
 <!-- wp:post-terms {"term":"category","className":"is-style-eyebrow"} /-->
 <!-- /wp:post-template --></div>

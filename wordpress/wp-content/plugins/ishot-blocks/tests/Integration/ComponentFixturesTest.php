@@ -190,7 +190,7 @@ final class ComponentFixturesTest extends WP_UnitTestCase {
 		};
 		$flatten( parse_blocks( $content ) );
 		// The second text button sits in the band (fix round 1, I1: the on-band colour and its contrast are gated by axe).
-		$expected = array( 'core/paragraph:eyebrow', 'core/heading:statement', 'core/button:text', 'core/button:text', 'core/group:band', 'core/group:mist', 'core/image:portrait', 'core/image:landscape', 'core/image:square', 'core/post-terms:eyebrow' );
+		$expected = array( 'core/paragraph:eyebrow', 'core/heading:statement', 'core/button:text', 'core/button:text', 'core/group:band', 'core/group:mist', 'core/image:portrait', 'core/image:landscape', 'core/image:square', 'core/image:tall', 'core/image:wide', 'core/post-terms:eyebrow' );
 		$this->assertEqualsCanonicalizing( $expected, $styles );
 
 		// Prototype copy (Home.jsx:59-68, 85-86, 123-124) and photos by importer key, each image block saved as the editor does.
