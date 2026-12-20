@@ -2,12 +2,13 @@
 /**
  * DEV ONLY. Page-state dev data for Stage 3 (R-3-20), in positional modes:
  *
- *   wp-env run cli wp eval-file wp-content/ishot-dev/page-fixtures-dev.php retire-shells
+ *   wp-env run cli wp eval-file wp-content/ishot-dev/page-fixtures-dev.php retire-shells|run|remove
  *
  * - `retire-shells` (Task 3.1): deletes the empty Task 1.4 page shells (pages and posts carrying `_ishot_dev_shell`,
  *   any status) and lists them, so `wp ishot-theme setup` can create the real pages. A shell with content, or with
  *   anything under it, is kept.
- * - `run` and `remove` follow in Tasks 3.3b and 3.5a.
+ * - `run` (Task 3.3b): publishes the imported projects, recording each one's earlier status; Task 3.5a adds the sample
+ *   posts. `remove` restores every recorded status.
  *
  * Dev order: `page-fixtures-dev.php retire-shells`, then `wp ishot-theme setup`, then `wp ishot-theme setup` again after
  * each page task (it fills the empty setup pages once their patterns exist).
@@ -31,11 +32,21 @@ if ( '' !== $ishot_command['error'] ) {
 	exit( 1 );
 }
 
-// `retire-shells`, the only mode so far.
-$ishot_result = PageFixtures::retireShells();
+$ishot_result = match ( $ishot_command['command'] ) {
+	'run'    => PageFixtures::run(),
+	'remove' => PageFixtures::remove(),
+	default  => PageFixtures::retireShells(),
+};
 if ( ! $ishot_result['ok'] ) {
 	fwrite( STDERR, 'Refused, nothing changed: ' . $ishot_result['reason'] . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- WP-CLI script: the refusal goes to STDERR.
 	exit( 1 );
 }
-echo 'Shells retired (deleted): ', array() === $ishot_result['retired'] ? 'none' : implode( ', ', $ishot_result['retired'] ), PHP_EOL;
-echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;
+$ishot_list = static fn( array $items ): string => array() === $items ? 'none' : implode( ', ', $items );
+if ( 'run' === $ishot_command['command'] ) {
+	echo 'Imported projects published (remove restores them): ', $ishot_list( $ishot_result['published'] ), PHP_EOL;
+} elseif ( 'remove' === $ishot_command['command'] ) {
+	echo 'Projects put back to their earlier status: ', $ishot_list( $ishot_result['restored'] ), PHP_EOL;
+} else {
+	echo 'Shells retired (deleted): ', $ishot_list( $ishot_result['retired'] ), PHP_EOL;
+	echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;
+}

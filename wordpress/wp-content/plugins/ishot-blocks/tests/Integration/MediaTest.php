@@ -81,6 +81,24 @@ final class MediaTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'ish-r-portrait', Media::placeholder( 'bogus' ) );
 	}
 
+	/** Task 3.3b: `$inner` is printed inside the frame after the image (OverlayCard, ui.jsx:131-142); default unchanged. */
+	public function test_inner_markup_is_printed_inside_the_frame_after_the_image_and_the_default_is_unchanged(): void {
+		$this->assertSame( Media::photo( $this->attachment, 'portrait', '100vw' ), Media::photo( $this->attachment, 'portrait', '100vw', false, null, '' ), 'byte-identical without $inner' );
+		$inner    = '<span class="fo-card__overlay ish-stack"><span class="fo-card__title">T</span></span>';
+		$expected = '<span class="fo-img ish-r-portrait"><img src="x" srcset="x" sizes="x" alt="A bride laughing" loading="lazy" decoding="async" style="object-position:30% 20%">' . $inner . '</span>';
+		$this->assertSame( $this->norm( $expected ), $this->norm( Media::photo( $this->attachment, 'portrait', '100vw', false, null, $inner ) ) );
+	}
+
+	/**
+	 * Task 3.3b: with no image, the placeholder frame holds $inner too. A frame with content is not hidden from assistive
+	 * technology (the overlay carries the card's title, the link's name), so `aria-hidden` is left out there.
+	 */
+	public function test_inner_markup_goes_inside_the_placeholder_frame_when_there_is_no_image(): void {
+		$this->assertSame( Media::placeholder( 'portrait' ), Media::photo( 0, 'portrait', '100vw', false, null, '' ) );
+		$inner = '<span class="fo-card__title">T</span>';
+		$this->assertSame( '<span class="fo-img fo-img--ph ish-r-portrait" data-ratio="4:5">' . $inner . '</span>', Media::photo( 0, 'portrait', '100vw', false, null, $inner ) );
+	}
+
 	public function test_photo_matches_the_prototype_photo(): void {
 		// Source: Photo in src/components/ui.jsx (alt from the photo).
 		$expected = '<span class="fo-img ish-r-landscape"><img src="x" srcset="x" sizes="x" alt="A bride laughing" loading="lazy" decoding="async" style="object-position:30% 20%"></span>';

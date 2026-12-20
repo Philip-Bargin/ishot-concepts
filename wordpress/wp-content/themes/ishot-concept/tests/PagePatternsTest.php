@@ -16,7 +16,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 	use PrototypeContent;
 
 	/** The page patterns and the slug of the page each fills. */
-	private const PAGES = array( 'home', 'about', 'services' );
+	private const PAGES = array( 'home', 'about', 'services', 'creative-direction' );
 
 	/** The About photos (About.jsx:20, 44): the media band and the story's tall photo, both described. */
 	private const ABOUT_PHOTOS = array( 'redFurSofa', 'burgundyLounge' );
@@ -523,27 +523,136 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $by( 'core/image' ) );
 	}
 
-	/** @return array<string, array{string}> The pages whose sections are locked against move and remove (D6, Task 3.3a). */
+	/** @return array<string, array{string, int}> The pages whose sections are locked against move and remove (D6, Task 3.3a), with their section count. */
 	public static function locked_pages(): array {
 		return array(
-			'about'    => array( 'about' ),
-			'services' => array( 'services' ),
+			'about'              => array( 'about', 5 ),
+			'services'           => array( 'services', 5 ),
+			'creative-direction' => array( 'creative-direction', 4 ),
 		);
 	}
 
 	/** @dataProvider locked_pages */
-	public function test_every_top_level_section_is_locked_against_move_and_remove( string $slug ): void {
+	public function test_every_top_level_section_is_locked_against_move_and_remove( string $slug, int $count ): void {
 		$this->importPhotos( self::ABOUT_PHOTOS );
 		$top = self::top( self::markup( $slug ) );
-		$this->assertCount( 5, $top );
+		$this->assertCount( $count, $top );
 		foreach ( $top as $block ) {
 			$this->assertSame( array( 'move' => true, 'remove' => true ), $block['attrs']['lock'] ?? null, (string) ( $block['attrs']['className'] ?? $block['blockName'] ) . ': D6, a section is neither moved nor removed by a non-administrator' );
-			$this->assertSame( 'contentOnly', $block['attrs']['templateLock'] ?? null );
+			if ( 'core/group' === $block['blockName'] ) {
+				$this->assertSame( 'contentOnly', $block['attrs']['templateLock'] ?? null );
+			}
 		}
 		$this->assertValidBlockMarkup( self::markup( $slug ), $slug . ' locked' );
 	}
 
 	/** The filter alone (get_block_editor_settings() needs the global styles a previous test may have reset). */
+	/** Task 3.3b: a post imported under a key (service:s4, project:{slug}), as the prototype importer marks it. */
+	private function importPost( string $type, string $key, string $status = 'draft' ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => $type,
+				'post_status' => $status,
+				'post_title'  => $key,
+				'meta_input'  => array( Importer::KEY_META => $key ),
+			)
+		);
+	}
+
+	public function test_imported_post_id_finds_the_post_under_its_import_key_of_any_status_but_trash(): void {
+		$this->assertSame( 0, ishot_theme_imported_post_id( 'service:s4' ) );
+		$s4 = $this->importPost( 'ishot_service', 'service:s4' );
+		$this->assertSame( $s4, ishot_theme_imported_post_id( 'service:s4' ), 'a draft service still has its id (the link is fixed at setup)' );
+		$photo = $this->importPhotos( array( 'gownStair' ) )['gownStair'];
+		$this->assertSame( 0, ishot_theme_imported_post_id( 'photo:gownStair' ), 'attachments are ishot_theme_imported_photo_ids()' );
+		$this->assertGreaterThan( 0, $photo );
+		wp_trash_post( $s4 );
+		$this->assertSame( 0, ishot_theme_imported_post_id( 'service:s4' ), 'trashed' );
+		$this->assertSame( 0, ishot_theme_imported_post_id( 'service:s4', '\\IShot\\No\\Importer' ), 'plugin not active' );
+		$this->assertSame( 0, ishot_theme_imported_post_id( '' ) );
+	}
+
+	public function test_creative_sections_are_in_the_prototype_order_with_its_ids(): void {
+		$this->assertSame( array( 'ishot/hero-slideshow', 'section#process-title', 'section#concepts-title', 'section#cta-title' ), self::order( 'creative-direction' ) );
+	}
+
+	public function test_creative_hero_is_the_static_hero_with_the_prototype_copy_and_the_s4_service_link(): void {
+		$photo = $this->importPhotos( array( 'gownStair' ) )['gownStair'];
+		$s4    = $this->importPost( 'ishot_service', 'service:s4' );
+		$hero  = self::top( self::markup( 'creative-direction' ) )[0];
+		$this->assertSame( 'ishot/hero-slideshow', $hero['blockName'] );
+		$attrs = $hero['attrs'];
+		unset( $attrs['lock'] );
+		$this->assertSame(
+			array(
+				'variant'    => 'static',
+				'slides'     => array( $photo ),
+				'eyebrow'    => 'Creative direction',
+				'titleLines' => array( 'Ideas, directed into images' ),
+				'tagline'    => 'From mood and styling to set and story, we direct the whole creative so every frame is intentional.',
+				'primary'    => array(
+					'text' => 'Start a concept',
+					'url'  => '/book/?service=' . $s4,
+				),
+			),
+			$attrs,
+			'Creative.jsx:16-42; D28: the imported s4 service by its id'
+		);
+	}
+
+	public function test_creative_links_to_book_without_the_imported_service_and_leaves_out_a_missing_photo(): void {
+		$markup = self::markup( 'creative-direction' );
+		$hero   = self::top( $markup )[0]['attrs'];
+		$this->assertSame( '/book/', $hero['primary']['url'] );
+		$this->assertSame( array(), $hero['slides'] );
+		$html = do_blocks( $markup );
+		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Start a concept' ) ), self::ctaButtons( $html ) );
+		$this->assertValidBlockMarkup( $markup, 'creative without imports' );
+	}
+
+	public function test_creative_renders_the_process_concepts_and_cta_with_the_prototype_copy(): void {
+		$ids = $this->importPhotos( array( 'gownStair', 'phoneBirthday' ) );
+		$s4  = $this->importPost( 'ishot_service', 'service:s4' );
+		$html = do_blocks( self::markup( 'creative-direction' ) );
+		$xpath = self::xpath( $html );
+
+		$this->assertSame( 1, $xpath->query( '//section[@aria-labelledby="process-title"]/div[contains(@class,"fo-container")][contains(@class,"ish-split")]' )->length, 'Creative.jsx:44-45' );
+		$this->assertSame( array( 'How we work' ), self::texts( $html, '//section[@aria-labelledby="process-title"]//div[contains(@class,"ish-reveal")]//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Our process' ), self::texts( $html, '//section[@aria-labelledby="process-title"]//div[contains(@class,"ish-reveal")]//h2[@id="process-title"]' ) );
+		$this->assertSame( array( 'Concept', 'Direction', 'Shoot', 'Deliver' ), self::texts( $html, '//section[@aria-labelledby="process-title"]//h3[contains(@class,"fo-feature__title")]' ) );
+		$img = $xpath->query( '//section[@aria-labelledby="process-title"]/div/figure[contains(@class,"is-style-portrait")]/img' );
+		$this->assertSame( 1, $img->length, 'the portrait photo beside the reveal group' );
+		$this->assertSame( '', $img->item( 0 )->getAttribute( 'alt' ), 'Creative.jsx:51 alt=""' );
+		$this->assertStringContainsString( 'wp-image-' . $ids['phoneBirthday'], $img->item( 0 )->getAttribute( 'class' ) );
+
+		$this->assertSame( 1, $xpath->query( '//section[contains(@class,"fo-mist")][@aria-labelledby="concepts-title"]' )->length );
+		$this->assertSame( array( 'Selected' ), self::texts( $html, '//section[@aria-labelledby="concepts-title"]//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Featured concepts' ), self::texts( $html, '//section[@aria-labelledby="concepts-title"]//h2[@id="concepts-title"]' ) );
+		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="concepts-title"]//a[contains(@class,"fo-btn")]' )->length, 'no action (Creative.jsx:56)' );
+
+		$this->assertSame( array( 'Your idea, our direction' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Have a concept in mind?' ), self::texts( $html, '//h2[@id="cta-title"]' ) );
+		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="cta-title"]//p[contains(@class,"lead")]' )->length, 'Creative.jsx:64 text=""' );
+		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/?service=' . $s4, 'Start a concept' ) ), self::ctaButtons( $html ) );
+		$hero = $xpath->query( '//section[contains(@class,"fo-hero")]//a[contains(@class,"fo-btn--primary")]' );
+		$this->assertSame( 1, $hero->length );
+		$this->assertSame( '/book/?service=' . $s4, $hero->item( 0 )->getAttribute( 'href' ) );
+		$this->assertSame( array( 'Ideas, directed into images' ), self::texts( $html, '//h1' ), 'one h1, the hero' );
+	}
+
+	/** @return list<array{string, string, string}> The CTA band's large buttons (the hero's button is not one). */
+	private static function ctaButtons( string $html ): array {
+		return array_values( array_filter( self::buttons( $html ), static fn( array $b ): bool => str_contains( $b[0], 'fo-btn--lg' ) ) );
+	}
+
+	public function test_creative_project_cards_carry_the_imported_projects_in_the_prototype_order(): void {
+		$cards = static fn(): array => array_values( array_filter( self::flatten( parse_blocks( self::markup( 'creative-direction' ) ) ), static fn( array $b ): bool => 'ishot/project-cards' === $b['blockName'] ) );
+		$this->assertSame( array( array() ), array_column( $cards(), 'attrs' ), 'not imported: the block shows the first two projects' );
+		$series   = $this->importPost( 'ishot_project', 'project:studio-portrait-series' );
+		$birthday = $this->importPost( 'ishot_project', 'project:birthday-call-concept' );
+		$this->assertSame( array( array( 'ids' => array( $birthday, $series ) ) ), array_column( $cards(), 'attrs' ), 'Creative.jsx:57-60' );
+	}
+
 	public function test_only_administrators_can_unlock_blocks(): void {
 		$context = new WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );

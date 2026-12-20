@@ -1,4 +1,4 @@
-// Task 3.3a: the About and Services pages (src/pages/About.jsx, Services.jsx at eafae59), on the wp-env dev site after
+// Task 3.3a (and 3.3b: Creative direction): the About and Services pages (src/pages/About.jsx, Services.jsx at eafae59), on the wp-env dev site after
 // `wp ishot-theme setup --user=admin` filled them with the `about` and `services` patterns (template page-sections).
 // Front end: the prototype's sections in order, one h1, the About media band photo loaded first. Post editor, as an
 // editor-role user (D6 contentOnly): each page opens valid, its sections can be neither moved nor removed, and their
@@ -21,7 +21,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const ids = {};
 test.beforeAll(() => {
-  for (const slug of ['about', 'services']) ids[slug] = Number(last(wp(`post list --post_type=page --name=${slug} --field=ID`)));
+  for (const slug of ['about', 'services', 'creative-direction']) ids[slug] = Number(last(wp(`post list --post_type=page --name=${slug} --field=ID`)));
   try {
     wp(`user delete ${EDITOR.login} --yes`);
   } catch {
@@ -41,12 +41,25 @@ const PAGES = {
     // section/div: the title, the media band (a div, About.jsx:18), story, values, CTA.
     order: ['section.ish-title', 'div.ish-media-band', 'section[story-title]', 'section[values-title]', 'section[cta-title]'],
     heading: 'Capturing emotion, identity & legacy',
+    top: Array(5).fill(['core/group', 'contentOnly']),
+    ready: 'h1.fo-h1',
   },
   services: {
     path: '/services/',
     title: 'Our services',
     order: ['section.ish-title', 'section[Featured services]', 'section[details-title]', 'section[process-title]', 'section[cta-title]'],
     heading: 'Our process',
+    top: Array(5).fill(['core/group', 'contentOnly']),
+    ready: 'h1.fo-h1',
+  },
+  // Task 3.3b. The hero is a block (its h1 in the hero), then the process, featured concepts and CTA sections.
+  'creative-direction': {
+    path: '/creative-direction/',
+    title: 'Ideas, directed into images',
+    order: ['section.fo-hero', 'section[process-title]', 'section[concepts-title]', 'section[cta-title]'],
+    heading: 'Featured concepts',
+    top: [['ishot/hero-slideshow', null], ...Array(3).fill(['core/group', 'contentOnly'])],
+    ready: '[data-type="ishot/project-cards"] .fo-card',
   },
 };
 
@@ -77,6 +90,7 @@ for (const [slug, spec] of Object.entries(PAGES)) {
           const tag = el.tagName.toLowerCase();
           if (el.classList.contains('ish-title')) return `${tag}.ish-title`;
           if (el.classList.contains('ish-media-band')) return `${tag}.ish-media-band`;
+          if (el.classList.contains('fo-hero')) return `${tag}.fo-hero`;
           return `${tag}[${el.getAttribute('aria-labelledby') || el.getAttribute('aria-label')}]`;
         })
     );
@@ -86,6 +100,19 @@ for (const [slug, spec] of Object.entries(PAGES)) {
     await saveShot(page, testInfo, `${slug}-front-end-1440.png`);
   });
 }
+
+test('creative-direction: the hero and the CTA start a concept with the imported s4 service; the concepts link to the projects', async ({ page }) => {
+  // The service the importer wrote under service:s4 (a draft on the dev site), by its import key (Importer::KEY_META).
+  const s4 = Number(last(wp('post list --post_type=ishot_service --post_status=any --meta_key=_ishot_import_key --meta_value=service:s4 --field=ID')));
+  expect(s4).toBeGreaterThan(0);
+  await page.goto('/creative-direction/');
+  await expect(page.locator('main section.fo-hero a.fo-btn--primary')).toHaveAttribute('href', `/book/?service=${s4}`);
+  await expect(page.locator('main section[aria-labelledby="cta-title"] a.fo-btn--primary')).toHaveAttribute('href', `/book/?service=${s4}`);
+  const cards = page.locator('main section[aria-labelledby="concepts-title"] a.fo-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator('.fo-card__title')).toHaveText(['Birthday call concept', 'Studio portrait series']);
+  await expect(cards.first()).toHaveAttribute('href', /\/work\/birthday-call-concept\/$/);
+});
 
 test('about: the media band photo loads first, full width; the story photo is not prioritised', async ({ page }) => {
   await page.goto('/about/');
@@ -105,7 +132,7 @@ for (const [slug, spec] of Object.entries(PAGES)) {
     await dismissGuides(page);
     await page.waitForFunction(() => window.wp.data.select('core/block-editor').getBlockCount() > 0);
     const canvas = page.frameLocator('iframe[name="editor-canvas"]');
-    await expect(canvas.locator('h1.fo-h1')).toBeVisible({ timeout: 30000 });
+    await expect(canvas.locator(spec.ready).first()).toBeVisible({ timeout: 30000 });
 
     const state = await page.evaluate(() => {
       const be = window.wp.data.select('core/block-editor');
@@ -121,8 +148,8 @@ for (const [slug, spec] of Object.entries(PAGES)) {
     expect(state.invalid).toEqual([]);
     await expect(canvas.locator('body')).not.toContainText(UNSUPPORTED);
     await expect(page.getByText(UNSUPPORTED)).toHaveCount(0);
-    expect(state.top.map((b) => [b.name, b.lock])).toEqual(Array(5).fill(['core/group', 'contentOnly']));
-    expect(state.top.map((b) => [b.move, b.remove]), 'D6: no section can be moved or removed').toEqual(Array(5).fill([false, false]));
+    expect(state.top.map((b) => [b.name, b.lock])).toEqual(spec.top);
+    expect(state.top.map((b) => [b.move, b.remove]), 'D6: no section can be moved or removed').toEqual(spec.top.map(() => [false, false]));
 
     // A first-visit modal for the new user (the welcome guide) is closed before typing.
     const modal = page.locator('.components-modal__frame');

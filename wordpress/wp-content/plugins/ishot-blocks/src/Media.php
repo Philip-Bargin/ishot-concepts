@@ -33,11 +33,14 @@ final class Media {
 	 *                                   still sizes by the rest of the list, and layout is fixed by the .fo-img ratio frame.
 	 * @param bool        $priority      True for the above-the-fold image: eager, high fetch priority.
 	 * @param string|null $alt           null = the attachment's own alt text; '' = decorative.
+	 * @param string      $inner         Markup printed inside the frame after the image (Task 3.3b: OverlayCard's overlay,
+	 *                                   src/components/ui.jsx:131-142). The caller escapes it. With no image it goes inside
+	 *                                   the placeholder frame, which is then not `aria-hidden` (it holds content).
 	 */
-	public static function photo( int $attachment_id, string $ratio = 'portrait', string $sizes = '100vw', bool $priority = false, ?string $alt = null ): string {
+	public static function photo( int $attachment_id, string $ratio = 'portrait', string $sizes = '100vw', bool $priority = false, ?string $alt = null, string $inner = '' ): string {
 		$ratio = self::ratio( $ratio );
 		if ( $attachment_id <= 0 || ! wp_attachment_is_image( $attachment_id ) ) {
-			return self::placeholder( $ratio );
+			return self::framedPlaceholder( $ratio, $inner );
 		}
 
 		$attr = self::imageAttributes( $attachment_id, $sizes, $priority, $alt );
@@ -57,9 +60,9 @@ final class Media {
 			remove_filter( 'wp_get_attachment_image_attributes', $drop_class, 10 );
 		}
 		if ( '' === $img ) {
-			return self::placeholder( $ratio );
+			return self::framedPlaceholder( $ratio, $inner );
 		}
-		return '<span class="fo-img ish-r-' . $ratio . '">' . $img . '</span>';
+		return '<span class="fo-img ish-r-' . $ratio . '">' . $img . $inner . '</span>';
 	}
 
 	/**
@@ -126,6 +129,14 @@ final class Media {
 	public static function placeholder( string $ratio ): string {
 		$ratio = self::ratio( $ratio );
 		return '<span class="fo-img fo-img--ph ish-r-' . $ratio . '" data-ratio="' . self::RATIO_LABEL[ $ratio ] . '" aria-hidden="true"></span>';
+	}
+
+	/** The placeholder frame, or with $inner the same frame holding it (not aria-hidden: it carries content). */
+	private static function framedPlaceholder( string $ratio, string $inner ): string {
+		if ( '' === $inner ) {
+			return self::placeholder( $ratio );
+		}
+		return '<span class="fo-img fo-img--ph ish-r-' . $ratio . '" data-ratio="' . self::RATIO_LABEL[ $ratio ] . '">' . $inner . '</span>';
 	}
 
 	private static function ratio( string $ratio ): string {

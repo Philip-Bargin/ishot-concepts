@@ -165,6 +165,17 @@ export const COMPONENTS = [
     wpRoot: root,
     landmarks: 'services',
   })),
+  // Task 3.3b: ishot/project-cards (overlay) in the Creative page's featured concepts (Creative.jsx:54-62), compared on
+  // the real page (/creative-direction/, filled by site setup; its projects published by page-fixtures-dev.php run).
+  {
+    name: 'featured-concepts',
+    task: '3.3b',
+    prototypePath: '/creative-direction',
+    prototypeRoot: 'main section:has(#concepts-title)',
+    wpPath: '/creative-direction/',
+    wpRoot: 'main section:has(#concepts-title)',
+    landmarks: 'services',
+  },
   // Task 2.4b: ishot/testimonials (Testimonials.jsx), the band section on / and on its fixture (three dev-only testimonials
   // carrying the prototype's placeholder copy, R-2-19). Root = the section, found by its heading id.
   {

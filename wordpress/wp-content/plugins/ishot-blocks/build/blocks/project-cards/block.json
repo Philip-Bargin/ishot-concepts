@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "ishot/project-cards",
+  "title": "Project cards",
+  "category": "media",
+  "description": "Cards for published projects. Overlay: the chosen projects (or the first two) with the title over the cover. Previous and next: the projects either side of the current one, wrapping around. Part of the Creative direction page and the project template, so it is not offered in the inserter.",
+  "keywords": [
+    "projects",
+    "work",
+    "cards"
+  ],
+  "attributes": {
+    "variant": {
+      "type": "string",
+      "enum": [
+        "overlay",
+        "adjacent"
+      ],
+      "default": "overlay"
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "default": []
+    },
+    "eyebrow": {
+      "type": "string",
+      "default": "More work"
+    },
+    "title": {
+      "type": "string",
+      "default": "Previous & next"
+    }
+  },
+  "usesContext": [
+    "postId"
+  ],
+  "supports": {
+    "html": false,
+    "className": false,
+    "customClassName": false,
+    "inserter": false
+  },
+  "textdomain": "ishot-blocks",
+  "editorScript": "file:./index.js",
+  "render": "file:./render.php"
+}

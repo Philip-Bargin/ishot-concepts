@@ -526,3 +526,13 @@ test("landmarks: the 'founder' and 'share' sets add the parts of each section th
     assert.ok(specs.slice(0, COMPONENT_LANDMARKS.length).every((l, i) => l === COMPONENT_LANDMARKS[i]), 'the generic list first');
   }
 });
+
+test('components: the Task 3.3b row compares the featured concepts on the real Creative direction page', () => {
+  const row = COMPONENTS.find((c) => c.name === 'featured-concepts');
+  const root = 'main section:has(#concepts-title)';
+  assert.deepEqual(
+    { task: row.task, prototypePath: row.prototypePath, prototypeRoot: row.prototypeRoot, wpPath: row.wpPath, wpRoot: row.wpRoot, landmarks: row.landmarks },
+    { task: '3.3b', prototypePath: '/creative-direction', prototypeRoot: root, wpPath: '/creative-direction/', wpRoot: root, landmarks: 'services' }
+  );
+  assert.equal(row.checks, undefined, 'geometry and styles (A and C)');
+});

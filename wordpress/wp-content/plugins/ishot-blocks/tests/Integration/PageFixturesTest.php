@@ -146,10 +146,112 @@ final class PageFixturesTest extends WP_UnitTestCase {
 		$this->assertSame( $before, self::snapshot() );
 	}
 
+	/** Task 3.3b: an imported project (the importer's `project:{slug}` key) with the given status. */
+	private function importedProject( string $slug, string $status, int $menu_order ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => 'ishot_project',
+				'post_status' => $status,
+				'post_name'   => $slug,
+				'post_title'  => ucfirst( $slug ),
+				'menu_order'  => $menu_order,
+				'meta_input'  => array(
+					\IShot\Booking\Content\Importer::KEY_META => 'project:' . $slug,
+					'content_status'                           => 'placeholder',
+				),
+			)
+		);
+	}
+
+	/** @return array{ok: bool, reason: string, published: list<string>} */
+	private static function runFixtures( string $env, mixed $opt_in, string $home ): array {
+		return ( new \ReflectionMethod( PageFixtures::class, 'executeRun' ) )->invoke( null, $env, $opt_in, $home );
+	}
+
+	/** @return array{ok: bool, reason: string, restored: list<string>} */
+	private static function removeFixtures( string $env, mixed $opt_in, string $home ): array {
+		return ( new \ReflectionMethod( PageFixtures::class, 'executeRemove' ) )->invoke( null, $env, $opt_in, $home );
+	}
+
+	/** Every project with its status and meta. */
+	private static function projects(): string {
+		$posts = get_posts(
+			array(
+				'post_type'        => 'ishot_project',
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'suppress_filters' => true,
+			)
+		);
+		return serialize( array_map( static fn( $p ) => array( $p->ID, $p->post_name, $p->post_status, get_post_meta( $p->ID ) ), $posts ) );
+	}
+
+	public function test_run_publishes_the_imported_projects_and_remove_restores_their_status(): void {
+		$birthday = $this->importedProject( 'birthday-call-concept', 'draft', 1 );
+		$series   = $this->importedProject( 'studio-portrait-series', 'pending', 2 );
+		$live     = $this->importedProject( 'already-live', 'publish', 3 );
+		$owner    = $this->make( 'ishot_project', 'owner-project', '', array(), 'draft' );
+		$before   = self::projects();
+
+		$result = self::runFixtures( 'development', true, self::LOCAL );
+
+		$this->assertTrue( $result['ok'], $result['reason'] );
+		$this->assertSame( array( 'birthday-call-concept', 'studio-portrait-series' ), $result['published'] );
+		$this->assertSame( 'publish', get_post_status( $birthday ) );
+		$this->assertSame( 'publish', get_post_status( $series ) );
+		$this->assertSame( 'draft', get_post_status( $owner ), 'a project the importer did not write is never touched' );
+		$this->assertSame( '', get_post_meta( $live, PageFixtures::PROJECT_STATUS, true ), 'already published: nothing to restore' );
+
+		$again = self::runFixtures( 'development', true, self::LOCAL );
+		$this->assertSame( array(), $again['published'], 'a second run publishes nothing' );
+		$this->assertSame( 'pending', get_post_meta( $series, PageFixtures::PROJECT_STATUS, true ), 'the first record is kept' );
+
+		$removed = self::removeFixtures( 'development', true, self::LOCAL );
+
+		$this->assertTrue( $removed['ok'], $removed['reason'] );
+		$this->assertSame( array( 'birthday-call-concept', 'studio-portrait-series' ), $removed['restored'] );
+		$this->assertSame( 'draft', get_post_status( $birthday ) );
+		$this->assertSame( 'pending', get_post_status( $series ) );
+		$this->assertSame( 'publish', get_post_status( $live ) );
+		$this->assertSame( '', get_post_meta( $birthday, PageFixtures::PROJECT_STATUS, true ), 'no record left' );
+		$this->assertSame( $before, self::projects(), 'every project as it was' );
+	}
+
+	/** @dataProvider singleFailures */
+	public function test_each_guard_alone_blocks_run_and_remove( string $env, mixed $opt_in, string $home ): void {
+		$this->importedProject( 'birthday-call-concept', 'draft', 1 );
+		$published = $this->importedProject( 'studio-portrait-series', 'publish', 2 );
+		update_post_meta( $published, PageFixtures::PROJECT_STATUS, 'draft' );
+		$before = self::projects();
+
+		$run    = self::runFixtures( $env, $opt_in, $home );
+		$remove = self::removeFixtures( $env, $opt_in, $home );
+
+		foreach ( array( $run, $remove ) as $result ) {
+			$this->assertFalse( $result['ok'] );
+			$this->assertSame( DevGuard::blocked( $env, $opt_in, $home ), $result['reason'] );
+		}
+		$this->assertSame( array(), $run['published'] );
+		$this->assertSame( array(), $remove['restored'] );
+		$this->assertSame( $before, self::projects() );
+	}
+
+	public function test_run_and_remove_refuse_on_the_tests_container(): void {
+		$this->importedProject( 'birthday-call-concept', 'draft', 1 );
+		$before = self::projects();
+		$this->assertFalse( PageFixtures::run()['ok'] );
+		$this->assertFalse( PageFixtures::remove()['ok'] );
+		$this->assertSame( $before, self::projects() );
+	}
+
 	/** @return array<string, array{list<string>, string, bool}> */
 	public static function arguments(): array {
 		return array(
 			'retire-shells'           => array( array( 'retire-shells' ), 'retire-shells', true ),
+			'run'                     => array( array( 'run' ), 'run', true ),
+			'remove'                  => array( array( 'remove' ), 'remove', true ),
 			'nothing is refused'      => array( array(), '', false ),
 			'--retire-shells refused' => array( array( '--retire-shells' ), '', false ),
 			'unknown refused'         => array( array( 'retire' ), '', false ),

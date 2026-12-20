@@ -7,6 +7,7 @@
 
 namespace IShot\Dev;
 
+use IShot\Booking\Content\Importer;
 use IShot\Booking\Dev\DevGuard;
 
 /**
@@ -19,7 +20,10 @@ use IShot\Booking\Dev\DevGuard;
  *   are still empty, pages and posts of any status, and lists them, so the theme's site setup (`wp ishot-theme setup`)
  *   can create the real pages. A shell holding content is the owner's and stays; so does a shell with anything under
  *   it (deleting it would reparent that content and change its URL).
- * - `run` and `remove` follow in Tasks 3.3b and 3.5a.
+ * - `run` (Task 3.3b): publishes the imported projects (the importer's `project:{slug}` key) that are not published,
+ *   recording each one's earlier status in PROJECT_STATUS first (a record already there is kept), so the Creative
+ *   page's featured concepts and the project pages have projects to show. Task 3.5a adds the sample posts.
+ * - `remove` (Task 3.3b): puts every project carrying PROJECT_STATUS back to that status and drops the record.
  *
  * Every DevGuard guard must pass before anything is read for writing or written; then it prints the reason and changes
  * nothing.
@@ -30,7 +34,13 @@ final class PageFixtures {
 	public const SHELL_MARKER = '_ishot_dev_shell';
 
 	/** The positional modes this class accepts. */
-	public const MODES = array( 'retire-shells' );
+	public const MODES = array( 'retire-shells', 'run', 'remove' );
+
+	/** Task 3.3b: a project's status before `run` published it; `remove` restores it. */
+	public const PROJECT_STATUS = '_ishot_dev_page_fixture_project_status';
+
+	/** iShot Booking's project post type (ContentTypes::PROJECT). */
+	private const PROJECT = 'ishot_project';
 
 	/**
 	 * Which mode the script's positional arguments ask for: exactly one known mode, anything else is an error.
@@ -113,6 +123,140 @@ final class PageFixtures {
 			}
 		}
 		return $result;
+	}
+
+	/**
+	 * The only entry point for `run`. It reads the guard inputs itself; callers cannot supply them.
+	 *
+	 * @return array{ok: bool, reason: string, published: list<string>}
+	 */
+	public static function run(): array {
+		return self::executeRun( wp_get_environment_type(), defined( 'ISHOT_DEV_FIXTURES' ) ? constant( 'ISHOT_DEV_FIXTURES' ) : null, home_url() );
+	}
+
+	/**
+	 * The only entry point for `remove`. It reads the guard inputs itself; callers cannot supply them.
+	 *
+	 * @return array{ok: bool, reason: string, restored: list<string>}
+	 */
+	public static function remove(): array {
+		return self::executeRemove( wp_get_environment_type(), defined( 'ISHOT_DEV_FIXTURES' ) ? constant( 'ISHOT_DEV_FIXTURES' ) : null, home_url() );
+	}
+
+	/**
+	 * Private on purpose: the guard values must come from run(). Tests reach it by reflection.
+	 *
+	 * @param string $environment_type wp_get_environment_type().
+	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
+	 * @param string $home_url         home_url().
+	 * @return array{ok: bool, reason: string, published: list<string>}
+	 */
+	private static function executeRun( string $environment_type, mixed $opt_in, string $home_url ): array {
+		$result = array(
+			'ok'        => false,
+			'reason'    => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'published' => array(),
+		);
+		if ( '' !== $result['reason'] ) {
+			return $result;
+		}
+		$result['ok'] = true;
+		foreach ( self::importedProjects() as $post ) {
+			if ( in_array( $post->post_status, array( 'publish', 'trash' ), true ) ) {
+				continue;
+			}
+			if ( '' === (string) get_post_meta( $post->ID, self::PROJECT_STATUS, true ) ) {
+				update_post_meta( $post->ID, self::PROJECT_STATUS, $post->post_status );
+			}
+			wp_update_post(
+				array(
+					'ID'          => $post->ID,
+					'post_status' => 'publish',
+				)
+			);
+			if ( 'publish' === get_post_status( $post->ID ) ) {
+				$result['published'][] = self::keySlug( $post );
+			} else {
+				// The placeholder publish guard put it back (a site that refuses placeholders): nothing to restore.
+				delete_post_meta( $post->ID, self::PROJECT_STATUS );
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Private on purpose: the guard values must come from remove(). Tests reach it by reflection.
+	 *
+	 * @param string $environment_type wp_get_environment_type().
+	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
+	 * @param string $home_url         home_url().
+	 * @return array{ok: bool, reason: string, restored: list<string>}
+	 */
+	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
+		$result = array(
+			'ok'       => false,
+			'reason'   => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'restored' => array(),
+		);
+		if ( '' !== $result['reason'] ) {
+			return $result;
+		}
+		$result['ok'] = true;
+		$projects     = get_posts(
+			array(
+				'post_type'        => self::PROJECT,
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+				'meta_key'         => self::PROJECT_STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: the handful of projects `run` published.
+				'suppress_filters' => true,
+			)
+		);
+		foreach ( $projects as $post ) {
+			$status = (string) get_post_meta( $post->ID, self::PROJECT_STATUS, true );
+			if ( in_array( $status, array_keys( get_post_stati() ), true ) && $status !== $post->post_status ) {
+				wp_update_post(
+					array(
+						'ID'          => $post->ID,
+						'post_status' => $status,
+					)
+				);
+			}
+			delete_post_meta( $post->ID, self::PROJECT_STATUS );
+			$result['restored'][] = self::keySlug( $post );
+		}
+		return $result;
+	}
+
+	/** The project's import key without `project:` (a pending post may have no post_name yet), else its id. */
+	private static function keySlug( \WP_Post $post ): string {
+		$key = (string) get_post_meta( $post->ID, Importer::KEY_META, true );
+		return 0 === strpos( $key, 'project:' ) ? substr( $key, strlen( 'project:' ) ) : (string) $post->ID;
+	}
+
+	/**
+	 * The projects the prototype importer wrote (key `project:{slug}`), any status, by menu order.
+	 *
+	 * @return list<\WP_Post>
+	 */
+	private static function importedProjects(): array {
+		$posts = get_posts(
+			array(
+				'post_type'        => self::PROJECT,
+				'post_status'      => array_keys( get_post_stati() ),
+				'posts_per_page'   => -1,
+				'orderby'          => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+				'meta_key'         => Importer::KEY_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- dev-only script: the imported projects, a handful.
+				'suppress_filters' => true,
+			)
+		);
+		return array_values( array_filter( $posts, static fn( \WP_Post $p ): bool => 0 === strpos( (string) get_post_meta( $p->ID, Importer::KEY_META, true ), 'project:' ) ) );
 	}
 
 	/**

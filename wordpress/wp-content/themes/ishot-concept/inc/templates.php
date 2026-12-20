@@ -121,3 +121,27 @@ function ishot_theme_imported_photo_ids( array $keys, string $importer = '\IShot
 	}
 	return $ids;
 }
+
+/**
+ * The post imported from the prototype under $key (the iShot Booking importer's key meta: `service:s4`,
+ * `project:birthday-call-concept`), of any status but trash, so a link fixed when site setup fills a page still points
+ * at a service the owner publishes later. Attachments are ishot_theme_imported_photo_ids(). The oldest when imported
+ * twice; 0 when there is none, or with no query when the iShot Booking plugin is not active. Task 3.3b (R-3-13, D28).
+ *
+ * @param string $key      Import key.
+ * @param string $importer The importer class. Only for tests ("plugin not active"); callers pass nothing.
+ */
+function ishot_theme_imported_post_id( string $key, string $importer = '\IShot\Booking\Content\Importer' ): int {
+	$meta_key = ltrim( $importer, '\\' ) . '::KEY_META';
+	if ( '' === $key || ! class_exists( $importer ) || ! defined( $meta_key ) ) {
+		return 0;
+	}
+	global $wpdb;
+	return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- read when a page pattern is built (site setup, the patterns screen), not per front-end request.
+		$wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.meta_value = %s AND p.post_type <> 'attachment' AND p.post_status NOT IN ('trash', 'auto-draft') ORDER BY p.ID ASC LIMIT 1",
+			(string) constant( $meta_key ),
+			$key
+		)
+	);
+}
