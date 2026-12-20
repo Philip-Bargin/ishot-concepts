@@ -22,6 +22,8 @@ defined( 'ABSPATH' ) || exit;
  *   list `.ish-stats` gets `--n` = its number of stats printed (ishot_theme_stats_count()). Task 3.2 (Q-3 b): a stat
  *   (`.fo-stat`) whose value is empty (a live count of 0) is not printed (ishot_theme_drop_empty_stat()), nor a stats
  *   list left with no stat.
+ * - Task 3.3a: the About media band (`.ish-media-band`) loads its photo first and full width
+ *   (ishot_theme_media_band_priority()).
  * - An action row (`.ish-actions`) with no child is not printed (the section-heading pattern's optional link).
  * - A group with the hook class `ish-reveal` gets the scroll-reveal directives (ishot_theme_reveal_directives(),
  *   ruling R-2-3) when the ishot-blocks module is available; otherwise it stays static and visible. This is the
@@ -61,6 +63,9 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		}
 		$tags->set_attribute( 'tabindex', '-1' );
 		return $tags->get_updated_html();
+	}
+	if ( true === $tags->has_class( 'ish-media-band' ) ) {
+		return ishot_theme_media_band_priority( $content ); // Task 3.3a, inc/page-patterns.php
 	}
 	if ( 'SECTION' === $tags->get_tag() ) {
 		$name = $block['attrs']['metadata']['name'] ?? '';

@@ -35,23 +35,83 @@ function ishot_theme_home_hero_attributes(): array {
 }
 
 /**
- * A core/image block of an attachment, as the block editor saves it (WordPress 6.7): size `large`, no link, alt ""
- * (the prototype's decorative photos), optionally with a block style. The same markup the component fixtures use.
+ * A core/image block of an attachment, as the block editor saves it (WordPress 6.7): size `large`, no link, optionally
+ * with a block style. Its alt is "" (the prototype's decorative photos), or with $described the attachment's own alt
+ * text (the prototype's `<Photo>` without `alt`, which prints `photo.alt`; the importer stores it). The same markup the
+ * component fixtures use.
  *
- * @param int    $id    Attachment id.
- * @param string $style Block style name (`portrait`, ...), or '' for none.
+ * @param int    $id        Attachment id.
+ * @param string $style     Block style name (`portrait`, `tall`, `wide`, ...), or '' for none.
+ * @param bool   $described Whether the image carries the attachment's alt text (Task 3.3a).
  */
-function ishot_theme_image_block( int $id, string $style = '' ): string {
+function ishot_theme_image_block( int $id, string $style = '', bool $described = false ): string {
 	$class = '' === $style ? '' : 'is-style-' . $style;
 	return sprintf(
 		'<!-- wp:image {"id":%1$d,"sizeSlug":"large","linkDestination":"none"%3$s} -->' . "\n"
-		. '<figure class="wp-block-image size-large%4$s"><img src="%2$s" alt="" class="wp-image-%1$d"/></figure>' . "\n"
+		. '<figure class="wp-block-image size-large%4$s"><img src="%2$s" alt="%5$s" class="wp-image-%1$d"/></figure>' . "\n"
 		. '<!-- /wp:image -->',
 		$id,
 		esc_url( (string) wp_get_attachment_image_url( $id, 'large' ) ),
 		'' === $class ? '' : ',"className":"' . $class . '"',
-		'' === $class ? '' : ' ' . $class
+		'' === $class ? '' : ' ' . $class,
+		$described ? esc_attr( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) ) : ''
 	);
+}
+
+/**
+ * An empty core/image block with a block style: the slot the owner fills when the prototype's photo is not imported
+ * (the `why-us` pattern's own empty image).
+ *
+ * @param string $style Block style name.
+ */
+function ishot_theme_empty_image_block( string $style ): string {
+	return '<!-- wp:image {"linkDestination":"none","className":"is-style-' . $style . '"} -->' . "\n"
+		. '<figure class="wp-block-image is-style-' . $style . '"><img alt=""/></figure>' . "\n"
+		. '<!-- /wp:image -->';
+}
+
+/**
+ * The imported photo by key as a styled image block, or the empty slot when it is not imported.
+ *
+ * @param string $key       Importer photo key (photo:{key}).
+ * @param string $style     Block style name.
+ * @param bool   $described Whether the image carries the attachment's alt text.
+ */
+function ishot_theme_photo_block( string $key, string $style, bool $described = false ): string {
+	$id = ishot_theme_imported_photo_ids( array( $key ) )[0] ?? 0;
+	return $id > 0 ? ishot_theme_image_block( $id, $style, $described ) : ishot_theme_empty_image_block( $style );
+}
+
+/**
+ * The About media band's photo loads first and full width (About.jsx:18-22: `sizes="100vw" priority`, so eager and
+ * `fetchpriority="high"`). Called by the group filter for a `.ish-media-band` group: its first image gets
+ * `sizes="100vw"`, its attachment's srcset when it has none (so core's later content filter keeps both),
+ * `loading="eager"` and `fetchpriority="high"`. Core gives no such hint reliably for an image inside page content
+ * (its first-images heuristic depends on the image count before it), so the band sets it.
+ *
+ * @param string $content Rendered media band group.
+ */
+function ishot_theme_media_band_priority( string $content ): string {
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag( array( 'tag_name' => 'IMG' ) ) ) {
+		return $content;
+	}
+	$src = $tags->get_attribute( 'src' );
+	if ( ! is_string( $src ) || '' === $src ) {
+		return $content; // the empty slot: nothing to load
+	}
+	if ( null === $tags->get_attribute( 'srcset' ) ) {
+		$class = (string) $tags->get_attribute( 'class' );
+		$id    = 1 === preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', $class, $m ) ? (int) $m[1] : 0;
+		$set   = $id > 0 ? wp_get_attachment_image_srcset( $id, 'large' ) : false;
+		if ( is_string( $set ) && '' !== $set ) {
+			$tags->set_attribute( 'srcset', $set );
+		}
+	}
+	$tags->set_attribute( 'sizes', '100vw' );
+	$tags->set_attribute( 'loading', 'eager' );
+	$tags->set_attribute( 'fetchpriority', 'high' );
+	return $tags->get_updated_html();
 }
 
 /**

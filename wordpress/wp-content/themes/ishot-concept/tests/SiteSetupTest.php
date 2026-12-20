@@ -61,6 +61,15 @@ final class SiteSetupTest extends WP_UnitTestCase {
 		$this->patterns = array_values( array_unique( array_merge( $this->patterns, array( $name ) ) ) );
 	}
 
+	/** Takes the theme's own pattern away for this test (Task 3.3a: `about` and `services` exist); restored in tear_down(). */
+	private function withoutPattern( string $name ): void {
+		$registry = WP_Block_Patterns_Registry::get_instance();
+		if ( ! isset( $this->replaced[ $name ] ) && $registry->is_registered( $name ) ) {
+			$this->replaced[ $name ] = $registry->get_registered( $name );
+			unregister_block_pattern( $name );
+		}
+	}
+
 	/** The page with that slug (any status, trash included, found by its desired slug), or null. */
 	private static function page( string $slug ): ?WP_Post {
 		$found = get_posts(
@@ -303,6 +312,8 @@ final class SiteSetupTest extends WP_UnitTestCase {
 	}
 
 	public function test_an_empty_setup_page_is_filled_once_its_pattern_is_registered_and_only_once(): void {
+		$this->withoutPattern( 'ishot-concept/about' );
+		$this->withoutPattern( 'ishot-concept/services' );
 		ishot_theme_setup_site();
 		$about   = self::page( 'about' );
 		$content = '<!-- wp:paragraph --><p>About, from the pattern.</p><!-- /wp:paragraph -->';
@@ -356,6 +367,7 @@ final class SiteSetupTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_trashed_setup_page_is_not_filled(): void {
+		$this->withoutPattern( 'ishot-concept/about' );
 		ishot_theme_setup_site();
 		$about = self::page( 'about' );
 		wp_trash_post( $about->ID );

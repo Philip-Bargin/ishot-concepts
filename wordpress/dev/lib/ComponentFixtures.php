@@ -624,11 +624,11 @@ final class ComponentFixtures {
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
-			'ok'           => false,
-			'reason'       => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
-			'removed'      => array(),
-			'kept'         => array(),
-			'restored'     => array(),
+			'ok'             => false,
+			'reason'         => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
+			'removed'        => array(),
+			'kept'           => array(),
+			'restored'       => array(),
 			'unparked'       => array(),
 			'unpark_refused' => array(),
 			'testimonials'   => array(),
@@ -636,10 +636,10 @@ final class ComponentFixtures {
 		if ( '' !== $result['reason'] ) {
 			return $result;
 		}
-		$result['ok']           = true;
-		$result['restored']     = self::restoreServices();
+		$result['ok']                                      = true;
+		$result['restored']                                = self::restoreServices();
 		[ $result['unparked'], $result['unpark_refused'] ] = self::unparkServices();
-		$result['testimonials'] = self::removeTestimonials();
+		$result['testimonials']                            = self::removeTestimonials();
 
 		$marked = get_posts(
 			array(

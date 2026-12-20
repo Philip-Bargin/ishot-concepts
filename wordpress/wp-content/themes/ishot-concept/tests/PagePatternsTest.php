@@ -16,7 +16,10 @@ final class PagePatternsTest extends WP_UnitTestCase {
 	use PrototypeContent;
 
 	/** The page patterns and the slug of the page each fills. */
-	private const PAGES = array( 'home' );
+	private const PAGES = array( 'home', 'about', 'services' );
+
+	/** The About photos (About.jsx:20, 44): the media band and the story's tall photo, both described. */
+	private const ABOUT_PHOTOS = array( 'redFurSofa', 'burgundyLounge' );
 
 	/** The strip's photos (Home.jsx:17-23), decorative. */
 	private const STRIP = array( 'denimSmile', 'burgundyLounge', 'graduate', 'redFurSofa', 'gownStair' );
@@ -103,6 +106,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 	public function test_page_pattern_parses_with_no_invalid_blocks_and_no_pattern_or_html_block( string $slug ): void {
 		$this->importPhotos( array_unique( array_merge( self::SLIDES, self::STRIP, array( 'founder' ) ) ) );
 		$markup = self::markup( $slug );
+		$this->assertNotSame( '', trim( $markup ) );
 		$this->assertValidBlockMarkup( $markup, $slug );
 		$names = array_column( self::flatten( parse_blocks( $markup ) ), 'blockName' );
 		$this->assertNotContains( 'core/pattern', $names, 'patterns are expanded: an owner edits the page, not a shared pattern' );
@@ -117,14 +121,16 @@ final class PagePatternsTest extends WP_UnitTestCase {
 			if ( 'core/group' !== $block['blockName'] ) {
 				continue;
 			}
-			$this->assertSame( 'section', $block['attrs']['tagName'] ?? null );
+			$class = (string) ( $block['attrs']['className'] ?? '' );
+			$this->assertSame( str_contains( $class, 'ish-media-band' ) ? 'div' : 'section', $block['attrs']['tagName'] ?? 'div', $class . ': the About media band is a div (About.jsx:18), every other outer group a section' );
 			$this->assertSame( 'contentOnly', $block['attrs']['templateLock'] ?? null, (string) ( $block['attrs']['className'] ?? '' ) );
 		}
 	}
 
-	public function test_home_sections_are_in_the_prototype_order_with_its_ids(): void {
+	/** @return list<string> Each top-level block: a group as `{tag}#{first heading's anchor}`, any other block by name. */
+	private static function order( string $slug ): array {
 		$order = array();
-		foreach ( self::top( self::markup( 'home' ) ) as $block ) {
+		foreach ( self::top( self::markup( $slug ) ) as $block ) {
 			if ( 'core/group' !== $block['blockName'] ) {
 				$order[] = $block['blockName'];
 				continue;
@@ -136,8 +142,46 @@ final class PagePatternsTest extends WP_UnitTestCase {
 					break;
 				}
 			}
-			$order[] = 'section#' . $anchor;
+			$order[] = (string) ( $block['attrs']['tagName'] ?? 'div' ) . '#' . $anchor;
 		}
+		return $order;
+	}
+
+	/**
+	 * The rendered top-level elements: `{fo- classes joined by .}|{aria-labelledby}|{aria-label}` (an ish-media-band div
+	 * is listed by that class).
+	 *
+	 * @return list<string>
+	 */
+	private static function rendered( string $html ): array {
+		$out = array();
+		foreach ( self::xpath( $html )->query( '/html/body/*' ) as $el ) {
+			$classes = array_values( array_filter( explode( ' ', $el->getAttribute( 'class' ) ), static fn( string $c ): bool => str_starts_with( $c, 'fo-' ) || 'ish-media-band' === $c || 'ish-title' === $c ) );
+			$out[]   = $el->nodeName . '.' . implode( '.', $classes ) . '|' . $el->getAttribute( 'aria-labelledby' ) . '|' . $el->getAttribute( 'aria-label' );
+		}
+		return $out;
+	}
+
+	/** @return list<string> The normalised text of every node $query matches in $html. */
+	private static function texts( string $html, string $query ): array {
+		$out = array();
+		foreach ( self::xpath( $html )->query( $query ) as $node ) {
+			$out[] = self::text( $node );
+		}
+		return $out;
+	}
+
+	/** @return list<array{string, string, string}> class (wp- classes dropped), href, text of every a.fo-btn in $html. */
+	private static function buttons( string $html ): array {
+		$links = array();
+		foreach ( self::xpath( $html )->query( '//a[contains(@class,"fo-btn")]' ) as $a ) {
+			$links[] = array( trim( (string) preg_replace( '/\s*wp-\S+/', '', $a->getAttribute( 'class' ) ) ), $a->getAttribute( 'href' ), self::text( $a ) );
+		}
+		return $links;
+	}
+
+	public function test_home_sections_are_in_the_prototype_order_with_its_ids(): void {
+		$order = array_map( static fn( string $o ): string => str_replace( 'section#', 'section#', $o ), self::order( 'home' ) );
 		$this->assertSame(
 			array(
 				'ishot/hero-slideshow',
@@ -345,6 +389,138 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		);
 		$html = do_blocks( self::markup( 'home' ) );
 		$this->assertStringContainsString( 'Placeholder biography.', $html, 'the pending-biography state' );
+	}
+
+	public function test_about_sections_are_in_the_prototype_order_with_its_ids(): void {
+		$this->assertSame( array( 'section#', 'div#', 'section#story-title', 'section#values-title', 'section#cta-title' ), self::order( 'about' ) );
+	}
+
+	public function test_about_renders_the_prototype_sections_one_h1_and_its_copy(): void {
+		$this->importPhotos( self::ABOUT_PHOTOS );
+		$html = do_blocks( self::markup( 'about' ) );
+		$this->assertSame(
+			array(
+				'section.fo-section.ish-title||',
+				'div.fo-section.ish-media-band||',
+				'section.fo-section.fo-section--tall|story-title|',
+				'section.fo-section.fo-mist|values-title|',
+				'section.fo-section.fo-section--tall.fo-band|cta-title|',
+			),
+			self::rendered( $html )
+		);
+		$this->assertSame( array( 'Rooted in Monrovia, made to last' ), self::texts( $html, '//h1[contains(@class,"fo-h1")]' ), 'one h1, the static page title (About.jsx:14)' );
+		$this->assertSame( array( 'Our story', 'Who we are', 'What guides us', 'Ready when you are' ), self::texts( $html, '//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'A premium photography brand capturing timeless moments with creativity, precision and style.' ), self::texts( $html, '//section[contains(@class,"ish-title")]//p[@class="lead fo-muted ish-measure"]' ) );
+		$this->assertSame( array( 'Capturing emotion, identity & legacy' ), self::texts( $html, '//h2[@id="story-title"][@class="wp-block-heading fo-h2"]' ) );
+		$this->assertSame(
+			array(
+				'iShot Concept is a premium photography brand based in Monrovia. We believe your moments deserve more than just pictures: they deserve to be remembered, felt and celebrated.',
+				'From birthdays and portraits to weddings, corporate brands and bold creative concepts, we bring an editorial eye and cinematic craft to every frame.',
+			),
+			self::texts( $html, '//section[@aria-labelledby="story-title"]//div[contains(@class,"ish-stack--lg")]/p[starts-with(@class,"body-lg")]' )
+		);
+		$this->assertSame( array( 'body-lg', 'body-lg fo-muted' ), array_map( static fn( DOMElement $p ): string => $p->getAttribute( 'class' ), iterator_to_array( self::xpath( $html )->query( '//section[@aria-labelledby="story-title"]//div[contains(@class,"ish-stack--lg")]/p[starts-with(@class,"body-lg")]' ) ) ) );
+		$this->assertSame( 1, self::xpath( $html )->query( '//section[@aria-labelledby="story-title"]/div[contains(@class,"fo-container--content")][contains(@class,"ish-split")]' )->length );
+		$this->assertSame( 1, self::xpath( $html )->query( '//section[@aria-labelledby="story-title"]/div[contains(@class,"fo-container--content")][not(contains(@class,"ish-split"))]' )->length, 'About.jsx:40-42: the stats in their own content container after the split' );
+		$this->assertSame( array( 'Vision & mission' ), self::texts( $html, '//section[@aria-labelledby="values-title"]//div[contains(@class,"ish-reveal")]//h2[@id="values-title"]' ) );
+		$this->assertSame( array( '01', '02' ), self::texts( $html, '//section[@aria-labelledby="values-title"]//ol[contains(@class,"fo-features")]/li/p[contains(@class,"fo-numeral")]' ) );
+		$this->assertSame( array( 'Our vision', 'Our mission' ), self::texts( $html, '//section[@aria-labelledby="values-title"]//h3[contains(@class,"fo-feature__title")]' ) );
+		$this->assertSame(
+			array(
+				"To become Africa's most trusted premium photography brand, turning everyday moments into legacy and ideas into unforgettable visual stories.",
+				'To capture timeless moments with creativity, precision and style: imagery our clients are proud to remember, feel and celebrate.',
+			),
+			self::texts( $html, '//section[@aria-labelledby="values-title"]//p[contains(@class,"fo-feature__text")]' )
+		);
+		$this->assertSame( 0, self::xpath( $html )->query( '//section[@aria-labelledby="values-title"]//a' )->length, 'the values heading has no action (D4: section-heading-plain)' );
+		$this->assertSame( array( 'Ready to tell your story?' ), self::texts( $html, '//h2[@id="cta-title"]' ) );
+		$this->assertSame( 0, self::xpath( $html )->query( '//section[@aria-labelledby="cta-title"]//p[contains(@class,"lead")]' )->length, 'About.jsx:56 text="": no lead printed' );
+		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Book a session' ) ), self::buttons( $html ) );
+	}
+
+	public function test_about_stats_are_the_live_counts_in_the_story_section(): void {
+		$story = self::top( self::markup( 'about' ) )[2];
+		$bound = array();
+		foreach ( self::flatten( array( $story ) ) as $block ) {
+			if ( isset( $block['attrs']['metadata']['bindings']['content'] ) ) {
+				$bound[] = $block['attrs']['metadata']['bindings']['content']['args']['key'] ?? '';
+			}
+		}
+		$this->assertSame( array( 'services', 'categories' ), $bound, 'About.jsx:41-43 <Stats items={stats} />, Q-3 (b): counted live' );
+		$this->assertSame( array( 'Signature services', 'Portfolio categories' ), self::statLabels( self::markup( 'about' ) ) );
+	}
+
+	public function test_about_photos_are_the_imported_ones_with_the_tall_and_wide_styles_and_their_alt(): void {
+		$ids = $this->importPhotos( self::ABOUT_PHOTOS );
+		update_post_meta( $ids['redFurSofa'], '_wp_attachment_image_alt', 'Woman on a red fur sofa' );
+		update_post_meta( $ids['burgundyLounge'], '_wp_attachment_image_alt', 'Man in a burgundy suit "lounging"' );
+		$images = array_values( array_filter( self::flatten( parse_blocks( self::markup( 'about' ) ) ), static fn( array $b ): bool => 'core/image' === $b['blockName'] ) );
+		$this->assertSame( array( 'is-style-wide', 'is-style-tall' ), array_map( static fn( array $b ): string => (string) ( $b['attrs']['className'] ?? '' ), $images ) );
+		$this->assertSame( array( $ids['redFurSofa'], $ids['burgundyLounge'] ), array_map( static fn( array $b ): int => (int) ( $b['attrs']['id'] ?? 0 ), $images ) );
+		$this->assertStringContainsString( 'alt="Woman on a red fur sofa"', $images[0]['innerHTML'], 'Photo alt={photo.alt}: described, not decorative' );
+		$this->assertStringContainsString( 'alt="Man in a burgundy suit &quot;lounging&quot;"', $images[1]['innerHTML'] );
+		$this->assertValidBlockMarkup( self::markup( 'about' ), 'about with described photos' );
+	}
+
+	public function test_about_media_band_photo_loads_first_full_width_and_the_story_photo_stays_lazy(): void {
+		$this->importPhotos( self::ABOUT_PHOTOS );
+		$xpath = self::xpath( apply_filters( 'the_content', self::markup( 'about' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook.
+		$band  = $xpath->query( '//div[contains(@class,"ish-media-band")]//figure[contains(@class,"ish-r-wide")]/img' );
+		$this->assertSame( 1, $band->length );
+		$img = $band->item( 0 );
+		$this->assertSame( '100vw', $img->getAttribute( 'sizes' ), 'About.jsx:20 sizes="100vw"' );
+		$this->assertNotSame( '', $img->getAttribute( 'srcset' ) );
+		$this->assertSame( 'high', $img->getAttribute( 'fetchpriority' ), 'priority' );
+		$this->assertNotSame( 'lazy', $img->getAttribute( 'loading' ), 'priority: not lazy' );
+		$tall = $xpath->query( '//section[@aria-labelledby="story-title"]//figure[contains(@class,"ish-r-tall")]/img' );
+		$this->assertSame( 1, $tall->length );
+		$this->assertNotSame( 'high', $tall->item( 0 )->getAttribute( 'fetchpriority' ) );
+	}
+
+	public function test_about_photos_are_empty_images_for_the_owner_when_not_imported(): void {
+		$images = array_values( array_filter( self::flatten( parse_blocks( self::markup( 'about' ) ) ), static fn( array $b ): bool => 'core/image' === $b['blockName'] ) );
+		$this->assertCount( 2, $images );
+		foreach ( $images as $image ) {
+			$this->assertArrayNotHasKey( 'id', $image['attrs'] );
+		}
+		$this->assertValidBlockMarkup( self::markup( 'about' ), 'about without photos' );
+	}
+
+	public function test_services_sections_are_in_the_prototype_order_with_its_ids(): void {
+		$this->assertSame( array( 'section#', 'section#', 'section#details-title', 'section#process-title', 'section#cta-title' ), self::order( 'services' ) );
+		$featured = self::top( self::markup( 'services' ) )[1];
+		$this->assertSame( 'Featured services', $featured['attrs']['metadata']['name'] ?? null, 'the block name labels the section (Services.jsx:15)' );
+	}
+
+	public function test_services_renders_the_prototype_sections_one_h1_and_its_copy(): void {
+		$html = do_blocks( self::markup( 'services' ) );
+		$this->assertSame(
+			array(
+				'section.fo-section.ish-title||',
+				'section.fo-section.fo-band||Featured services',
+				'section.fo-section|details-title|',
+				'section.fo-section.fo-mist|process-title|',
+				'section.fo-section.fo-section--tall.fo-band|cta-title|',
+			),
+			self::rendered( $html )
+		);
+		$this->assertSame( array( 'Our services' ), self::texts( $html, '//h1[contains(@class,"fo-h1")]' ) );
+		$this->assertSame( array( 'Six ways we tell your story, each one planned around you.' ), self::texts( $html, '//section[contains(@class,"ish-title")]//p[@class="lead fo-muted ish-measure"]' ) );
+		$this->assertSame( array( 'What we do', 'How we work', 'Not sure which fits?' ), self::texts( $html, '//section[not(@aria-label)]//p[contains(@class,"fo-eyebrow")][not(ancestor::article)]' ) );
+		$this->assertSame( array( 'Service details' ), self::texts( $html, '//section[@aria-labelledby="details-title"]/div[contains(@class,"fo-container--content")][not(contains(@class,"ish-split"))]/h2[@id="details-title"][contains(@class,"fo-sr")]' ) );
+		$this->assertSame( array( 'Our process' ), self::texts( $html, '//section[@aria-labelledby="process-title"]//div[contains(@class,"ish-reveal")]//h2[@id="process-title"]' ) );
+		$this->assertSame( array( 'Concept', 'Direction', 'Shoot', 'Deliver' ), self::texts( $html, '//section[@aria-labelledby="process-title"]//h3[contains(@class,"fo-feature__title")]' ) );
+		$this->assertSame( array( "Let's shape your concept" ), self::texts( $html, '//h2[@id="cta-title"]' ) );
+		$this->assertSame( array( "Tell us your idea and we'll plan a session around it." ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[@class="lead"]' ) );
+		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/contact/', 'Start a concept' ) ), self::buttons( $html ), 'the process heading has no action; the tiles and details are blocks' );
+	}
+
+	public function test_services_blocks_carry_the_prototype_settings(): void {
+		$blocks = self::flatten( parse_blocks( self::markup( 'services' ) ) );
+		$by     = static fn( string $name ): array => array_values( array_filter( $blocks, static fn( array $b ): bool => $name === $b['blockName'] ) );
+		$this->assertSame( array( array( 'limit' => 4 ) ), array_column( $by( 'ishot/service-tiles' ), 'attrs' ), 'services.slice(0, 4)' );
+		$this->assertSame( array( array() ), array_column( $by( 'ishot/service-list' ), 'attrs' ), 'every published service, in order' );
+		$this->assertSame( array(), $by( 'core/image' ) );
 	}
 
 	/** Stage 2 minor: `multiple: false` is editor-only, so one founder block across every pattern, template and part. */
