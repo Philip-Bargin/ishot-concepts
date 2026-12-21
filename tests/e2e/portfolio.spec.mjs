@@ -119,9 +119,29 @@ const coveredByBars = (page) =>
 
 // D18 (owner 2026-12-21: scroll tiles clear): tabbing backwards, every focused tile ends fully below the header and the
 // sticky filter row. Before: up to 84% of a tile hidden at 390 px, where the chips wrap to three rows.
+/** Waits until the page has not scrolled for three animation frames (a smooth scroll has finished). */
+const settled = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let last = window.scrollY;
+        let still = 0;
+        const tick = () => {
+          still = window.scrollY === last ? still + 1 : 0;
+          last = window.scrollY;
+          if (still >= 3) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      })
+  );
+
+// Review 3.4a r0 I-1: checked with and without reduced motion (the smooth scroll must not be undone by the browser's
+// own focus scroll), measured once the page has stopped scrolling.
+for (const motion of ['reduce', 'no-preference'])
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-  test(`D18 (${viewport.width}px): Shift+Tab back through the gallery leaves each focused tile clear of the sticky bars`, async ({ browser }, testInfo) => {
-    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+  test(`D18 (${viewport.width}px, motion ${motion}): Shift+Tab back through the gallery leaves each focused tile clear of the sticky bars`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport, reducedMotion: motion });
     const page = await context.newPage();
     await page.goto('/portfolio/');
     const tiles = page.locator('main ul.fo-masonry > li:not([hidden]) button.ish-tile');
@@ -132,18 +152,23 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     let seen = 0;
     for (let i = 0; i < n + 3 && seen < n; i++) {
       await page.keyboard.press('Shift+Tab');
+      await settled(page);
       const { tile, covered } = await coveredByBars(page);
       if (!tile) continue;
       seen += 1;
       expect(covered, `tile ${n - seen + 1} of ${n} covered by ${covered}px`).toBeLessThanOrEqual(0.5);
     }
     expect(seen).toBe(n);
-    await saveShot(page, testInfo, `portfolio-d18-shift-tab-${viewport.width}.png`);
+    if (motion === 'reduce') await saveShot(page, testInfo, `portfolio-d18-shift-tab-${viewport.width}.png`);
     await context.close();
   });
 }
 
-test('D18: a pointer click on a tile does not scroll the page (only keyboard focus is moved clear)', async ({ page }) => {
+// Reduced motion: a wrong scroll would be instant, before the lightbox's scroll lock (a smooth one would be cancelled by
+// it and go unseen; review 3.4a r0 m-1, checked against a mutant that treats every focus as keyboard focus).
+test('D18: a pointer click on a tile does not scroll the page (only keyboard focus is moved clear)', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
+  const page = await context.newPage();
   await page.goto('/portfolio/');
   const tile = page.locator('main ul.fo-masonry button.ish-tile').nth(2);
   await tile.scrollIntoViewIfNeeded();
@@ -159,6 +184,7 @@ test('D18: a pointer click on a tile does not scroll the page (only keyboard foc
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
   await page.keyboard.press('Escape');
+  await context.close();
 });
 
 test.describe('Load more on the real page', () => {
