@@ -199,3 +199,44 @@ test('D10: in the Site Editor the hero meets the header with no block-list top m
   expect(Math.abs((await bottomOf(canvas.locator('header.fo-header'))) - (await hero.boundingBox()).y)).toBeLessThanOrEqual(1);
   await saveShot(page, testInfo, 'site-editor-front-page-home-d10.png');
 });
+
+// Task 3.2 fix round 2 (review 3.3a r0, open item; D6): as an editor, no top-level block of Home (sections, hero,
+// testimonials, founder, marquee) can be moved or removed; `contentOnly` alone did not stop that. A temporary
+// editor-role user is created and deleted; nothing is saved.
+test.describe('as an editor', () => {
+  const EDITOR = { login: 'e2e-editor-32', password: 'e2e-editor-32-pass' };
+  test.beforeAll(() => {
+    try {
+      wp(`user delete ${EDITOR.login} --yes`);
+    } catch {
+      // not there yet
+    }
+    wp(`user create ${EDITOR.login} ${EDITOR.login}@example.test --role=editor --user_pass=${EDITOR.password}`);
+  });
+  test.afterAll(() => {
+    wp(`user delete ${EDITOR.login} --yes`);
+  });
+
+  test('D6: Home opens valid and none of its ten top-level blocks can be moved or removed', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.goto('/wp-login.php');
+    await page.fill('#user_login', EDITOR.login);
+    await page.fill('#user_pass', EDITOR.password);
+    await page.click('#wp-submit');
+    await page.waitForURL(/wp-admin/);
+    await page.goto(`/wp-admin/post.php?post=${homeId}&action=edit`);
+    await dismissGuides(page);
+    await page.waitForFunction(() => window.wp.data.select('core/block-editor').getBlockCount() > 0);
+    const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+    await expect(canvas.locator('[data-type="ishot/hero-slideshow"].fo-hero')).toBeVisible({ timeout: 30000 });
+    expect(await invalidBlocks(page)).toEqual([]);
+    const top = await page.evaluate(() => {
+      const be = window.wp.data.select('core/block-editor');
+      return be.getBlockOrder().map((id) => [be.getBlockName(id), be.canMoveBlock(id), be.canRemoveBlock(id)]);
+    });
+    expect(top).toHaveLength(10);
+    expect(top.map(([, move, remove]) => [move, remove]), JSON.stringify(top)).toEqual(Array(10).fill([false, false]));
+    expect(await page.evaluate(() => window.wp.data.select('core/block-editor').getSettings().canLockBlocks), 'D6: only administrators unlock').toBe(false);
+    await saveShot(page, testInfo, 'home-post-editor-editor-role.png');
+  });
+});

@@ -230,7 +230,9 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$ids  = $this->importPhotos( self::SLIDES );
 		$hero = self::top( self::markup( 'home' ) )[0];
 		$this->assertSame( 'ishot/hero-slideshow', $hero['blockName'] );
-		$this->assertSame( ishot_theme_home_hero_attributes(), $hero['attrs'] );
+		$attrs = $hero['attrs'];
+		unset( $attrs['lock'] ); // D6 locks: test_every_top_level_section_is_locked_against_move_and_remove
+		$this->assertSame( ishot_theme_home_hero_attributes(), $attrs );
 		$this->assertSame( array_map( static fn( string $k ): int => $ids[ $k ], self::SLIDES ), $hero['attrs']['slides'] );
 		$this->assertSame( ishot_theme_home_hero_attributes(), parse_blocks( (string) ( static function (): string {
 			ob_start();
@@ -302,7 +304,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array( array( 'mode' => 'recent' ) ), array_column( $by( 'ishot/project-gallery' ), 'attrs' ) );
 		$this->assertCount( 1, $by( 'ishot/testimonials' ) );
 		$this->assertCount( 1, $by( 'ishot/marquee' ) );
-		$this->assertSame( array(), $by( 'ishot/marquee' )[0]['attrs'], 'the categories as words, the default label' );
+		$this->assertSame( array( 'lock' => array( 'move' => true, 'remove' => true ) ), $by( 'ishot/marquee' )[0]['attrs'], 'the categories as words, the default label (and the D6 lock)' );
 
 		$buttons = $by( 'core/button' );
 		$this->assertCount( 1, $buttons, 'the Instagram text button' );
@@ -376,7 +378,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$founder = array_values( array_filter( self::top( self::markup( 'home' ) ), static fn( array $b ): bool => 'ishot/founder' === $b['blockName'] ) );
 		$this->assertCount( 1, $founder );
 		$attrs = $founder[0]['attrs'];
-		unset( $attrs['photo'] );
+		unset( $attrs['photo'], $attrs['lock'] );
 		$this->assertSame(
 			array(
 				'status' => 'approved',
@@ -523,9 +525,10 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $by( 'core/image' ) );
 	}
 
-	/** @return array<string, array{string, int}> The pages whose sections are locked against move and remove (D6, Task 3.3a), with their section count. */
+	/** @return array<string, array{string, int}> The pages whose sections are locked against move and remove (D6, Task 3.3a; Home in the Task 3.2 fix round 2), with their section count. */
 	public static function locked_pages(): array {
 		return array(
+			'home'               => array( 'home', 10 ), // Task 3.2 fix round 2 (review 3.3a r0, open item)
 			'about'              => array( 'about', 5 ),
 			'services'           => array( 'services', 5 ),
 			'creative-direction' => array( 'creative-direction', 4 ),

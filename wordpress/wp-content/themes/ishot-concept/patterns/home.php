@@ -69,6 +69,7 @@ if ( $ishot_home_photos['founder'] > 0 ) {
 $ishot_home_link = esc_attr__( 'Link (optional)', 'ishot-concept' );
 $ishot_home_lead = esc_attr__( 'Lead (optional)', 'ishot-concept' );
 
+ob_start();
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- block markup: the hero and founder attributes are serialised by core (serialize_block_attributes() escapes <, >, &, " and --), the image URLs are esc_url()'d, the section patterns are the theme's own files.
 echo get_comment_delimited_block_content( 'ishot/hero-slideshow', ishot_theme_home_hero_attributes(), '' );
 ?>
@@ -203,4 +204,6 @@ echo get_comment_delimited_block_content( 'ishot/hero-slideshow', ishot_theme_ho
 
 <!-- wp:ishot/marquee /-->
 <?php
+// Task 3.2 fix round 2 (review 3.3a r0): every top-level block locked against move and remove (D6), as About.
+echo ishot_theme_lock_sections( (string) ob_get_clean() );
 // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
