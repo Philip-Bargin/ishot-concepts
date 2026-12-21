@@ -17,6 +17,26 @@ function ishot_theme_document_title_separator(): string {
 add_filter( 'document_title_separator', 'ishot_theme_document_title_separator' );
 
 /**
+ * `document_title_parts` filter (Task 3.4a): a portfolio category archive is titled "{category} · Portfolio · iShot
+ * Concept", as the prototype's `usePageTitle(`${categoryLabel(active)} · Portfolio`)` (src/pages/Portfolio.jsx:17 at
+ * eafae59). Core already gives "{category} · iShot Concept"; this adds the page's name with the same separator. Any
+ * other request is left alone.
+ *
+ * @param array<string, string> $parts The title parts (`title`, `page`, `tagline`, `site`).
+ * @return array<string, string>
+ */
+function ishot_theme_portfolio_category_title( array $parts ): array {
+	if ( ! is_tax( 'ishot_category' ) || ! isset( $parts['title'] ) || '' === $parts['title'] ) {
+		return $parts;
+	}
+	/** This filter is documented in wp-includes/general-template.php. */
+	$separator      = apply_filters( 'document_title_separator', '-' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own hook, read as wp_get_document_title() reads it.
+	$parts['title'] = sprintf( '%1$s %2$s %3$s', $parts['title'], $separator, __( 'Portfolio', 'ishot-concept' ) );
+	return $parts;
+}
+add_filter( 'document_title_parts', 'ishot_theme_portfolio_category_title' );
+
+/**
  * `frontpage_template_hierarchy` filter (R-3-23): front-page.html is the static home page, so it serves only when the
  * site shows a page on the front. A site showing its posts on the front gets home.html (index.html until a home
  * template exists).

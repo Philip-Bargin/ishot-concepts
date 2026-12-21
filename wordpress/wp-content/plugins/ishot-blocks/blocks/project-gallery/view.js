@@ -75,6 +75,36 @@ function clearOfStickyBars( tile ) {
 	window.scrollBy( { top: box.top - covered - FOCUS_GAP, behavior: reduce ? 'auto' : 'smooth' } );
 }
 
+/** Tiles Load more has just focused and scrolled itself (D11), so the focus listener below leaves them alone. */
+const placed = new WeakSet();
+
+/**
+ * D18 (owner 2026-12-21): every gallery tile that takes keyboard focus is scrolled clear of the sticky bars, as D11
+ * does for Load more. Tabbing backwards, the browser's own focus scroll (`scroll-padding-top`) clears the header only,
+ * so the sticky filter row covered up to 84% of a tile at 390 px. Keyboard focus only (`:focus-visible`): a pointer
+ * click on a tile opens the lightbox and must not move the page. One listener on the document, so the server markup is
+ * unchanged.
+ */
+document.addEventListener( 'focusin', ( event ) => {
+	const tile = event.target;
+	if ( ! ( tile instanceof Element ) || ! tile.matches( '.fo-masonry .ish-tile' ) ) {
+		return;
+	}
+	if ( placed.has( tile ) ) {
+		placed.delete( tile );
+		return;
+	}
+	let keyboard = true;
+	try {
+		keyboard = tile.matches( ':focus-visible' );
+	} catch ( e ) {
+		// A browser without :focus-visible: treat the focus as keyboard focus.
+	}
+	if ( keyboard ) {
+		clearOfStickyBars( tile );
+	}
+} );
+
 /**
  * The open lightbox of each dialog: { items, index, opener, overflow, counter, name, swipeX, swipeY, dragged, inert,
  * observer, onPageHide }.
@@ -359,6 +389,7 @@ store( 'ishot/project-gallery', {
 			}
 			const tile = revealed[ 0 ]?.querySelector( '.ish-tile' );
 			if ( tile ) {
+				placed.add( tile );
 				tile.focus( { preventScroll: true } );
 				clearOfStickyBars( tile );
 			}

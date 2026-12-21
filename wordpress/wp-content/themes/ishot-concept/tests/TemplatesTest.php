@@ -16,7 +16,7 @@ use IShot\Booking\Content\Importer;
 final class TemplatesTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
 
-	private const TEMPLATES = array( '404', 'front-page', 'index', 'page', 'page-sections', 'search', 'single' );
+	private const TEMPLATES = array( '404', 'front-page', 'index', 'page', 'page-portfolio', 'page-sections', 'search', 'single', 'taxonomy-ishot_category' );
 
 	private const LEAD = 'The page you\'re looking for has moved or never existed.';
 
