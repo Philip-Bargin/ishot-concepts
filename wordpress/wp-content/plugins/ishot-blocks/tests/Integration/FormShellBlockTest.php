@@ -126,7 +126,8 @@ final class FormShellBlockTest extends WP_UnitTestCase {
 		$form  = $xpath->query( '//form' )->item( 0 );
 		$this->assertSame( 'post', $form->getAttribute( 'method' ) );
 		$this->assertTrue( $form->hasAttribute( 'novalidate' ) );
-		$this->assertFalse( $form->hasAttribute( 'action' ), 'posts to the same page' );
+		// Fix round 1 (review 3.3c r0, I-1): the same page, opened at the alert, so a no-JS reply shows it in view.
+		$this->assertSame( '#form-alert', $form->getAttribute( 'action' ), 'posts to the same page, at the alert' );
 		$expect = array(
 			'f-name'     => array( 'input', '', 'name', '100', '' ),
 			'f-email'    => array( 'input', 'email', 'email', '254', 'email' ),
@@ -201,6 +202,8 @@ final class FormShellBlockTest extends WP_UnitTestCase {
 		$form = self::xpath( FormShell::render( array(), array(), 'GET' ) )->query( '//form' )->item( 0 );
 		$this->assertSame( html_entity_decode( FormShell::failure( self::EMAIL ), ENT_QUOTES ), $form->getAttribute( 'data-ishot-failure' ), 'the attribute decodes to the alert markup' );
 		$this->assertSame( MarkupNormaliser::normalise( self::prototypeAlert( self::failureText() ) ), MarkupNormaliser::normalise( FormShell::failure( self::EMAIL ) ) );
+		$alert = self::xpath( FormShell::failure( self::EMAIL ) )->query( '//div[@role="alert"]' )->item( 0 );
+		$this->assertSame( 'form-alert', $alert->getAttribute( 'id' ), 'the form action\'s target (one id the prototype alert does not have; fix round 1)' );
 	}
 
 	public function test_titles_are_escaped_and_malformed_attributes_never_fail(): void {

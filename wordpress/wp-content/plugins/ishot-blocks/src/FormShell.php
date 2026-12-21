@@ -43,7 +43,9 @@ final class FormShell {
 		$failure = self::failure( self::email( $studio_class ) );
 		$alert   = self::submitted( $post, $method ) ? $failure : '';
 
-		$html  = '<form class="ish-form" method="post" novalidate aria-labelledby="form-title" data-ishot-failure="' . esc_attr( $failure ) . '">';
+		// `action="#form-alert"` (review 3.3c r0, I-1): a no-JS submit reloads the same page opened at the alert, not at the
+		// top of the page with the alert far below. With JavaScript the submit never leaves the page (view.js).
+		$html  = '<form class="ish-form" method="post" action="#form-alert" novalidate aria-labelledby="form-title" data-ishot-failure="' . esc_attr( $failure ) . '">';
 		$html .= '<h2 id="form-title" class="fo-h2">' . esc_html__( 'Send an enquiry', 'ishot-blocks' ) . '</h2>';
 		$html .= '<div class="ish-form__row">'
 			. self::field( 'f-name', __( 'Full name', 'ishot-blocks' ), true, '', '<input id="f-name" class="fo-input" aria-required="true" autocomplete="name" maxlength="' . self::MAX['name'] . '">' )
@@ -72,7 +74,8 @@ final class FormShell {
 			/* translators: %s: the studio's email address. */
 			$text .= ' ' . sprintf( __( 'Please email us at %s.', 'ishot-blocks' ), $email );
 		}
-		return '<div class="fo-alert fo-alert--danger" role="alert">' . Icons::svg( 'circle-alert' ) . '<p>' . esc_html( $text ) . '</p></div>';
+		// `id="form-alert"`: the form action's target; the prototype's alert has no id (the one addition, fix round 1).
+		return '<div id="form-alert" class="fo-alert fo-alert--danger" role="alert">' . Icons::svg( 'circle-alert' ) . '<p>' . esc_html( $text ) . '</p></div>';
 	}
 
 	/**

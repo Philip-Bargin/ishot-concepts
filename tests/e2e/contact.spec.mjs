@@ -81,8 +81,11 @@ test('with JavaScript, submit shows the alert and sends no request', async ({ pa
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), 'axe with the alert shown').toEqual([]);
 });
 
-test('without JavaScript, the form posts only its marker and the page answers with the alert, echoing nothing', async ({ browser, baseURL }, testInfo) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 1440, height: 900 } });
+// Fix round 1 (review 3.3c r0, I-1): the form posts to `#form-alert`, so the reply opens at the alert, in view at both
+// widths (before, it reloaded at the top of the page with the alert below the fold).
+for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 }]) {
+test(`without JavaScript (${viewport.width}px), the form posts only its marker and the page answers with the alert in view, echoing nothing`, async ({ browser, baseURL }, testInfo) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport });
   try {
     const page = await context.newPage();
     await page.goto('/contact/');
@@ -102,11 +105,14 @@ test('without JavaScript, the form posts only its marker and the page answers wi
     expect(await page.content()).not.toContain('Nojs-secret');
     expect(await page.content()).not.toContain('jane.nojs@example.test');
     await expect(page.locator('#f-name')).toHaveValue('');
-    await saveShot(page, testInfo, 'contact-submit-nojs-alert-1440.png');
+    expect(new URL(page.url()).hash).toBe('#form-alert');
+    await expect(page.locator('#form-alert')).toBeInViewport({ ratio: 1 });
+    await saveShot(page, testInfo, `contact-submit-nojs-alert-${viewport.width}.png`);
   } finally {
     await context.close();
   }
 });
+}
 
 test('the fields are labelled as the prototype and Tab moves through them in order, skipping the honeypot', async ({ page }) => {
   await page.goto('/contact/');
