@@ -179,6 +179,32 @@ final class ProjectCardsBlockTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Third', 'Birthday call concept' ), self::texts( self::xpath( self::block( array( 'ids' => array( $this->project_ids['third'], $this->project_ids['birthday-call-concept'] ) ) ) ), '//span[@class="fo-card__title"]' ) );
 	}
 
+	/**
+	 * Fix round 1 (review 3.3b r0, I-1): the Creative direction page names the two imported projects, which are
+	 * placeholders and never shown on a live site (D31). When none of the named projects can be shown, the grid falls
+	 * back to the first two published projects, so the owner's own approved work appears instead of an empty section.
+	 */
+	public function test_overlay_falls_back_to_the_first_two_published_when_no_named_project_is_shown(): void {
+		$this->seedProjects();
+		$named = array( $this->project_ids['birthday-call-concept'], $this->project_ids['studio-portrait-series'] );
+		foreach ( array( array( 'real-one', 'Real one', 5 ), array( 'real-two', 'Real two', 6 ), array( 'real-three', 'Real three', 7 ) ) as $real ) {
+			update_post_meta( $this->project( ...$real ), 'content_status', 'approved' );
+		}
+		remove_filter( 'ishot_booking_allow_placeholder_publish', '__return_true' );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		try {
+			$this->assertSame( array( 'Real one', 'Real two' ), self::texts( self::xpath( self::block( array( 'ids' => $named ) ) ), '//span[@class="fo-card__title"]' ), 'named placeholders hidden: the first two published' );
+			// One named project still shown: no fallback, the named one alone.
+			update_post_meta( $named[1], 'content_status', 'approved' );
+			$this->assertSame( array( 'Studio portrait series' ), self::texts( self::xpath( self::block( array( 'ids' => $named ) ) ), '//span[@class="fo-card__title"]' ) );
+		} finally {
+			remove_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+			add_filter( 'ishot_booking_allow_placeholder_publish', '__return_true' );
+		}
+		// Named drafts or deleted ids: the same fallback.
+		$this->assertSame( array( 'Birthday call concept', 'Studio portrait series' ), self::texts( self::xpath( self::block( array( 'ids' => array( 999999 ) ) ) ), '//span[@class="fo-card__title"]' ) );
+	}
+
 	public function test_overlay_without_a_cover_shows_the_portrait_placeholder_with_the_overlay(): void {
 		$this->project( 'no-cover', 'No cover', 1 );
 		$xpath = self::xpath( self::block() );

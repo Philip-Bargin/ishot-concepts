@@ -53,13 +53,19 @@ final class ProjectCards {
 	}
 
 	/**
-	 * The overlay grid; '' when there is no project.
+	 * The overlay grid; '' when there is no project. Named projects (`ids`) in their order; when none of them can be
+	 * shown (drafts, deleted, or placeholders on a live site, D31: the Creative direction page names the imported
+	 * placeholder projects), the first two published projects instead, so the section never stands empty while the
+	 * owner has published work (review 3.3b r0, I-1).
 	 *
 	 * @param array<string, mixed> $attributes Block attributes.
 	 */
 	public static function overlay( array $attributes ): string {
 		$ids      = self::ids( $attributes );
-		$projects = array() === $ids ? Projects::published( array(), self::DEFAULT_COUNT ) : Projects::published( $ids );
+		$projects = array() === $ids ? array() : Projects::published( $ids );
+		if ( array() === $projects ) {
+			$projects = Projects::published( array(), self::DEFAULT_COUNT );
+		}
 		if ( array() === $projects ) {
 			return '';
 		}
