@@ -170,10 +170,12 @@ function ishot_theme_imported_post_id( string $key, string $importer = '\IShot\B
  * `template_redirect` action (Task 3.6): the Manage booking page prints no emoji script. The booking's secret token is in
  * that page's address fragment, so iShot Booking serves it with a policy that allows this site's own scripts only; core's
  * emoji script starts a `blob:` worker (blocked, with a console error) and in older browsers loads images and a script
- * from s.w.org. Emoji still show, drawn by the visitor's own system.
+ * from s.w.org. Emoji still show, drawn by the visitor's own system. Staff can give the page another address (iShot
+ * Booking's email settings), so the plugin's own test for the page is asked too (review 3.6 r0, m-2).
  */
 function ishot_theme_manage_page_without_emoji_script(): void {
-	if ( is_page( 'manage-booking' ) ) {
+	$path = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ) : '';
+	if ( is_page( 'manage-booking' ) || ( class_exists( '\IShot\Booking\Frontend\ManageUrl' ) && \IShot\Booking\Frontend\ManageUrl::isManagePath( $path ) ) ) {
 		remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
 	}
 }

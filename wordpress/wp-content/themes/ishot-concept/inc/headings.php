@@ -72,9 +72,12 @@ const ISHOT_THEME_TITLE_IDS = array(
 	'post'          => 'article-title', // Task 3.5b: Article.jsx:89
 );
 
+/** Page slug => the id its post-title h1 carries (Task 3.6: ManageBooking.jsx:111). */
+const ISHOT_THEME_PAGE_TITLE_IDS = array( 'manage-booking' => 'manage-title' );
+
 /**
  * `render_block_core/post-title` filter (Task 3.4b, R-3-24): a level-1 post title of a post type in
- * ISHOT_THEME_TITLE_IDS gets that id (unique within the request, as any heading), so the group filter can label the
+ * ISHOT_THEME_TITLE_IDS, or of a page in ISHOT_THEME_PAGE_TITLE_IDS, gets that id (unique within the request, as any heading), so the group filter can label the
  * single template's `article` by it (ishot_theme_label_article()). Core's post-title block has no anchor in WordPress
  * 6.7, and an id set by the template would not survive the Site Editor. A title that already has an id, another level,
  * or another post type is unchanged.
@@ -85,7 +88,10 @@ const ISHOT_THEME_TITLE_IDS = array(
  */
 function ishot_theme_post_title_id( string $content, array $block = array(), $instance = null ): string {
 	$post_id = $instance instanceof WP_Block ? (int) ( $instance->context['postId'] ?? 0 ) : 0;
-	$id      = ISHOT_THEME_TITLE_IDS[ (string) get_post_type( $post_id ) ] ?? '';
+	$type    = (string) get_post_type( $post_id );
+	$id      = 'page' === $type
+		? ( ISHOT_THEME_PAGE_TITLE_IDS[ (string) get_post_field( 'post_name', $post_id ) ] ?? '' )
+		: ( ISHOT_THEME_TITLE_IDS[ $type ] ?? '' );
 	if ( $post_id <= 0 || '' === $id ) {
 		return $content;
 	}

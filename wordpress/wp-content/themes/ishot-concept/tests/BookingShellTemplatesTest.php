@@ -64,9 +64,11 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $xpath->query( '//main//*[self::form or self::input or self::button or self::script or self::iframe]' )->length, 'no booking UI' );
 	}
 
-	public function test_book_is_labelled_by_its_title(): void {
-		$xpath = $this->request( 'book', 'Book a session' );
-		$this->assertSame( 1, $xpath->query( '//main/section[@aria-labelledby="book-title"]//h1[@id="book-title" and contains(@class,"fo-h1")]' )->length );
+	public function test_book_and_manage_booking_are_labelled_by_their_titles(): void {
+		foreach ( array( 'book' => 'book-title', 'manage-booking' => 'manage-title' ) as $slug => $id ) {
+			$xpath = $this->request( $slug, 'Any' );
+			$this->assertSame( 1, $xpath->query( '//main/section[@aria-labelledby="' . $id . '"]//h1[@id="' . $id . '" and contains(@class,"fo-h1")]' )->length, $slug );
+		}
 	}
 
 	/** @dataProvider shells */
@@ -81,20 +83,54 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '#wp:(ishot-booking|html|shortcode)|<script|data-wp-|wp-json#', $content );
 	}
 
-	/** @dataProvider shells */
+	/**
+	 * Review 3.6 r0, m-1: both pages are rendered as on the front end, and classic scripts and script modules compared.
+	 *
+	 * @dataProvider shells
+	 */
 	public function test_the_shell_adds_no_script_of_its_own( string $slug, string $title ): void {
-		$handles = function ( string $url ): array {
-			$GLOBALS['wp_scripts'] = null;
-			$this->go_to( $url );
-			do_action( 'wp_enqueue_scripts' );
-			get_the_block_template_html();
-			$queue = wp_scripts()->queue;
-			sort( $queue );
-			return $queue;
+		$loaded  = static function (): array {
+			ob_start();
+			wp_script_modules()->print_enqueued_script_modules();
+			preg_match_all( '/\bid="([^"]+)"/', (string) ob_get_clean(), $modules );
+			$scripts = wp_scripts()->queue;
+			sort( $scripts );
+			sort( $modules[1] );
+			return array( $scripts, $modules[1] );
 		};
-		$plain = $handles( get_permalink( self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => 'plain' ) ) ) );
+		$reset   = static function (): void {
+			$GLOBALS['wp_scripts']        = null;
+			$GLOBALS['wp_script_modules'] = null;
+			foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $type ) {
+				foreach ( $type->view_script_module_ids as $id ) {
+					$file = 'ishot/' === substr( $type->name, 0, 6 ) ? 'https://example.org/' . md5( $id ) . '.js' : '';
+					if ( '' !== $file ) {
+						wp_register_script_module( $id, $file );
+					}
+				}
+			}
+		};
+		$reset();
+		$plain = self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => 'plain', 'post_title' => 'Plain' ) );
+		$this->go_to( get_permalink( $plain ) );
+		get_page_template();
+		get_the_block_template_html();
+		$expected = $loaded();
+		$this->assertNotSame( array(), $expected[1], 'the header\'s own modules are seen' );
+		$reset();
 		$this->request( $slug, $title );
-		$this->assertSame( $plain, $handles( home_url( add_query_arg( array() ) ) ) );
+		$this->assertSame( $expected, $loaded() );
+	}
+
+	/** Review 3.6 r0, m-4: text the owner typed into one of these pages is not dropped; an empty page adds nothing. */
+	public function test_the_shell_prints_the_page_text_when_there_is_any(): void {
+		foreach ( self::shells() as $slug => $shell ) {
+			$id = self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => $slug, 'post_title' => $shell[1], 'post_content' => '<!-- wp:paragraph --><p>Owner text.</p><!-- /wp:paragraph -->' ) );
+			$this->go_to( get_permalink( $id ) );
+			get_page_template();
+			$this->assertSame( array( 'Owner text.' ), self::texts( self::xpath( (string) get_the_block_template_html() ), '//main/section[1]/following-sibling::*//p' ), $slug );
+			wp_delete_post( $id, true );
+		}
 	}
 
 	/** Core's emoji script starts a blob worker, which that page's Content-Security-Policy blocks, and may load from s.w.org. */
@@ -112,5 +148,17 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 		}
 		$this->assertTrue( $hooked( $urls['book'] ) );
 		$this->assertFalse( $hooked( $urls['manage-booking'] ) );
+	}
+
+	/** Review 3.6 r0, m-2: staff can give the page another address; the rule follows iShot Booking's setting. */
+	public function test_the_emoji_rule_follows_the_manage_page_setting(): void {
+		$id = self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => 'my-visit', 'post_title' => 'My visit' ) );
+		add_filter( 'option_ishot_booking_settings', static fn( $v ) => array_merge( is_array( $v ) ? $v : array(), array( 'manage_url' => get_permalink( $id ) ) ) );
+		add_filter( 'default_option_ishot_booking_settings', static fn( $v ) => array_merge( is_array( $v ) ? $v : array(), array( 'manage_url' => get_permalink( $id ) ) ) );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		add_action( 'wp_head', 'print_emoji_detection_script', 7 );
+		$this->go_to( get_permalink( $id ) );
+		do_action( 'template_redirect' );
+		$this->assertFalse( has_action( 'wp_head', 'print_emoji_detection_script' ) );
 	}
 }
