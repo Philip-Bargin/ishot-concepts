@@ -69,6 +69,7 @@ add_filter( 'render_block_ishot/project-gallery', 'ishot_theme_unique_heading_id
 /** Post type => the id its post-title h1 carries, as the prototype's pages (Task 3.4b, R-3-24: Project.jsx:46). */
 const ISHOT_THEME_TITLE_IDS = array(
 	'ishot_project' => 'project-title',
+	'post'          => 'article-title', // Task 3.5b: Article.jsx:89
 );
 
 /**

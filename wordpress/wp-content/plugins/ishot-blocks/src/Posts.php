@@ -85,6 +85,11 @@ final class Posts {
 		return post_password_required( $post ) ? '' : Services::text( get_the_excerpt( $post ) );
 	}
 
+	/** The date as the prototype's formatPostDate ("2 Nov 2026"), with a class when one is given. */
+	public static function date( \WP_Post $post, string $css_class = '' ): string {
+		return '<time' . ( '' === $css_class ? '' : ' class="' . esc_attr( $css_class ) . '"' ) . ' datetime="' . esc_attr( (string) get_the_date( 'Y-m-d', $post ) ) . '">' . esc_html( (string) get_the_date( 'j M Y', $post ) ) . '</time>';
+	}
+
 	/** The name of the post's first term (lowest term_id) as plain text, or ''. */
 	public static function firstTermName( int $post_id, string $taxonomy ): string {
 		$terms = get_the_terms( $post_id, $taxonomy );

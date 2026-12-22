@@ -39,7 +39,7 @@ final class PostCard {
 			. '<span class="fo-card__meta">' . self::meta( $post ) . '</span>'
 			. '<h3 class="fo-card__title">' . esc_html( Posts::title( $post ) ) . '</h3>'
 			. ( '' === $excerpt ? '' : '<p class="fo-card__text ish-clamp-2">' . esc_html( $excerpt ) . '</p>' )
-			. self::date( $post, 'fo-card__meta' )
+			. Posts::date( $post, 'fo-card__meta' )
 			. '</a>';
 	}
 
@@ -60,7 +60,7 @@ final class PostCard {
 			. '<p class="fo-card__meta">' . self::meta( $post ) . '</p>'
 			. '<h2 id="featured-title" class="fo-h2">' . esc_html( $title ) . '</h2>'
 			. ( '' === $excerpt ? '' : '<p class="body-lg fo-muted">' . esc_html( $excerpt ) . '</p>' )
-			. self::date( $post, 'small fo-muted' )
+			. Posts::date( $post, 'small fo-muted' )
 			. '<a class="fo-btn fo-btn--text" href="' . esc_url( (string) get_permalink( $post ) ) . '">' . esc_html( $link ) . ' ' . Icons::svg( 'arrow-right' )
 			. '<span class="fo-sr">: ' . esc_html( $title ) . '</span></a>'
 			. '</div></article>';
@@ -71,10 +71,5 @@ final class PostCard {
 		$category = Posts::firstTermName( $post->ID, 'category' );
 		return ( '' === $category ? '' : '<span class="fo-eyebrow">' . esc_html( $category ) . '</span><span aria-hidden="true">·</span>' )
 			. '<span>' . esc_html( Posts::readTime( $post->ID ) ) . '</span>';
-	}
-
-	/** The date as the prototype's formatPostDate ("2 Nov 2026"). */
-	private static function date( \WP_Post $post, string $css_class ): string {
-		return '<time class="' . $css_class . '" datetime="' . esc_attr( (string) get_the_date( 'Y-m-d', $post ) ) . '">' . esc_html( (string) get_the_date( 'j M Y', $post ) ) . '</time>';
 	}
 }

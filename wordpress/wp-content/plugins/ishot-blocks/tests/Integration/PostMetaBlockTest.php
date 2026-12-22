@@ -51,7 +51,7 @@ final class PostMetaBlockTest extends WP_UnitTestCase {
 	public function test_block_is_registered_with_its_variants_not_in_the_inserter(): void {
 		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/post-meta' );
 		$this->assertNotNull( $type );
-		$this->assertSame( array( 'badges', 'lead' ), $type->attributes['variant']['enum'] );
+		$this->assertSame( array( 'badges', 'lead', 'eyebrow', 'byline' ), $type->attributes['variant']['enum'] );
 		$this->assertSame( 'badges', $type->attributes['variant']['default'] );
 		$this->assertContains( 'postId', $type->uses_context );
 		$this->assertFalse( $type->supports['inserter'] );
@@ -81,7 +81,7 @@ final class PostMetaBlockTest extends WP_UnitTestCase {
 
 	public function test_an_unknown_variant_is_the_badges(): void {
 		$id = $this->project( 'creative', 'Monrovia', self::LEAD );
-		$this->assertSame( self::block( array(), $id ), self::block( array( 'variant' => 'eyebrow' ), $id ) );
+		$this->assertSame( self::block( array(), $id ), self::block( array( 'variant' => 'nope' ), $id ) );
 	}
 
 	/** Review 3.4b r0, I-2: in a preview WordPress puts the autosave's text on the queried post object only. */
@@ -115,5 +115,30 @@ final class PostMetaBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 'one two three four', \IShot\Blocks\Services::text( 'one<br>two<br />three<p>four</p>' ) );
 		$this->assertSame( 'a b c', \IShot\Blocks\Services::text( '<h2>a</h2><ul><li>b</li><li>c</li></ul>' ) );
 		$this->assertSame( 'iShot', \IShot\Blocks\Services::text( 'i<strong>Shot</strong>' ) );
+	}
+
+	private function article( array $args = array() ): int {
+		return self::factory()->post->create( $args + array( 'post_title' => 'What to wear', 'post_date' => '2026-11-02 09:00:00', 'post_content' => str_repeat( 'word ', 201 ) ) );
+	}
+
+	public function test_eyebrow_is_the_first_category_and_the_read_time(): void {
+		$cats = array( self::factory()->category->create( array( 'name' => 'Tips & guides' ) ), self::factory()->category->create( array( 'name' => 'Later' ) ) );
+		$this->assertSame( '<p class="fo-eyebrow">Tips &amp; guides · 2 min read</p>', self::block( array( 'variant' => 'eyebrow' ), $this->article( array( 'post_category' => array_reverse( $cats ) ) ) ) );
+		$bare = $this->article();
+		wp_set_object_terms( $bare, array(), 'category' );
+		$this->assertSame( '<p class="fo-eyebrow">2 min read</p>', self::block( array( 'variant' => 'eyebrow' ), $bare ), 'no category, no dot' );
+		$this->assertSame( '', self::block( array( 'variant' => 'eyebrow' ), 0 ) );
+	}
+
+	public function test_byline_is_the_studio_and_the_date(): void {
+		$id = $this->article();
+		$this->assertSame(
+			'<div class="ish-byline"><span class="ish-avatar-initials" aria-hidden="true">iS</span><span class="small"><strong>iShot Concept studio</strong><br><time datetime="2026-11-02">2 Nov 2026</time></span></div>',
+			self::block( array( 'variant' => 'byline' ), $id )
+		);
+		$html = self::block( array( 'variant' => 'byline', 'initials' => 'A&B', 'name' => '<b>Ann</b>' ), $id );
+		$this->assertStringContainsString( '>A&amp;B</span>', $html );
+		$this->assertStringContainsString( '<strong>&lt;b&gt;Ann&lt;/b&gt;</strong>', $html );
+		$this->assertStringNotContainsString( 'ish-avatar-initials', self::block( array( 'variant' => 'byline', 'initials' => ' ' ), $id ), 'no empty circle' );
 	}
 }

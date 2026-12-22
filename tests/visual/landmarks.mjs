@@ -202,6 +202,13 @@ export const COMPONENT_EXTRAS = {
     L('icon-button', '.fo-icon-btn', { all: true }),
     L('status', '[role="status"]', { text: true }),
   ],
+  // Task 3.5b (Article.jsx:10-26): every part of the text. A core quote holds a paragraph, so only the text's own count;
+  // the generic list reaches the headings and the quote.
+  'article-body': [
+    L('paragraph', ':scope > p', { all: true, text: true }),
+    L('list', ':scope > ul', { all: true }),
+    L('list-item', ':scope > ul > li', { all: true, text: true }),
+  ],
 };
 
 // 'root': no specs inside the root, so only the root itself is probed (the block-style C checks of Task 2.1b compare

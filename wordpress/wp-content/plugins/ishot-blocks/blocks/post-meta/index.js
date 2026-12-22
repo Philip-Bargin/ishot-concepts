@@ -12,7 +12,7 @@ import { __ } from '@wordpress/i18n';
 import ServerSideRender from '@wordpress/server-side-render';
 import metadata from './block.json';
 
-const Empty = () => <p className="fo-muted small">{ __( 'Post details: the project’s details, shown on each project.', 'ishot-blocks' ) }</p>;
+const Empty = () => <p className="fo-muted small">{ __( 'Post details: shown on each project or journal post.', 'ishot-blocks' ) }</p>;
 
 registerBlockType( metadata.name, {
 	edit: ( { attributes, context } ) => (

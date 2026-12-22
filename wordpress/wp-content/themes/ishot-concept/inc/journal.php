@@ -1,14 +1,17 @@
 <?php
 /**
- * Journal templates (Task 3.5a): what the post lists print when there are too few posts, and which posts they hold.
+ * Journal templates (Tasks 3.5a, 3.5b): what the post lists print when there are too few posts, and which posts they hold.
  *
  * @package IShot\Theme
  */
 
 defined( 'ABSPATH' ) || exit;
 
-/** Section classes that print only with a post list inside: home.html's "All posts" (heading, filters and grid). */
-const ISHOT_THEME_POST_LIST_SECTIONS = array( 'ish-posts-section' );
+/**
+ * Section classes that print only with a post list inside: home.html's "All posts" (heading, filters and grid) and
+ * single.html's "Related posts" (Task 3.5b).
+ */
+const ISHOT_THEME_POST_LIST_SECTIONS = array( 'ish-posts-section', 'ish-related-section' );
 
 /**
  * `render_block_core/query` filter: a Query Loop that found no post and prints nothing else is not printed, so the
@@ -74,3 +77,20 @@ function ishot_theme_journal_query_vars( array $query, WP_Block $block ): array 
 	return $query;
 }
 add_filter( 'query_loop_block_query_vars', 'ishot_theme_journal_query_vars', 10, 2 );
+
+/**
+ * `query_loop_block_query_vars` filter (Task 3.5b, R-3-15): a post list with the class `ish-related` leaves out the post
+ * being read (Article.jsx:80). The class is on the post-template: WordPress gives this filter that block, not the query.
+ *
+ * @param array<string, mixed> $query Query variables.
+ * @param WP_Block             $block The post-template block.
+ * @return array<string, mixed>
+ */
+function ishot_theme_related_query_vars( array $query, WP_Block $block ): array {
+	$classes = $block->parsed_block['attrs']['className'] ?? '';
+	if ( is_singular() && is_string( $classes ) && in_array( 'ish-related', explode( ' ', $classes ), true ) ) {
+		$query['post__not_in'] = array_merge( (array) ( $query['post__not_in'] ?? array() ), array( get_queried_object_id() ) );
+	}
+	return $query;
+}
+add_filter( 'query_loop_block_query_vars', 'ishot_theme_related_query_vars', 10, 2 );

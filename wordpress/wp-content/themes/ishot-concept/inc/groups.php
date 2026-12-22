@@ -70,7 +70,8 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		return $tags->get_updated_html();
 	}
 	if ( true === $tags->has_class( 'ish-media-band' ) ) {
-		return ishot_theme_media_band_priority( $content ); // Task 3.3a, inc/page-patterns.php
+		// Task 3.3a, inc/page-patterns.php. The project's and article's cover (ishot/post-media) sets its own sizes and priority.
+		return ishot_theme_parsed_block_holds( $block, 'ishot/post-media' ) ? $content : ishot_theme_media_band_priority( $content );
 	}
 	if ( 'ARTICLE' === $tags->get_tag() ) {
 		return ishot_theme_label_article( $content ); // Task 3.4b, R-3-24

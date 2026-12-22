@@ -220,7 +220,7 @@ final class TemplatesTest extends WP_UnitTestCase {
 	private static function titleStack( string $html ): array {
 		$xpath = self::dom( self::reduced( $html, '//main' ) );
 		$out   = array();
-		foreach ( $xpath->query( '//main/*[contains(concat(" ", @class, " "), " ish-title ")]/div/*' ) as $el ) {
+		foreach ( $xpath->query( '//main/descendant::*[contains(concat(" ", @class, " "), " ish-title ")][1]/div/*' ) as $el ) {
 			$out[] = $el->tagName . '.' . str_replace( ' ', '.', $el->getAttribute( 'class' ) ) . '|' . trim( preg_replace( '/\s+/', ' ', $el->textContent ) );
 		}
 		return $out;
@@ -271,12 +271,13 @@ final class TemplatesTest extends WP_UnitTestCase {
 		);
 		$html = $this->request( get_permalink( $id ) );
 		$this->assertSame( get_stylesheet() . '//single', $GLOBALS['_wp_current_template_id'] );
-		$this->assertSame( array( 'h1.fo-h1|What to wear for your portrait session' ), self::titleStack( $html ) );
+		$byline = 'div.ish-byline|iSiShot Concept studio' . get_the_date( 'j M Y', $id );
+		$this->assertSame( array( 'p.fo-eyebrow|Uncategorized · 1 min read', 'h1.fo-h1|What to wear for your portrait session', $byline ), self::titleStack( $html ) );
 		$this->assertStringContainsString( '<p>Body copy.</p>', $html );
 
 		update_post_meta( $id, 'content_status', Fields::PLACEHOLDER );
 		$html = $this->request( get_permalink( $id ) );
-		$this->assertSame( array( 'div.fo-alert.ish-alert--info.ish-measure|Sample content.', 'h1.fo-h1|What to wear for your portrait session' ), self::titleStack( $html ), 'notice first in the article header, as in the prototype Article' );
+		$this->assertSame( array( 'div.fo-alert.ish-alert--info.ish-measure|Sample content. This post demonstrates the article template.', 'p.fo-eyebrow|Uncategorized · 1 min read', 'h1.fo-h1|What to wear for your portrait session', $byline ), self::titleStack( $html ), 'notice first in the article header, as in the prototype Article' );
 	}
 
 	public function test_search_shows_the_query_title_and_a_result_list(): void {
@@ -296,7 +297,7 @@ final class TemplatesTest extends WP_UnitTestCase {
 	}
 
 	public function test_page_title_pattern_matches_the_prototype_page_title(): void {
-		$id = self::factory()->post->create( array( 'post_title' => 'Our services' ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Our services' ) );
 		$this->go_to( get_permalink( $id ) );
 		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'ishot-concept/page-title' );
 		// The owner fills the eyebrow and lead in the editor (src/pages/Services.jsx).

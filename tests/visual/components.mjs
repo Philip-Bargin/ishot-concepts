@@ -220,6 +220,16 @@ export const COMPONENTS = [
     wpRoot: 'main .ish-stack:has(> .ish-social)',
     landmarks: 'share',
   },
+  // Task 3.5b: the article's text (Article.jsx:114-116) on the real post, as core blocks (page-fixtures-dev.php run).
+  {
+    name: 'article-body',
+    task: '3.5b',
+    prototypePath: '/journal/what-to-wear-for-your-portrait-session',
+    prototypeRoot: 'main .fo-prose',
+    wpPath: '/journal/what-to-wear-for-your-portrait-session/',
+    wpRoot: 'main .fo-prose',
+    landmarks: 'article-body',
+  },
 ];
 
 export const ROOT = 'component-root';

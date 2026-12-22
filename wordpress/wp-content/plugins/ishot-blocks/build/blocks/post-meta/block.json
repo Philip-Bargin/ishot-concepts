@@ -4,7 +4,7 @@
   "name": "ishot/post-meta",
   "title": "Post details",
   "category": "theme",
-  "description": "The current post's details. Badges: its category and location. Lead: its excerpt. Part of the project template, so it is not offered in the inserter.",
+  "description": "The current post's details. Badges: its category and location. Lead: its excerpt. Eyebrow: its category and read time. Byline: the studio and the date. Part of the project and article templates, so it is not offered in the inserter.",
   "keywords": [
     "project",
     "category",
@@ -16,9 +16,19 @@
       "type": "string",
       "enum": [
         "badges",
-        "lead"
+        "lead",
+        "eyebrow",
+        "byline"
       ],
       "default": "badges"
+    },
+    "initials": {
+      "type": "string",
+      "default": "iS"
+    },
+    "name": {
+      "type": "string",
+      "default": "iShot Concept studio"
     }
   },
   "usesContext": [

@@ -527,6 +527,16 @@ test("landmarks: the 'founder' and 'share' sets add the parts of each section th
   }
 });
 
+test('components: the Task 3.5b row compares the article text on the real post, with no exception', () => {
+  const row = COMPONENTS.find((c) => c.name === 'article-body');
+  assert.ok(row);
+  const url = '/journal/what-to-wear-for-your-portrait-session';
+  assert.deepEqual([row.prototypePath, row.prototypeRoot, row.wpPath, row.wpRoot, row.checks, row.exceptions], [url, 'main .fo-prose', `${url}/`, 'main .fo-prose', undefined, undefined]);
+  const names = componentLandmarksFor(row.landmarks).map((l) => l.name);
+  assert.equal(new Set(names).size, names.length, 'no landmark name twice');
+  for (const name of ['heading', 'quote', 'paragraph', 'list', 'list-item']) assert.ok(names.includes(name), name);
+});
+
 test('components: the Task 3.3b row compares the featured concepts on the real Creative direction page', () => {
   const row = COMPONENTS.find((c) => c.name === 'featured-concepts');
   const root = 'main section:has(#concepts-title)';
