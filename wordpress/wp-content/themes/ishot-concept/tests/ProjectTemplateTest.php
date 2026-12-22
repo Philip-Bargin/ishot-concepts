@@ -252,6 +252,21 @@ final class ProjectTemplateTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'project-title', do_blocks( '<!-- wp:post-title {"level":2} /-->' ), 'an h2 title gets no id' );
 	}
 
+	/** Review 3.4b r0, m-4 (D31): on a live site a published sample project keeps its page and notice, and is never offered as a neighbour. */
+	public function test_on_a_live_site_a_sample_project_keeps_its_page_and_prints_no_sample_neighbours(): void {
+		$this->neighbours();
+		$url = (string) get_permalink( $this->project( array( 'status' => 'placeholder' ) ) );
+		foreach ( get_posts( array( 'post_type' => 'ishot_project', 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
+			update_post_meta( $id, 'content_status', 'placeholder' );
+		}
+		$this->assertStringContainsString( 'aria-labelledby="more-projects"', $this->request( $url ), 'where samples may be shown' );
+		remove_filter( 'ishot_booking_allow_placeholder_publish', '__return_true' );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$html = $this->request( $url );
+		$this->assertStringContainsString( 'Sample content.', $html );
+		$this->assertStringNotContainsString( 'aria-labelledby="more-projects"', $html );
+	}
+
 	public function test_a_missing_project_is_a_404(): void {
 		$html = $this->request( '/work/no-such-project/' );
 		$this->assertTrue( is_404(), 'R-3-25' );

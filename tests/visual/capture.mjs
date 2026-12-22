@@ -121,6 +121,8 @@ export const SETTLE_IMAGES_TIMEOUT_MS = 10_000;
  * Task 3.0b (N-2). Brings the root (or the document) into view, makes every img inside it eager, and waits until each
  * has loaded with naturalWidth > 0 or errored, then decodes it (decode errors are recorded, not thrown) and lets two
  * animation frames pass. The scroll position is put back before the frames, so the capture is otherwise unchanged.
+ * Each img is also set to decode with the page (Task 3.7): both sites print decoding="async", and a full-page screenshot
+ * of a long page drew before such photos were decoded again, leaving blank boxes that only the region review showed.
  * Resolves { settled, failed: [src of each image that errored or did not decode] }; rejects with
  * "images not settled: {src list}" when images are still loading after the timeout (10 s).
  */
@@ -134,6 +136,7 @@ export async function settleImages(page, rootSelector = null, { timeoutMs = SETT
       const imgs = [...root.querySelectorAll('img')];
       imgs.forEach((img) => {
         img.loading = 'eager';
+        img.decoding = 'sync';
       });
       const pending = new Set(imgs);
       const failed = [];

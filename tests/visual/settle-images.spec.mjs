@@ -55,6 +55,13 @@ test('settleImages: an image delayed 1500 ms is painted in the crop taken right 
   expect(centrePixel(shot)).toEqual(GREEN);
 });
 
+test('settleImages: every image is set to draw with the page (Task 3.7), so a full-page screenshot has no blank photo', async ({ page }) => {
+  await serve(page, { slowDelay: 0 });
+  await page.evaluate(() => document.querySelectorAll('img').forEach((img) => { img.decoding = 'async'; }));
+  await settleImages(page, '#box');
+  expect(await page.locator('#box img').evaluateAll((imgs) => imgs.map((img) => img.decoding))).toEqual(['sync']);
+});
+
 test('settleImages: a 404 image does not hang and is reported in failed', async ({ page }) => {
   await serve(page);
   const t0 = Date.now();
