@@ -17,12 +17,21 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 
 	private const NOTICE = 'Sample content.';
 
+	/** @var array<string, mixed> The script registries as the test found them; WP_UnitTestCase does not restore them. */
+	private array $registries = array();
+
 	public function set_up(): void {
 		parent::set_up();
+		foreach ( array( 'wp_scripts', 'wp_script_modules' ) as $name ) {
+			$this->registries[ $name ] = $GLOBALS[ $name ] ?? null;
+		}
 		$this->set_permalink_structure( '/journal/%postname%/' );
 	}
 
 	public function tear_down(): void {
+		foreach ( $this->registries as $name => $registry ) {
+			$GLOBALS[ $name ] = $registry; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back as found.
+		}
 		unset( $GLOBALS['_wp_current_template_id'], $GLOBALS['_wp_current_template_content'] );
 		parent::tear_down();
 	}
