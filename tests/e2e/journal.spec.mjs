@@ -28,8 +28,8 @@ let created = false;
 test.beforeAll(async ({ request }) => {
   test.setTimeout(120_000);
   if ((await request.get(FIRST)).status() !== 200) {
+    created = true; // first, so a run that fails part-way is removed too
     pageFixtures('run');
-    created = true;
   }
 });
 test.afterAll(() => {

@@ -42,7 +42,7 @@ final class PageFixturesTest extends WP_UnitTestCase {
 				'suppress_filters' => true,
 			)
 		);
-		return serialize( array_map( static fn( $p ) => array( $p->ID, $p->post_name, $p->post_parent, $p->post_status, $p->post_content, get_post_meta( $p->ID ) ), $posts ) );
+		return serialize( array_map( static fn( $p ) => array( $p->ID, $p->post_name, $p->post_parent, $p->post_status, $p->post_content, $p->post_title, $p->post_excerpt, $p->post_date, $p->post_date_gmt, $p->post_modified, $p->post_modified_gmt, get_post_meta( $p->ID ) ), $posts ) );
 	}
 
 	/** @param array<string, mixed> $meta */
@@ -296,6 +296,9 @@ final class PageFixturesTest extends WP_UnitTestCase {
 		$photo  = $this->importedPhoto( 'burgundyLounge' );
 		$hello  = $this->make( 'post', 'hello-world', 'Welcome', array() );
 		$draft  = $this->make( 'post', 'owner-draft', 'Draft', array(), 'draft' );
+		delete_post_meta( $hello, '_encloseme' ); // what core's publish_post hook adds: remove must not publish it anew
+		delete_post_meta( $hello, '_pingme' );
+		$fired = did_action( 'publish_post' );
 		$before = self::snapshot();
 		$cats   = self::categories();
 
@@ -324,8 +327,12 @@ final class PageFixturesTest extends WP_UnitTestCase {
 		$this->assertSame( array( array(), array() ), array( $again['posts'], $again['parked'] ), 'a second run changes nothing' );
 		$this->assertCount( 4, get_posts( array( 'numberposts' => -1 ) ) );
 
+		$published = did_action( 'publish_post' );
+		$this->assertSame( $fired + 4, $published, 'only the samples were published' );
 		$removed = self::removeFixtures( 'development', true, self::LOCAL );
 
+		$this->assertSame( $published, did_action( 'publish_post' ), 'putting a post back does not publish it anew (pingbacks)' );
+		$this->assertSame( array(), $removed['kept'] );
 		$this->assertEqualsCanonicalizing( $slugs, $removed['deleted'] );
 		$this->assertSame( array( 'hello-world' ), $removed['unparked'] );
 		$this->assertSame( 'draft', get_post_status( $draft ) );
@@ -345,6 +352,38 @@ final class PageFixturesTest extends WP_UnitTestCase {
 		$this->assertSame( 'Mine', get_post( $owner )->post_content );
 		$this->assertNotNull( get_term( $term, 'category' ), 'the owner\'s category stays' );
 		$this->assertNull( get_term_by( 'slug', 'behind-the-scenes', 'category' ) ?: null );
+	}
+
+	/** @dataProvider ownerEdits */
+	public function test_remove_keeps_a_sample_post_the_owner_changed( string $field ): void {
+		self::runFixtures( 'development', true, self::LOCAL );
+		$post = get_page_by_path( 'how-to-prepare-for-a-studio-session', OBJECT, 'post' );
+		if ( 'photo' === $field ) {
+			set_post_thumbnail( $post->ID, self::factory()->attachment->create_object( 'mine.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) ) );
+		} else {
+			wp_update_post( array( 'ID' => $post->ID, $field => 'Written by the owner' ) );
+		}
+
+		$removed = self::removeFixtures( 'development', true, self::LOCAL );
+
+		$this->assertSame( array( 'how-to-prepare-for-a-studio-session' ), $removed['kept'] );
+		$this->assertCount( 3, $removed['deleted'] );
+		$this->assertNotNull( get_post( $post->ID ) );
+		$this->assertSame( '', get_post_meta( $post->ID, '_ishot_dev_fixture', true ), 'it is the owner\'s now' );
+		$this->assertSame( '', get_post_meta( $post->ID, '_ishot_dev_fixture_hash', true ) );
+		$this->assertSame( 'placeholder', get_post_meta( $post->ID, 'content_status', true ), 'still labelled until the owner says otherwise' );
+		$this->assertSame( array(), self::removeFixtures( 'development', true, self::LOCAL )['kept'], 'a later remove leaves it alone' );
+		$this->assertNotNull( get_post( $post->ID ) );
+	}
+
+	/** @return array<string, array{string}> */
+	public static function ownerEdits(): array {
+		return array(
+			'title'   => array( 'post_title' ),
+			'excerpt' => array( 'post_excerpt' ),
+			'content' => array( 'post_content' ),
+			'photo'   => array( 'photo' ),
+		);
 	}
 
 	public function test_remove_keeps_a_sample_category_the_owner_now_uses(): void {

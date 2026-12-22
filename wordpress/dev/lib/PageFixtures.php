@@ -27,9 +27,10 @@ use IShot\Booking\Dev\DevGuard;
  *   `_ishot_dev_fixture` and placeholder, and sets every other published post to draft (record: POST_STATUS), so the
  *   journal shows the sample posts alone. A post or category already using a sample's slug is the owner's: it stays,
  *   and that post is not created.
+ *   Each sample's text and photo are recorded as a hash (HASH).
  * - `remove` (Task 3.3b): puts every project carrying PROJECT_STATUS back to that status and drops the record; Task
- *   3.5a: the same for POST_STATUS, and deletes the marked posts and categories (a marked category another post now uses
- *   is kept, unmarked).
+ *   3.5a: the same for POST_STATUS, and deletes the marked posts and categories. A sample whose title, text or photo was changed since is the
+ *   owner's: it is kept, unmarked and listed (review 3.5a r0, I-1), as is a marked category another post now uses.
  *
  * Every DevGuard guard must pass before anything is read for writing or written; then it prints the reason and changes
  * nothing.
@@ -50,6 +51,9 @@ final class PageFixtures {
 
 	/** The marker of every dev fixture (ComponentFixtures::MARKER), on the sample posts and their categories. */
 	public const MARKER = '_ishot_dev_fixture';
+
+	/** Hash of a sample post as `run` created it; `remove` deletes the post only while it still matches. */
+	private const HASH = '_ishot_dev_fixture_hash';
 
 	/** iShot Booking's project post type (ContentTypes::PROJECT). */
 	private const PROJECT = 'ishot_project';
@@ -149,7 +153,7 @@ final class PageFixtures {
 	/**
 	 * The only entry point for `remove`. It reads the guard inputs itself; callers cannot supply them.
 	 *
-	 * @return array{ok: bool, reason: string, restored: list<string>, deleted: list<string>, unparked: list<string>}
+	 * @return array{ok: bool, reason: string, restored: list<string>, deleted: list<string>, kept: list<string>, unparked: list<string>}
 	 */
 	public static function remove(): array {
 		return self::executeRemove( wp_get_environment_type(), defined( 'ISHOT_DEV_FIXTURES' ) ? constant( 'ISHOT_DEV_FIXTURES' ) : null, home_url() );
@@ -206,7 +210,7 @@ final class PageFixtures {
 	 * @param string $environment_type wp_get_environment_type().
 	 * @param mixed  $opt_in           The value of ISHOT_DEV_FIXTURES, or null when undefined.
 	 * @param string $home_url         home_url().
-	 * @return array{ok: bool, reason: string, restored: list<string>, deleted: list<string>, unparked: list<string>}
+	 * @return array{ok: bool, reason: string, restored: list<string>, deleted: list<string>, kept: list<string>, unparked: list<string>}
 	 */
 	private static function executeRemove( string $environment_type, mixed $opt_in, string $home_url ): array {
 		$result = array(
@@ -214,6 +218,7 @@ final class PageFixtures {
 			'reason'   => DevGuard::blocked( $environment_type, $opt_in, $home_url ),
 			'restored' => array(),
 			'deleted'  => array(),
+			'kept'     => array(),
 			'unparked' => array(),
 		);
 		if ( '' !== $result['reason'] ) {
@@ -246,8 +251,8 @@ final class PageFixtures {
 			delete_post_meta( $post->ID, self::PROJECT_STATUS );
 			$result['restored'][] = self::keySlug( $post );
 		}
-		$result['deleted']  = self::deleteSamplePosts();
-		$result['unparked'] = self::unparkPosts();
+		list( $result['deleted'], $result['kept'] ) = self::deleteSamplePosts();
+		$result['unparked']                         = self::unparkPosts();
 		return $result;
 	}
 
@@ -280,7 +285,8 @@ final class PageFixtures {
 		global $wpdb;
 		$wpdb->update( $wpdb->posts, array( 'post_status' => $status ), array( 'ID' => $post->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- dev-only script; the cache is cleaned next.
 		clean_post_cache( $post->ID );
-		wp_transition_post_status( $status, $post->post_status, get_post( $post->ID ) ); // keeps the category counts right
+		// The category counts only: wp_transition_post_status() would publish the post anew (pingbacks, publish hooks).
+		_update_term_count_on_transition_post_status( $status, $post->post_status, $post );
 	}
 
 	/** @return list<string> Slugs of the published posts that are not samples, now draft with their status recorded. */
@@ -302,11 +308,11 @@ final class PageFixtures {
 		$unparked = array();
 		foreach ( self::posts( 'any-status', self::POST_STATUS ) as $post ) {
 			$status = (string) get_post_meta( $post->ID, self::POST_STATUS, true );
-			delete_post_meta( $post->ID, self::POST_STATUS );
 			if ( 'draft' === $post->post_status && in_array( $status, array_keys( get_post_stati() ), true ) ) {
 				self::setStatus( $post, $status );
 				$unparked[] = $post->post_name;
 			}
+			delete_post_meta( $post->ID, self::POST_STATUS ); // last, so an interrupted remove can be run again
 		}
 		return $unparked;
 	}
@@ -363,15 +369,34 @@ final class PageFixtures {
 			if ( $photo > 0 ) {
 				set_post_thumbnail( $id, $photo );
 			}
+			update_post_meta( $id, self::HASH, self::hash( $id ) );
 			$created[] = $sample['slug'];
 		}
 		return $created;
 	}
 
-	/** @return list<string> Slugs of the marked posts deleted; their marked categories go too unless another post uses them. */
+	/** A post's title, excerpt, content and photo, as saved. */
+	private static function hash( int $id ): string {
+		$post = get_post( $id );
+		return $post instanceof \WP_Post ? md5( (string) wp_json_encode( array( $post->post_title, $post->post_excerpt, $post->post_content, (int) get_post_thumbnail_id( $id ) ) ) ) : '';
+	}
+
+	/**
+	 * Deletes the marked posts that are still as `run` created them, then the marked categories no post uses. A changed one
+	 * is kept without its marker; it stays placeholder, so it is labelled and never listed on a live site.
+	 *
+	 * @return array{list<string>, list<string>} Slugs deleted, slugs kept.
+	 */
 	private static function deleteSamplePosts(): array {
 		$deleted = array();
+		$kept    = array();
 		foreach ( self::posts( 'any-status', self::MARKER ) as $post ) {
+			if ( self::hash( $post->ID ) !== get_post_meta( $post->ID, self::HASH, true ) ) {
+				delete_post_meta( $post->ID, self::MARKER );
+				delete_post_meta( $post->ID, self::HASH );
+				$kept[] = $post->post_name;
+				continue;
+			}
 			if ( false !== wp_delete_post( $post->ID, true ) ) {
 				$deleted[] = $post->post_name;
 			}
@@ -391,7 +416,7 @@ final class PageFixtures {
 				delete_term_meta( $term->term_id, self::MARKER );
 			}
 		}
-		return $deleted;
+		return array( $deleted, $kept );
 	}
 
 	/**

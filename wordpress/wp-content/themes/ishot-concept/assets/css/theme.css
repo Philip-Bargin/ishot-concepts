@@ -245,8 +245,8 @@ a.fo-btn--secondary:hover { color: var(--ink); }
 .wp-block-post-template.fo-grid { margin: 0; padding: 0; list-style: none; }
 .wp-block-post-template.fo-grid > li { display: contents; }
 
-/* The journal's featured post (Journal.jsx:59-82): the query's wrapper, list and item generate no box, so the notice
-   and the article are the stack's own items. */
-.ish-stack > .wp-block-query,
-.ish-stack > .wp-block-query > .wp-block-post-template,
-.ish-stack > .wp-block-query > .wp-block-post-template > li { display: contents; }
+/* The journal's featured post (Journal.jsx:59-82): the wrapper, list and item of its query (`ish-featured-loop`)
+   generate no box, so the notice and the article are the stack's own items. */
+.ish-featured-loop,
+.ish-featured-loop > .wp-block-post-template,
+.ish-featured-loop > .wp-block-post-template > li { display: contents; }

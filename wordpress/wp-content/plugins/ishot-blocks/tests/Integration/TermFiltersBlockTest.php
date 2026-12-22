@@ -89,4 +89,16 @@ final class TermFiltersBlockTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-label="By &lt;b&gt; topic"', $html );
 		$this->assertStringContainsString( '>Every &amp; all</a>', $html );
 	}
+
+	public function test_a_category_holding_only_placeholder_posts_has_no_chip_where_placeholders_are_hidden(): void {
+		foreach ( get_posts( array( 'category' => $this->behind ) ) as $post ) {
+			update_post_meta( $post->ID, 'content_status', 'placeholder' );
+		}
+		$this->go_to( get_permalink( (int) get_option( 'page_for_posts' ) ) );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$this->assertSame( array( 'All', 'Guides' ), array_column( self::chips( self::block() ), 0 ) );
+		remove_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_true' );
+		$this->assertSame( array( 'All', 'Guides', 'Behind & beyond' ), array_column( self::chips( self::block() ), 0 ) );
+	}
 }

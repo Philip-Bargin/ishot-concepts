@@ -55,7 +55,7 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 	if ( ishot_theme_holds_only_optional_block( $block ) && ishot_theme_prints_nothing_inside( $content ) ) {
 		return '';
 	}
-	if ( ishot_theme_is_empty_post_list_section( $content ) ) {
+	if ( ishot_theme_is_empty_post_list_section( $content, $block ) ) {
 		return ''; // Task 3.5a, inc/journal.php
 	}
 	$tags = new WP_HTML_Tag_Processor( $content );

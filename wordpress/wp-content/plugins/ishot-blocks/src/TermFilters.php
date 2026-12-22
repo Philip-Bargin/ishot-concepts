@@ -27,6 +27,9 @@ final class TermFilters {
 				'order'      => 'ASC',
 			)
 		);
+		if ( is_array( $terms ) && ! Services::placeholdersShown() ) {
+			$terms = array_filter( $terms, array( self::class, 'hasListedPost' ) );
+		}
 		if ( ! is_array( $terms ) || array() === $terms ) {
 			return '';
 		}
@@ -50,5 +53,25 @@ final class TermFilters {
 			}
 		}
 		return Chips::render( $chips, $text( 'label', __( 'Filter posts by category', 'ishot-blocks' ) ) );
+	}
+
+	/** Whether the term's archive lists a post where placeholders are hidden (Posts::hidePlaceholders() applies here too). */
+	private static function hasListedPost( \WP_Term $term ): bool {
+		$query = new \WP_Query(
+			array(
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- one post per journal category, on a live site only.
+					array(
+						'taxonomy' => $term->taxonomy,
+						'terms'    => $term->term_id,
+					),
+				),
+			)
+		);
+		return array() !== $query->posts;
 	}
 }

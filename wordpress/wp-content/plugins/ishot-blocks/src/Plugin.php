@@ -34,6 +34,7 @@ final class Plugin {
 	public static function boot( string $plugin_file ): void {
 		self::$plugin_file = $plugin_file;
 		add_action( 'init', array( self::class, 'registerBuiltBlocks' ) );
+		add_action( 'pre_get_posts', array( Posts::class, 'hidePlaceholders' ) );
 		add_action( 'admin_notices', array( self::class, 'maybeShowBookingNotice' ) );
 		add_action( 'admin_notices', array( self::class, 'renderSkippedNotice' ) );
 		Reveal::boot();

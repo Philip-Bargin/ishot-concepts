@@ -21,6 +21,43 @@ final class Posts {
 		return $post instanceof \WP_Post ? $post : null;
 	}
 
+	/**
+	 * `pre_get_posts` action (review 3.5a r0, I-2; D31 (a) for journal posts): on the site itself, every list of posts
+	 * (the journal, its archives, Query Loops, search, feeds, sitemaps) leaves out a post still marked placeholder, unless
+	 * placeholders may be shown (Services::placeholdersShown()). iShot Booking's publish guard does not cover posts. The
+	 * post's own address, the admin, the REST API, WP-CLI (the go-live checks) and cron are unchanged.
+	 */
+	public static function hidePlaceholders( \WP_Query $query ): void {
+		if ( is_admin() || wp_doing_cron() || wp_is_serving_rest_request() || ( defined( 'WP_CLI' ) && WP_CLI ) || $query->is_singular() ) {
+			return;
+		}
+		$types = array_filter( (array) $query->get( 'post_type' ) );
+		if ( ( array() !== $types && array() === array_intersect( array( 'post', 'any' ), $types ) ) || Services::placeholdersShown() ) {
+			return;
+		}
+		$own  = $query->get( 'meta_query' );
+		$rule = array(
+			'relation' => 'OR',
+			array(
+				'key'     => 'content_status',
+				'compare' => 'NOT EXISTS',
+			),
+			array(
+				'key'     => 'content_status',
+				'value'   => Services::PLACEHOLDER,
+				'compare' => '!=',
+			),
+		);
+		$query->set(
+			'meta_query',
+			is_array( $own ) && array() !== $own ? array(
+				'relation' => 'AND',
+				$own,
+				$rule,
+			) : array( $rule )
+		);
+	}
+
 	/** Minutes to read the content (R-3-10): its words without tags and block comments, 200 a minute, at least 1. */
 	public static function readMinutes( int $post_id ): int {
 		$post = self::current( $post_id );

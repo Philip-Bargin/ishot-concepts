@@ -142,4 +142,29 @@ final class JournalTemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Nothing here yet.' ), self::texts( $xpath, '//section[@aria-labelledby="posts-title"]//p' ) );
 		$this->assertSame( array( 'All', 'Guides' ), self::texts( $xpath, '//a[@class="fo-chip"]' ) );
 	}
+
+	public function test_a_section_whose_loop_was_replaced_still_prints(): void {
+		$this->posts( 1 );
+		$group = static fn( string $inner ): string => trim( do_blocks( '<!-- wp:group {"tagName":"section","className":"ish-posts-section"} --><section class="wp-block-group ish-posts-section"><!-- wp:heading --><h2 class="wp-block-heading">All posts</h2><!-- /wp:heading -->' . $inner . '</section><!-- /wp:group -->' ) );
+		$loop  = '<!-- wp:query {"query":{"perPage":1,"offset":OFF,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:ishot/post-card /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$this->assertStringContainsString( 'Post 1', $group( str_replace( 'OFF', '0', $loop ) ) );
+		$this->assertSame( '', $group( str_replace( 'OFF', '5', $loop ) ) );
+		$this->assertStringContainsString( 'All posts', $group( '<!-- wp:latest-posts /-->' ) );
+	}
+
+	public function test_a_card_nested_in_the_loop_ignores_sticky_posts_too(): void {
+		$ids = $this->posts( 3 );
+		stick_post( $ids[2] );
+		$this->go_to( $this->journal() );
+		$html = do_blocks( '<!-- wp:query {"query":{"perPage":1,"offset":0,"postType":"post","sticky":"","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:group --><div class="wp-block-group"><!-- wp:ishot/post-card /--></div><!-- /wp:group --><!-- /wp:post-template --></div><!-- /wp:query -->' );
+		$this->assertSame( array( 'Post 1' ), self::texts( self::xpath( $html ), '//h3' ) );
+	}
+
+	public function test_only_the_featured_loop_gives_up_its_boxes(): void {
+		$this->posts( 2 );
+		$xpath = $this->request( $this->journal() );
+		$this->assertSame( 1, $xpath->query( '//div[contains(@class,"wp-block-query") and contains(@class,"ish-featured-loop")]' )->length );
+		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertStringNotContainsString( '.ish-stack > .wp-block-query', $css, 'an owner\'s loop in a stack keeps its grid' );
+	}
 }

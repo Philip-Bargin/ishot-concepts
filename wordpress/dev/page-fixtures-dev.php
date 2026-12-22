@@ -50,6 +50,7 @@ if ( 'run' === $ishot_command['command'] ) {
 } elseif ( 'remove' === $ishot_command['command'] ) {
 	echo 'Projects put back to their earlier status: ', $ishot_list( $ishot_result['restored'] ), PHP_EOL;
 	echo 'Sample journal posts deleted: ', $ishot_list( $ishot_result['deleted'] ), PHP_EOL;
+	echo 'Sample posts kept because they were changed (now yours; to list one on a live site, delete its content_status meta): ', $ishot_list( $ishot_result['kept'] ), PHP_EOL;
 	echo 'Other posts put back to their earlier status: ', $ishot_list( $ishot_result['unparked'] ), PHP_EOL;
 } else {
 	echo 'Shells retired (deleted): ', $ishot_list( $ishot_result['retired'] ), PHP_EOL;

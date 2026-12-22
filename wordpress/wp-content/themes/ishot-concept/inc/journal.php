@@ -22,19 +22,36 @@ function ishot_theme_drop_empty_query( string $content ): string {
 add_filter( 'render_block_core/query', 'ishot_theme_drop_empty_query' );
 
 /**
- * Whether a rendered group is a post-list section without a post list (a journal with one post has it in the featured
- * section alone: no heading, filters or empty grid follow).
+ * Whether a parsed block holds a block of this name, at any depth.
  *
- * @param string $content Rendered group.
+ * @param array<string, mixed> $block Parsed block.
+ * @param string               $name  Block name.
  */
-function ishot_theme_is_empty_post_list_section( string $content ): bool {
+function ishot_theme_parsed_block_holds( array $block, string $name ): bool {
+	foreach ( is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array() as $inner ) {
+		if ( ( $inner['blockName'] ?? null ) === $name || ishot_theme_parsed_block_holds( $inner, $name ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether a group is a post-list section whose Query Loop printed no list (a journal with one post has it in the
+ * featured section alone: no heading, filters or empty grid follow). A section whose loop was replaced by another block
+ * in the Site Editor prints as edited.
+ *
+ * @param string               $content Rendered group.
+ * @param array<string, mixed> $block   Parsed block.
+ */
+function ishot_theme_is_empty_post_list_section( string $content, array $block ): bool {
 	$tags = new WP_HTML_Tag_Processor( $content );
 	if ( ! $tags->next_tag() ) {
 		return false;
 	}
 	foreach ( ISHOT_THEME_POST_LIST_SECTIONS as $name ) {
 		if ( true === $tags->has_class( $name ) ) {
-			return ! $tags->next_tag( array( 'class_name' => 'wp-block-post-template' ) );
+			return ishot_theme_parsed_block_holds( $block, 'core/query' ) && ! $tags->next_tag( array( 'class_name' => 'wp-block-post-template' ) );
 		}
 	}
 	return false;
@@ -43,15 +60,15 @@ function ishot_theme_is_empty_post_list_section( string $content ): bool {
 /**
  * `query_loop_block_query_vars` filter: a loop of journal cards holds exactly the posts its count and offset ask for.
  * WordPress otherwise puts every sticky post on top of each such loop, so a sticky post would be a second featured post
- * and be repeated in the list. A loop whose sticky setting is chosen in the editor keeps it.
+ * and be repeated in the list. The editor's sticky settings "Exclude" and "Only" keep working; "Include" is the default
+ * ('') and is what this turns off.
  *
  * @param array<string, mixed> $query Query variables.
  * @param WP_Block             $block The post-template block.
  * @return array<string, mixed>
  */
 function ishot_theme_journal_query_vars( array $query, WP_Block $block ): array {
-	$cards = in_array( 'ishot/post-card', array_column( $block->parsed_block['innerBlocks'] ?? array(), 'blockName' ), true );
-	if ( $cards && empty( $block->context['query']['sticky'] ) ) {
+	if ( empty( $block->context['query']['sticky'] ) && ishot_theme_parsed_block_holds( $block->parsed_block, 'ishot/post-card' ) ) {
 		$query['ignore_sticky_posts'] = 1;
 	}
 	return $query;
