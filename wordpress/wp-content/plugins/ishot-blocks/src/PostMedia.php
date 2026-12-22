@@ -10,7 +10,8 @@ namespace IShot\Blocks;
  * - `rhythm` (Project.jsx:62-79): from the `gallery` meta (image attachment ids; anything else is skipped),
  *   `g[0]` wide and full width, the pair `g[1]`, `g[2]`, the post content as one plain-text paragraph, the trio
  *   `g[3..5]`. A group missing any of its photos is left out, and an empty content leaves the text out. A
- *   password-protected post prints nothing here, as its content stays behind the password.
+ *   password-protected post prints core's password form here instead, in the text container, as core/post-content
+ *   does: the template has no other place to type it (review 3.4b r0, I-1).
  */
 final class PostMedia {
 
@@ -28,8 +29,8 @@ final class PostMedia {
 	 * @param int                  $post_id    The current post (block context `postId`), 0 when none.
 	 */
 	public static function render( array $attributes, int $post_id ): string {
-		$post = $post_id > 0 ? get_post( $post_id ) : null;
-		if ( ! $post instanceof \WP_Post ) {
+		$post = Posts::current( $post_id );
+		if ( null === $post ) {
 			return '';
 		}
 		return 'rhythm' === ( $attributes['variant'] ?? 'cover' ) ? self::rhythm( $post ) : self::cover( $attributes, $post );
@@ -52,10 +53,10 @@ final class PostMedia {
 		return Media::photo( $thumbnail, $ratio, $sizes, $priority );
 	}
 
-	/** The gallery rhythm with the content as text; '' when there is neither, or the post is password protected. */
+	/** The gallery rhythm with the content as text; '' when there is neither. Behind a password: the password form. */
 	public static function rhythm( \WP_Post $post ): string {
 		if ( post_password_required( $post ) ) {
-			return '';
+			return '<div class="fo-container fo-container--text">' . get_the_password_form( $post ) . '</div>';
 		}
 		$photos = self::gallery( $post->ID );
 		$text   = Services::text( $post->post_content );

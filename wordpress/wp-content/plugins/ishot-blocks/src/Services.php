@@ -119,9 +119,11 @@ final class Services {
 
 	/**
 	 * Plain text: tags and block comments removed, entities decoded, runs of white space made one space. A content of
-	 * several paragraphs becomes one line of text (the prototype's `long` is one paragraph).
+	 * several paragraphs becomes one line of text (the prototype's `long` is one paragraph). A line break or a block
+	 * element separates words even with no white space around it (review 3.4b r0, m-1).
 	 */
 	public static function text( string $value ): string {
+		$value = (string) preg_replace( '#</?(?:br|p|div|h[1-6]|ul|ol|li|blockquote|figure|figcaption|table|tr|td|th|section|hr|pre)\b#i', ' $0', $value );
 		$value = html_entity_decode( wp_strip_all_tags( $value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		return trim( (string) preg_replace( '/\s+/u', ' ', $value ) );
 	}

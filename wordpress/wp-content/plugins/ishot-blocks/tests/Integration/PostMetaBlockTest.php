@@ -83,4 +83,37 @@ final class PostMetaBlockTest extends WP_UnitTestCase {
 		$id = $this->project( 'creative', 'Monrovia', self::LEAD );
 		$this->assertSame( self::block( array(), $id ), self::block( array( 'variant' => 'eyebrow' ), $id ) );
 	}
+
+	/** Review 3.4b r0, I-2: in a preview WordPress puts the autosave's text on the queried post object only. */
+	public function test_a_preview_shows_the_unsaved_text(): void {
+		$id                          = $this->project( '', '', self::LEAD );
+		$GLOBALS['post']             = clone get_post( $id );
+		$GLOBALS['post']->post_excerpt = 'Unsaved wording';
+		$this->assertStringContainsString( '>Unsaved wording</p>', self::block( array( 'variant' => 'lead' ), $id ) );
+		$other = $this->project( '', '', self::LEAD );
+		$this->assertStringNotContainsString( 'Unsaved wording', self::block( array( 'variant' => 'lead' ), $other ), 'another post keeps its own text' );
+	}
+
+	/** Review 3.4b r0, I-1: the category is public, as core prints it; where the shoot took place is not. */
+	public function test_a_password_protected_project_does_not_show_its_location(): void {
+		$html = self::block( array(), $this->project( 'creative', 'Monrovia', '', '', 'secret' ) );
+		$this->assertStringContainsString( 'Creative concepts', $html );
+		$this->assertStringNotContainsString( 'Monrovia', $html );
+	}
+
+	/** Review 3.4b r0, m-7. */
+	public function test_a_malformed_location_is_left_out(): void {
+		$id = $this->project( '', 'x' );
+		remove_all_filters( 'sanitize_post_meta_location' );
+		remove_all_filters( 'sanitize_post_meta_location_for_ishot_project' );
+		update_post_meta( $id, 'location', array( 'Monrovia' ) );
+		$this->assertSame( '', self::block( array(), $id ) );
+	}
+
+	/** Review 3.4b r0, m-1: a line break or two blocks side by side are two words; an inline tag inside a word is not. */
+	public function test_text_keeps_words_apart_at_breaks_and_blocks(): void {
+		$this->assertSame( 'one two three four', \IShot\Blocks\Services::text( 'one<br>two<br />three<p>four</p>' ) );
+		$this->assertSame( 'a b c', \IShot\Blocks\Services::text( '<h2>a</h2><ul><li>b</li><li>c</li></ul>' ) );
+		$this->assertSame( 'iShot', \IShot\Blocks\Services::text( 'i<strong>Shot</strong>' ) );
+	}
 }

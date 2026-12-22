@@ -258,4 +258,43 @@ final class ProjectTemplateTest extends WP_UnitTestCase {
 		$this->assertSame( get_stylesheet() . '//404', $GLOBALS['_wp_current_template_id'] ?? '' );
 		$this->assertStringContainsString( 'Page not found', $html );
 	}
+
+	/** Review 3.4b r0, I-1: the page of a protected project offers the password form and keeps its text back. */
+	public function test_a_protected_project_offers_the_password_form(): void {
+		$id = $this->project();
+		wp_update_post( array( 'ID' => $id, 'post_password' => 'secret' ) );
+		$html = $this->request( (string) get_permalink( $id ) );
+		$this->assertSame( 1, self::xpath( $html )->query( '//main/article//form[@class="post-password-form"]//input[@name="post_password"]' )->length );
+		foreach ( array( self::LEAD, self::TEXT, 'Monrovia' ) as $hidden ) {
+			$this->assertStringNotContainsString( $hidden, $html );
+		}
+	}
+
+	/** Review 3.4b r0, m-5: the article filter's guards. */
+	public function test_an_article_keeps_its_own_label_and_an_h1_without_an_id_adds_none(): void {
+		$article = static fn( string $attr, string $id ): string => '<article class="wp-block-group"' . $attr . '><h1' . $id . '>T</h1></article>';
+		$this->assertStringContainsString( 'aria-labelledby="t"', ishot_theme_label_article( $article( '', ' id="t"' ) ) );
+		foreach ( array( $article( ' aria-label="Mine"', ' id="t"' ), $article( ' aria-labelledby="mine"', ' id="t"' ), $article( '', '' ), $article( '', ' id=" "' ) ) as $html ) {
+			$this->assertSame( $html, ishot_theme_label_article( $html ) );
+		}
+	}
+
+	public function test_level_1_project_titles_in_a_loop_get_distinct_ids(): void {
+		$this->project();
+		$this->neighbours();
+		$html = do_blocks( '<!-- wp:query {"queryId":9,"query":{"perPage":2,"postType":"ishot_project","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"level":1} /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+		$ids  = array();
+		foreach ( self::xpath( $html )->query( '//h1' ) as $h1 ) {
+			$ids[] = $h1->getAttribute( 'id' );
+		}
+		$this->assertSame( array( 'project-title', 'project-title-2' ), $ids );
+	}
+
+	/** Review 3.4b r0, m-6: a group around an empty optional block stays when it holds anything else. */
+	public function test_a_group_with_more_than_the_empty_optional_block_is_printed(): void {
+		$wrap = static fn( string $inner ): string => '<!-- wp:group {"layout":{"type":"default"}} --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
+		$this->assertSame( '', trim( do_blocks( $wrap( '<!-- wp:ishot/post-media /-->' ) ) ) );
+		$this->assertStringContainsString( 'Beside', do_blocks( $wrap( '<!-- wp:ishot/post-media /--><!-- wp:paragraph --><p>Beside</p><!-- /wp:paragraph -->' ) ) );
+		$this->assertStringContainsString( '<hr>', do_blocks( $wrap( '<!-- wp:ishot/post-media /--><hr>' ) ) );
+	}
 }

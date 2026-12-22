@@ -7,7 +7,8 @@ namespace IShot\Blocks;
  *
  * - `badges` (src/pages/Project.jsx:49-52 at eafae59): `ul.ish-plain.ish-badges[aria-label="Project details"]` with
  *   a `li.fo-badge` for the category name (the first `ishot_category` term, lowest term_id) and one for the `location`
- *   meta; an empty item is left out, and with neither nothing is printed.
+ *   meta; an empty item is left out, and with neither nothing is printed. Behind a password the location is left out
+ *   (the category is public, as core prints it).
  * - `lead` (Project.jsx:56-60): `p.lead` with the post's own excerpt as plain text; '' when it has none (no excerpt is
  *   made from the content, which the page prints in the rhythm) or the post is password protected.
  */
@@ -20,8 +21,8 @@ final class PostMeta {
 	 * @param int                  $post_id    The current post (block context `postId`), 0 when none.
 	 */
 	public static function render( array $attributes, int $post_id ): string {
-		$post = $post_id > 0 ? get_post( $post_id ) : null;
-		if ( ! $post instanceof \WP_Post ) {
+		$post = Posts::current( $post_id );
+		if ( null === $post ) {
 			return '';
 		}
 		return 'lead' === ( $attributes['variant'] ?? 'badges' ) ? self::lead( $post ) : self::badges( $post );
@@ -29,7 +30,8 @@ final class PostMeta {
 
 	/** The category and location badges; '' when both are empty. */
 	public static function badges( \WP_Post $post ): string {
-		$items = array_filter( array( self::categoryName( $post->ID ), trim( (string) get_post_meta( $post->ID, 'location', true ) ) ), static fn( string $item ): bool => '' !== $item );
+		$location = post_password_required( $post ) ? '' : get_post_meta( $post->ID, 'location', true );
+		$items    = array_filter( array( self::categoryName( $post->ID ), is_string( $location ) ? trim( $location ) : '' ), static fn( string $item ): bool => '' !== $item );
 		if ( array() === $items ) {
 			return '';
 		}

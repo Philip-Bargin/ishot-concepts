@@ -139,9 +139,12 @@ final class PostMediaBlockTest extends WP_UnitTestCase {
 		$this->assertSame( '<div class="fo-container fo-container--text"><p class="body-lg">Light &amp; shade A second para</p></div>', $html );
 	}
 
-	public function test_a_password_protected_project_shows_no_gallery_or_text(): void {
+	public function test_a_password_protected_project_shows_the_password_form_in_place_of_gallery_and_text(): void {
 		$id = $this->project( 'phoneBirthday', self::BIRTHDAY, self::TEXT, 'secret' );
-		$this->assertSame( '', self::block( array( 'variant' => 'rhythm' ), $id ), 'the content stays behind the password' );
+		$html = self::block( array( 'variant' => 'rhythm' ), $id );
+		$this->assertSame( trim( '<div class="fo-container fo-container--text">' . get_the_password_form( $id ) . '</div>' ), $html, 'review 3.4b r0, I-1: a client can type the password' );
+		$this->assertStringNotContainsString( self::TEXT, $html );
+		$this->assertStringNotContainsString( '<img', $html );
 		$this->assertNotSame( '', self::block( array(), $id ), 'the cover is shown, as core shows a featured image' );
 	}
 
@@ -151,5 +154,15 @@ final class PostMediaBlockTest extends WP_UnitTestCase {
 		$this->assertSame( Media::photo( $this->photo_ids['phoneBirthday'], 'video', '100vw', true ), self::block( array( 'sizes' => '' ), $id ), 'empty sizes: 100vw' );
 		update_post_meta( $id, 'gallery', 'not an array' );
 		$this->assertStringContainsString( self::TEXT, self::block( array( 'variant' => 'rhythm' ), $id ) );
+	}
+
+	/** Review 3.4b r0, I-2: in a preview WordPress puts the autosave's text on the queried post object only. */
+	public function test_a_preview_shows_the_unsaved_text(): void {
+		$id                          = $this->project( '', array(), self::TEXT );
+		$GLOBALS['post']             = clone get_post( $id );
+		$GLOBALS['post']->post_content = 'Unsaved wording';
+		$this->assertStringContainsString( '>Unsaved wording</p>', self::block( array( 'variant' => 'rhythm' ), $id ) );
+		$other = $this->project( '', array(), self::TEXT );
+		$this->assertStringNotContainsString( 'Unsaved wording', self::block( array( 'variant' => 'rhythm' ), $other ), 'another post keeps its own text' );
 	}
 }
