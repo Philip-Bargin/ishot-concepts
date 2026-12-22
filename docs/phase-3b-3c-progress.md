@@ -1081,7 +1081,7 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
 
 ### Task 3.6: Booking shells
 
-- **Theme:** `templates/page-book.html`, `page-account.html`, `page-manage-booking.html` (R-3-14): the prototype's title block and the "Sample content." notice, nothing else. Account and Manage booking take their h1 from the page title; Book has the prototype's fixed `h1#book-title`. The account lead ("Signed in as ...") is left out: sample client data. The templates do not print the page's own content, so text typed into these three pages does not show until 3e decides their body.
+- **Theme:** `templates/page-book.html`, `page-account.html`, `page-manage-booking.html` (R-3-14): the prototype's title block and the "Sample content." notice, nothing else. Account and Manage booking take their h1 from the page title; Book has the prototype's fixed `h1#book-title`. The account lead ("Signed in as ...") is left out: sample client data.
 - **Found and fixed:** WordPress's emoji script broke `/manage-booking/`'s Content-Security-Policy (a `blob:` worker, one console error on every visit) and in older browsers would load from s.w.org. That page alone no longer prints it (`inc/templates.php`). The booking plugin is unchanged.
 - **Gate (`v36/`):** frame scope 18 states: header, styles and alignment match; the only differences are the footer's `y`, moved as one block, expected by R-3-14 because the pages have no body until 3e. axe **36/36**.
 - **Tests:** `BookingShellTemplatesTest` (14), `TemplatesTest` list, e2e `booking-shells.spec` 4/4 (token kept in the fragment and in no request, privacy headers, no CSP violation, no console error, no other origin) and `site-setup` 2/2; regression e2e `templates`, `site-header` 15/15.
@@ -1093,3 +1093,14 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
   - **Minor:** the placeholder rule covers journal posts only, so search still finds the booking pages, and uses one cached id lookup, not a join in every list; a quote's last block, or the text before its citation, adds no space below; the byline's name and initials have fields in the Site Editor; D31 gives the command that releases a rewritten sample post.
   - **Tests:** RED seen for each behaviour fix. New e2e test: an article with nested and numbered lists, a quote with a citation and three button styles, in light and Night, with axe. `test:blocks` OK 537 of 537 listed, `test:theme` OK 393 of 393 listed; gate `journal-article` 6/6 and `journal` 6/6, `article-body` 6/6, axe 12/12; e2e `article`, `journal`, `site-editor`, `block-styles` 32/32; `test:scripts`, `qa`, `lint:tokens`, `build:blocks:check` clean. Fixtures removed, go-live counts 0.
   - **Note:** two `journal` captures first failed because the new e2e test had published its temporary post at the same moment; alone the gate is 6/6. The spec says not to run the two together.
+
+- **Task 3.6 fix round 1** (review r0: 0 Critical, 0 Important, 4 Minor; all fixed, `b172283`): the manage page's h1 carries `manage-title` and labels its section, as the prototype; the three shells print the page's own text when there is any; the emoji rule also follows iShot Booking's manage-page setting; the script test compares rendered pages, script modules included. RED seen for the first three. The same review confirms every 3.5b finding closed.
+
+### Task 3.7: Stage 3 gate and review pack
+
+- **Pack:** `docs/phase-3b-3c-stage-3-review.md`; images in `docs/phase-3b-3c-evidence/stage-3/`.
+- **Result (2026-12-22):** full scope 72/72 gated (plus `search`, review-only); frame 72/96, the other 24 footer `y` only (booking shells and `search`); alignment 24/24; components 204/204; axe 192/192 and 216/216; booking 471, blocks 537, theme 396, all equal to the listed counts; browser tests 176, one login timeout that passed when repeated; `qa`, tokens, builds and script tests clean.
+- **E-1 cleared** on every page with a body.
+- **Fixed in this task:** blank photos in full-page captures (`decoding="async"`; `settleImages` now draws them with the page, RED then GREEN); the endless spinner of `index` and `search` in the Site Editor (RED then GREEN); six templates had no editor test; 3.4b m-4 (test and D31 note).
+- **Fixtures removed**, all six marker counts 0, `hello-world` published.
+- **Stopped at the Stage 3 owner checkpoint.** Stage 4, 3e, merging PR #1 and any deployment are not authorised.
