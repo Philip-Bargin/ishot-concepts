@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { onSubmit } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/form-shell/shell.js';
+import { onNewsletterSubmit, onSubmit } from '../../wordpress/wp-content/plugins/ishot-blocks/blocks/form-shell/shell.js';
 
 const ALERT = '<div class="fo-alert fo-alert--danger" role="alert"><p>Online enquiries aren\'t switched on yet.</p></div>';
 
@@ -45,6 +45,32 @@ test('no alert markup or no actions row: the submit is still stopped, nothing in
     onSubmit(s.event, s.form);
     assert.equal(s.prevented(), 1, JSON.stringify(opts));
     assert.equal(s.inserted.length, 0, JSON.stringify(opts));
+  }
+});
+
+/** A newsletter form stub: its status markup and whether the browser finds the address valid. */
+function newsletter({ status = '<p role="status">x</p>', valid = true } = {}) {
+  const calls = [];
+  const form = {
+    getAttribute: (name) => (name === 'data-ishot-status' ? status : null),
+    checkValidity: () => valid,
+    insertAdjacentHTML: (where, html) => calls.push([where, html]),
+    remove: () => calls.push(['remove']),
+  };
+  return { form, calls, event: { preventDefault: () => calls.push(['prevented']) } };
+}
+
+test('newsletter: a valid submit is stopped and the status takes the form\'s place', () => {
+  const s = newsletter();
+  onNewsletterSubmit(s.event, s.form);
+  assert.deepEqual(s.calls, [['prevented'], ['beforebegin', '<p role="status">x</p>'], ['remove']]);
+});
+
+test('newsletter: an invalid address or missing status keeps the form, and nothing is sent', () => {
+  for (const opts of [{ valid: false }, { status: '' }, { status: null }]) {
+    const s = newsletter(opts);
+    onNewsletterSubmit(s.event, s.form);
+    assert.deepEqual(s.calls, [['prevented']], JSON.stringify(opts));
   }
 });
 

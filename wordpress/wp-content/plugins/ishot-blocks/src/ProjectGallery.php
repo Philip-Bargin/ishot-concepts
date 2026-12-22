@@ -245,16 +245,21 @@ final class ProjectGallery {
 	 */
 	private static function filters( array $data ): string {
 		$active = null === $data['active'] ? '' : $data['active']['slug'];
-		$chips  = self::chip( __( 'All', 'ishot-blocks' ), $data['all_url'], '' === $active ? $data['current'] : '' );
+		$chips  = array(
+			array(
+				'label'   => __( 'All', 'ishot-blocks' ),
+				'url'     => $data['all_url'],
+				'current' => '' === $active ? $data['current'] : '',
+			),
+		);
 		foreach ( $data['chips'] as $chip ) {
-			$chips .= self::chip( $chip['label'], $chip['url'], $chip['slug'] === $active ? $data['current'] : '' );
+			$chips[] = array(
+				'label'   => $chip['label'],
+				'url'     => $chip['url'],
+				'current' => $chip['slug'] === $active ? $data['current'] : '',
+			);
 		}
-		return '<div class="fo-filters ish-filters" role="group" aria-label="' . esc_attr__( 'Filter by category', 'ishot-blocks' ) . '">' . $chips . '</div>';
-	}
-
-	/** One chip; `$current` is its aria-current value ("page" or "true"), or '' for none. */
-	private static function chip( string $label, string $url, string $current ): string {
-		return '<a class="fo-chip" href="' . esc_url( $url ) . '"' . ( '' === $current ? '' : ' aria-current="' . esc_attr( $current ) . '"' ) . '>' . esc_html( $label ) . '</a>';
+		return Chips::render( $chips, __( 'Filter by category', 'ishot-blocks' ), 'fo-filters ish-filters' );
 	}
 
 	/** Whether two addresses have the same path (query, fragment and a trailing slash ignored); '' never matches. */

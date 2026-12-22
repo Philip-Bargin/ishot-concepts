@@ -239,3 +239,14 @@ a.fo-chip:hover { color: var(--ink); }
    text stays ink. theme.json's link hover (0,1,1) would turn it accent, so the ink colour is restated for the hover. The
    other button variants set their own hover colour (0,2,0), which already outranks it. */
 a.fo-btn--secondary:hover { color: var(--ink); }
+
+/* Journal cards in a Query Loop (Task 3.5a, R-3-17): the list items generate no box, so each `a.fo-card` is the
+   `.fo-grid` cell, as in the prototype (Journal.jsx:97-101). */
+.wp-block-post-template.fo-grid { margin: 0; padding: 0; list-style: none; }
+.wp-block-post-template.fo-grid > li { display: contents; }
+
+/* The journal's featured post (Journal.jsx:59-82): the query's wrapper, list and item generate no box, so the notice
+   and the article are the stack's own items. */
+.ish-stack > .wp-block-query,
+.ish-stack > .wp-block-query > .wp-block-post-template,
+.ish-stack > .wp-block-query > .wp-block-post-template > li { display: contents; }

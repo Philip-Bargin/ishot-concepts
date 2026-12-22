@@ -1,8 +1,11 @@
 <?php
 namespace IShot\Blocks;
 
-/** Reading the current post for the blocks that print a post's own content. */
+/** Reading a post for the blocks that print a post's own content (Tasks 3.4b, 3.5a). */
 final class Posts {
+
+	/** Words read in a minute (R-3-10). */
+	private const WORDS_PER_MINUTE = 200;
 
 	/**
 	 * The post with this id, as the page is showing it. In a preview WordPress puts the autosave's title, content and
@@ -16,5 +19,42 @@ final class Posts {
 		$global = $GLOBALS['post'] ?? null;
 		$post   = $global instanceof \WP_Post && $post_id === $global->ID ? $global : get_post( $post_id );
 		return $post instanceof \WP_Post ? $post : null;
+	}
+
+	/** Minutes to read the content (R-3-10): its words without tags and block comments, 200 a minute, at least 1. */
+	public static function readMinutes( int $post_id ): int {
+		$post = self::current( $post_id );
+		if ( null === $post ) {
+			return 1;
+		}
+		$words = preg_split( '/\s+/u', Services::text( strip_shortcodes( $post->post_content ) ), -1, PREG_SPLIT_NO_EMPTY );
+		return max( 1, (int) ceil( ( is_array( $words ) ? count( $words ) : 0 ) / self::WORDS_PER_MINUTE ) );
+	}
+
+	/** "{N} min read". */
+	public static function readTime( int $post_id ): string {
+		/* translators: %d: minutes. */
+		return sprintf( __( '%d min read', 'ishot-blocks' ), self::readMinutes( $post_id ) );
+	}
+
+	/** The title as plain text; WordPress's "(no title)" for an untitled post, so a link to it always has a name. */
+	public static function title( \WP_Post $post ): string {
+		$title = Services::text( $post->post_title );
+		return '' === $title ? __( '(no title)', 'ishot-blocks' ) : $title;
+	}
+
+	/** The post's excerpt as plain text, else the start of its content as core makes it; '' behind a password. */
+	public static function excerpt( \WP_Post $post ): string {
+		return post_password_required( $post ) ? '' : Services::text( get_the_excerpt( $post ) );
+	}
+
+	/** The name of the post's first term (lowest term_id) as plain text, or ''. */
+	public static function firstTermName( int $post_id, string $taxonomy ): string {
+		$terms = get_the_terms( $post_id, $taxonomy );
+		if ( ! is_array( $terms ) || array() === $terms ) {
+			return '';
+		}
+		usort( $terms, static fn( \WP_Term $a, \WP_Term $b ): int => $a->term_id <=> $b->term_id );
+		return Services::text( $terms[0]->name );
 	}
 }

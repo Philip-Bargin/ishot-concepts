@@ -7,8 +7,9 @@
  * - `retire-shells` (Task 3.1): deletes the empty Task 1.4 page shells (pages and posts carrying `_ishot_dev_shell`,
  *   any status) and lists them, so `wp ishot-theme setup` can create the real pages. A shell with content, or with
  *   anything under it, is kept.
- * - `run` (Task 3.3b): publishes the imported projects, recording each one's earlier status; Task 3.5a adds the sample
- *   posts. `remove` restores every recorded status.
+ * - `run` (Task 3.3b): publishes the imported projects, recording each one's earlier status, and (Task 3.5a)
+ *   creates the prototype's four sample journal posts with their categories, setting other published posts to draft
+ *   meanwhile. `remove` deletes the sample posts and restores every recorded status.
  *
  * Dev order: `page-fixtures-dev.php retire-shells`, then `wp ishot-theme setup`, then `wp ishot-theme setup` again after
  * each page task (it fills the empty setup pages once their patterns exist).
@@ -44,8 +45,12 @@ if ( ! $ishot_result['ok'] ) {
 $ishot_list = static fn( array $items ): string => array() === $items ? 'none' : implode( ', ', $items );
 if ( 'run' === $ishot_command['command'] ) {
 	echo 'Imported projects published (remove restores them): ', $ishot_list( $ishot_result['published'] ), PHP_EOL;
+	echo 'Sample journal posts created (remove deletes them): ', $ishot_list( $ishot_result['posts'] ), PHP_EOL;
+	echo 'Other published posts set to draft (remove restores them): ', $ishot_list( $ishot_result['parked'] ), PHP_EOL;
 } elseif ( 'remove' === $ishot_command['command'] ) {
 	echo 'Projects put back to their earlier status: ', $ishot_list( $ishot_result['restored'] ), PHP_EOL;
+	echo 'Sample journal posts deleted: ', $ishot_list( $ishot_result['deleted'] ), PHP_EOL;
+	echo 'Other posts put back to their earlier status: ', $ishot_list( $ishot_result['unparked'] ), PHP_EOL;
 } else {
 	echo 'Shells retired (deleted): ', $ishot_list( $ishot_result['retired'] ), PHP_EOL;
 	echo 'Kept: ', array() === $ishot_result['kept'] ? 'none' : implode( '; ', $ishot_result['kept'] ), PHP_EOL;

@@ -79,6 +79,7 @@ require_once __DIR__ . '/inc/page-patterns.php';
 require_once __DIR__ . '/inc/setup.php';
 require_once __DIR__ . '/inc/skip-link.php';
 require_once __DIR__ . '/inc/templates.php';
+require_once __DIR__ . '/inc/journal.php';
 
 IShot\Theme\BlockStyles::boot();
 

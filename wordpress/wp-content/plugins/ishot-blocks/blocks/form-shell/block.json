@@ -2,13 +2,13 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "ishot/form-shell",
-	"title": "Enquiry form (preview)",
+	"title": "Form (preview)",
 	"category": "widgets",
-	"description": "The Contact page's enquiry form as it will look. It sends nothing yet: submitting shows that online enquiries aren't switched on and gives the studio email. Part of the Contact page section, so it is not offered in the inserter.",
+	"description": "The Contact page's enquiry form or the journal's newsletter form as it will look. It sends nothing yet: submitting shows that it isn't switched on. Part of those sections, so it is not offered in the inserter.",
 	"attributes": {
 		"variant": {
 			"type": "string",
-			"enum": [ "enquiry" ],
+			"enum": [ "enquiry", "newsletter" ],
 			"default": "enquiry"
 		}
 	},

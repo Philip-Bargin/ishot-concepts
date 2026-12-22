@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * - A group whose only content is one block that may print nothing (`ishot/notice`; Task 3.4b `ishot/post-meta` and
- *   `ishot/post-media`), possibly through nested groups, is not printed when that block prints nothing, so a template
+ *   `ishot/post-media`; Task 3.5a a Query Loop that found nothing), possibly through nested groups, is not printed when that block prints nothing, so a template
  *   has no empty padded section.
  * - Task 3.4b (R-3-24): an `article` group is labelled by its h1 (ishot_theme_label_article()).
  * - The templates' `main#main` gets `tabindex="-1"` (src/App.jsx: `<main id="main" tabIndex={-1}>`),
@@ -54,6 +54,9 @@ add_filter( 'render_block_core/group', 'ishot_theme_render_group', 10, 2 );
 function ishot_theme_render_group_structure( string $content, array $block ): string {
 	if ( ishot_theme_holds_only_optional_block( $block ) && ishot_theme_prints_nothing_inside( $content ) ) {
 		return '';
+	}
+	if ( ishot_theme_is_empty_post_list_section( $content ) ) {
+		return ''; // Task 3.5a, inc/journal.php
 	}
 	$tags = new WP_HTML_Tag_Processor( $content );
 	if ( ! $tags->next_tag() ) {
@@ -277,7 +280,7 @@ function ishot_theme_drop_empty_stat( string $content ): string {
 }
 
 /** Blocks that print nothing when they have nothing to show, so a group around one of them alone may go. */
-const ISHOT_THEME_OPTIONAL_BLOCKS = array( 'ishot/notice', 'ishot/post-meta', 'ishot/post-media' );
+const ISHOT_THEME_OPTIONAL_BLOCKS = array( 'ishot/notice', 'ishot/post-meta', 'ishot/post-media', 'core/query' );
 
 /**
  * Whether a parsed Group block holds nothing but one of ISHOT_THEME_OPTIONAL_BLOCKS, directly or through nested

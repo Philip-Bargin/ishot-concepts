@@ -40,7 +40,20 @@ export const ROUTES = [
   { name: 'portfolio-category', prototypePath: `/portfolio/${category}`, wpPath: `/portfolio/${category}/`, landmarks: 'portfolio' },
   { name: 'work', prototypePath: `/work/${project}`, wpPath: `/work/${project}/`, landmarks: 'page' },
   { name: 'creative-direction', prototypePath: '/creative-direction', wpPath: '/creative-direction/', landmarks: 'hero-page' },
-  { name: 'journal', prototypePath: '/journal', wpPath: '/journal/', landmarks: 'journal' },
+  {
+    name: 'journal',
+    prototypePath: '/journal',
+    wpPath: '/journal/',
+    landmarks: 'journal',
+    // Task 3.5a.
+    exceptions: {
+      rebase: { landmark: 'notice[0]', contains: 'strong' },
+      reason:
+        'R-3-11: the notice keeps only its first sentence, because the prototype\'s second ("Real posts are written in WordPress ' +
+        'in Phase 3.") is untrue in WordPress, so the notice is one or more text lines shorter. Landmarks below it are compared ' +
+        'with y shifted by that difference, and the notice\'s own height is excluded.',
+    },
+  },
   { name: 'journal-article', prototypePath: `/journal/${post}`, wpPath: `/journal/${post}/`, landmarks: 'page' },
   { name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form' },
   { name: 'book', prototypePath: '/book', wpPath: '/book/', landmarks: 'book' },

@@ -31,7 +31,7 @@ final class PostMeta {
 	/** The category and location badges; '' when both are empty. */
 	public static function badges( \WP_Post $post ): string {
 		$location = post_password_required( $post ) ? '' : get_post_meta( $post->ID, 'location', true );
-		$items    = array_filter( array( self::categoryName( $post->ID ), is_string( $location ) ? trim( $location ) : '' ), static fn( string $item ): bool => '' !== $item );
+		$items    = array_filter( array( Posts::firstTermName( $post->ID, Portfolio::TAXONOMY ), is_string( $location ) ? trim( $location ) : '' ), static fn( string $item ): bool => '' !== $item );
 		if ( array() === $items ) {
 			return '';
 		}
@@ -49,15 +49,5 @@ final class PostMeta {
 		}
 		$text = Services::text( $post->post_excerpt );
 		return '' === $text ? '' : '<p class="lead">' . esc_html( $text ) . '</p>';
-	}
-
-	/** The name of the post's first category (lowest term_id), as plain text, or ''. */
-	private static function categoryName( int $post_id ): string {
-		$terms = get_the_terms( $post_id, Portfolio::TAXONOMY );
-		if ( ! is_array( $terms ) || array() === $terms ) {
-			return '';
-		}
-		usort( $terms, static fn( \WP_Term $a, \WP_Term $b ): int => $a->term_id <=> $b->term_id );
-		return Services::text( $terms[0]->name );
 	}
 }

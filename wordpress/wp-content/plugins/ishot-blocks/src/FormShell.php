@@ -5,7 +5,7 @@ namespace IShot\Blocks;
  * The `ishot/form-shell` block (ruling R-3-9; Task 3.3c): a form exactly as the prototype prints it at rest, which
  * sends nothing until Phase 3e replaces it with the booking plugin's own form.
  *
- * `enquiry` (the only variant): the Contact page's ContactForm (src/pages/Contact.jsx:99-183, Field in
+ * `enquiry` (default): the Contact page's ContactForm (src/pages/Contact.jsx:99-183, Field in
  * src/components/ui.jsx:207-239 at eafae59): the title, the six fields with the prototype's ids, types, autocomplete
  * and src/lib/validation.js `MAX` lengths, the consent check, the honeypot and the actions. The enquiry types are the
  * published services' titles (Services::published(), the prototype's `enquiryTypes`, data.js:130), then "General
@@ -16,11 +16,16 @@ namespace IShot\Blocks;
  * shows the alert the prototype prints when online enquiries are off (Contact.jsx:42-44, 168-173), which the form
  * carries in `data-ishot-failure`. Without it, the form posts to the same page and this block, seeing the marker,
  * prints the same alert. It reads no other field, stores nothing and echoes nothing back.
+ *
+ * `newsletter` (Task 3.5a): the journal's sign-up form (src/pages/Journal.jsx:25-42), the same way: a submit puts the
+ * prototype's status (Journal.jsx:18-22, wording pending Q-7) in the form's place and the address is never sent.
  */
 final class FormShell {
 
 	public const MARKER  = 'ishot_form_shell';
 	public const ENQUIRY = 'enquiry';
+
+	public const NEWSLETTER = 'newsletter';
 
 	/** src/lib/validation.js `MAX`. */
 	private const MAX = array(
@@ -33,15 +38,17 @@ final class FormShell {
 	/**
 	 * The form, with the alert when this request is the form's own no-JS submit.
 	 *
-	 * @param array<string, mixed> $attributes   Block attributes (`variant`: only `enquiry`; anything else is it).
+	 * @param array<string, mixed> $attributes   Block attributes (`variant`: `newsletter`; anything else is `enquiry`).
 	 * @param array<string, mixed> $post         The request's POST fields (only the marker is read).
 	 * @param string               $method       The request method.
 	 * @param string               $studio_class The Studio class (a test seam for "booking plugin not active").
 	 */
 	public static function render( array $attributes, array $post, string $method, string $studio_class = 'IShot\Booking\Studio' ): string {
-		unset( $attributes ); // one variant; kept for the block's signature
+		if ( self::NEWSLETTER === ( $attributes['variant'] ?? '' ) ) {
+			return self::newsletter( self::submitted( $post, $method, self::NEWSLETTER ) );
+		}
 		$failure = self::failure( self::email( $studio_class ) );
-		$alert   = self::submitted( $post, $method ) ? $failure : '';
+		$alert   = self::submitted( $post, $method, self::ENQUIRY ) ? $failure : '';
 
 		// `action="#form-alert"` (review 3.3c r0, I-1): a no-JS submit reloads the same page opened at the alert, not at the
 		// top of the page with the alert far below. With JavaScript the submit never leaves the page (view.js).
@@ -67,6 +74,28 @@ final class FormShell {
 		return $html . '</form>';
 	}
 
+	/**
+	 * Journal.jsx:25-42, or the status in its place after a no-JS submit. `action="#newsletter-title"`: the reply opens
+	 * at the section's heading, right above the status, not at the top of the page.
+	 */
+	private static function newsletter( bool $submitted ): string {
+		$status = self::newsletterStatus();
+		if ( $submitted ) {
+			return $status;
+		}
+		return '<form class="ish-stack" method="post" action="#newsletter-title" data-ishot-status="' . esc_attr( $status ) . '">'
+			. '<label class="fo-label" for="nl-email">' . esc_html__( 'Email address', 'ishot-blocks' ) . '</label>'
+			. '<div class="fo-newsletter"><input id="nl-email" class="fo-input" type="email" required autocomplete="email">'
+			. '<button type="submit" class="fo-btn fo-btn--primary">' . esc_html__( 'Subscribe', 'ishot-blocks' ) . '</button></div>'
+			. '<p class="fo-help">' . esc_html__( "One email when there's something worth reading. Unsubscribe any time.", 'ishot-blocks' ) . '</p>'
+			. '<input type="hidden" name="' . self::MARKER . '" value="' . self::NEWSLETTER . '"></form>';
+	}
+
+	/** Journal.jsx:19-21. */
+	public static function newsletterStatus(): string {
+		return '<p class="body" role="status">' . esc_html__( 'Prototype: nothing was sent. Newsletter sign-up arrives in a later phase.', 'ishot-blocks' ) . '</p>';
+	}
+
 	/** Contact.jsx:168-173: the danger alert, "Online enquiries aren't switched on yet.", then the email sentence when there is an email. */
 	public static function failure( string $email ): string {
 		$text = __( "Online enquiries aren't switched on yet.", 'ishot-blocks' );
@@ -79,12 +108,14 @@ final class FormShell {
 	}
 
 	/**
-	 * True for this form's own submit: a POST whose marker is exactly `enquiry`.
+	 * True for this form's own submit: a POST whose marker is exactly the variant.
 	 *
-	 * @param array<string, mixed> $post The request's POST fields.
+	 * @param array<string, mixed> $post    The request's POST fields.
+	 * @param string               $method  The request method.
+	 * @param string               $variant This form's variant.
 	 */
-	private static function submitted( array $post, string $method ): bool {
-		return 'POST' === strtoupper( $method ) && isset( $post[ self::MARKER ] ) && self::ENQUIRY === $post[ self::MARKER ];
+	private static function submitted( array $post, string $method, string $variant ): bool {
+		return 'POST' === strtoupper( $method ) && isset( $post[ self::MARKER ] ) && $variant === $post[ self::MARKER ];
 	}
 
 	/** ui.jsx Field: label (with the required marker), the control, then the help line. */

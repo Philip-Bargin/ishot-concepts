@@ -1,0 +1,34 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/post-card",
+	"title": "Journal post card",
+	"category": "theme",
+	"description": "One journal post inside a Query Loop. Card: photo, category, read time, title, excerpt and date, all one link. Featured: the large layout at the top of the journal. It arrives with the journal templates and the Blog cards pattern, so it is not offered in the inserter.",
+	"keywords": [ "journal", "blog", "post" ],
+	"attributes": {
+		"variant": {
+			"type": "string",
+			"enum": [ "card", "featured" ],
+			"default": "card"
+		},
+		"notice": {
+			"type": "string",
+			"default": ""
+		},
+		"linkText": {
+			"type": "string",
+			"default": "Read the guide"
+		}
+	},
+	"usesContext": [ "postId" ],
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}

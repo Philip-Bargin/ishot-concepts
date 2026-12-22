@@ -278,4 +278,92 @@ final class PageFixturesTest extends WP_UnitTestCase {
 		$old = (string) file_get_contents( WP_CONTENT_DIR . '/ishot-dev/page-shells-dev.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local dev file.
 		$this->assertStringContainsString( 'Superseded', $old );
 	}
+
+	/** Task 3.5a: a photo the importer wrote (key `photo:{key}`). */
+	private function importedPhoto( string $key ): int {
+		$id = self::factory()->attachment->create_object( array( 'file' => $key . '.jpg', 'post_mime_type' => 'image/jpeg' ) );
+		update_post_meta( $id, \IShot\Booking\Content\Importer::KEY_META, 'photo:' . $key );
+		return $id;
+	}
+
+	/** Every category with its meta. */
+	private static function categories(): string {
+		$terms = get_terms( array( 'taxonomy' => 'category', 'hide_empty' => false, 'orderby' => 'term_id' ) );
+		return serialize( array_map( static fn( $t ) => array( $t->term_id, $t->slug, $t->name, get_term_meta( $t->term_id ) ), $terms ) );
+	}
+
+	public function test_run_creates_the_sample_posts_and_parks_other_posts_and_remove_undoes_both(): void {
+		$photo  = $this->importedPhoto( 'burgundyLounge' );
+		$hello  = $this->make( 'post', 'hello-world', 'Welcome', array() );
+		$draft  = $this->make( 'post', 'owner-draft', 'Draft', array(), 'draft' );
+		$before = self::snapshot();
+		$cats   = self::categories();
+
+		$result = self::runFixtures( 'development', true, self::LOCAL );
+
+		$slugs = array( 'what-to-wear-for-your-portrait-session', 'how-to-prepare-for-a-studio-session', 'behind-the-birthday-call-concept', 'planning-your-graduation-photos' );
+		$this->assertSame( $slugs, $result['posts'] );
+		$this->assertSame( array( 'hello-world' ), $result['parked'] );
+		$this->assertSame( 'draft', get_post_status( $hello ) );
+		$live = get_posts( array( 'numberposts' => -1 ) );
+		$this->assertSame( $slugs, wp_list_pluck( $live, 'post_name' ), 'only the sample posts are live, newest first' );
+		$this->assertSame( array( '2026-11-02', '2026-10-21', '2026-10-08', '2026-09-27' ), array_map( static fn( $p ) => get_the_date( 'Y-m-d', $p ), $live ) );
+		$this->assertSame( array( 'Guides', 'Guides', 'Behind the scenes', 'Guides' ), array_map( static fn( $p ) => implode( ',', wp_get_post_categories( $p->ID, array( 'fields' => 'names' ) ) ), $live ) );
+		$this->assertSame( $photo, get_post_thumbnail_id( $live[0] ) );
+		$this->assertSame( 0, get_post_thumbnail_id( $live[1] ), 'a photo that is not imported is left out' );
+		$this->assertSame( 'Colours, textures and fit that photograph well, and what to leave at home.', $live[0]->post_excerpt );
+		foreach ( $live as $p ) {
+			$this->assertSame( 'placeholder', get_post_meta( $p->ID, 'content_status', true ) );
+			$this->assertSame( '1', get_post_meta( $p->ID, '_ishot_dev_fixture', true ) );
+		}
+		$names = array_values( array_filter( array_column( parse_blocks( $live[0]->post_content ), 'blockName' ) ) );
+		$this->assertSame( array( 'core/paragraph', 'core/heading', 'core/paragraph', 'core/quote', 'core/heading', 'core/paragraph', 'core/heading', 'core/list', 'core/paragraph' ), $names );
+		$this->assertStringContainsString( "you're considering when you book, and we'll help", $live[0]->post_content );
+
+		$again = self::runFixtures( 'development', true, self::LOCAL );
+		$this->assertSame( array( array(), array() ), array( $again['posts'], $again['parked'] ), 'a second run changes nothing' );
+		$this->assertCount( 4, get_posts( array( 'numberposts' => -1 ) ) );
+
+		$removed = self::removeFixtures( 'development', true, self::LOCAL );
+
+		$this->assertEqualsCanonicalizing( $slugs, $removed['deleted'] );
+		$this->assertSame( array( 'hello-world' ), $removed['unparked'] );
+		$this->assertSame( 'draft', get_post_status( $draft ) );
+		$this->assertSame( $before, self::snapshot(), 'every post and page as it was' );
+		$this->assertSame( $cats, self::categories(), 'the marked categories are gone' );
+	}
+
+	public function test_an_owner_post_or_category_with_a_sample_name_is_never_touched(): void {
+		$term  = self::factory()->category->create( array( 'name' => 'Guides', 'slug' => 'guides' ) );
+		$owner = $this->make( 'post', 'planning-your-graduation-photos', 'Mine', array(), 'draft' );
+
+		$result = self::runFixtures( 'development', true, self::LOCAL );
+
+		$this->assertNotContains( 'planning-your-graduation-photos', $result['posts'] );
+		$this->assertCount( 3, $result['posts'] );
+		self::removeFixtures( 'development', true, self::LOCAL );
+		$this->assertSame( 'Mine', get_post( $owner )->post_content );
+		$this->assertNotNull( get_term( $term, 'category' ), 'the owner\'s category stays' );
+		$this->assertNull( get_term_by( 'slug', 'behind-the-scenes', 'category' ) ?: null );
+	}
+
+	public function test_remove_keeps_a_sample_category_the_owner_now_uses(): void {
+		self::runFixtures( 'development', true, self::LOCAL );
+		$term  = get_term_by( 'slug', 'guides', 'category' );
+		$owner = $this->make( 'post', 'mine', 'Mine', array() );
+		wp_set_post_categories( $owner, array( $term->term_id ) );
+		self::removeFixtures( 'development', true, self::LOCAL );
+		$this->assertSame( array( $term->term_id ), wp_get_post_categories( $owner ) );
+		$this->assertSame( '', get_term_meta( $term->term_id, '_ishot_dev_fixture', true ), 'it is the owner\'s now' );
+	}
+
+	/** @dataProvider singleFailures */
+	public function test_each_guard_alone_blocks_the_sample_posts( string $env, mixed $opt_in, string $home ): void {
+		$this->make( 'post', 'hello-world', 'Welcome', array() );
+		$this->make( 'post', 'fixture', 'x', array( '_ishot_dev_fixture' => 1 ) );
+		$before = self::snapshot() . self::categories();
+		self::runFixtures( $env, $opt_in, $home );
+		self::removeFixtures( $env, $opt_in, $home );
+		$this->assertSame( $before, self::snapshot() . self::categories() );
+	}
 }

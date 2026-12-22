@@ -1,0 +1,145 @@
+<?php
+/**
+ * Task 3.5a: the journal templates `home.html` (the posts page) and `archive.html` (category, tag, date and author
+ * archives), src/pages/Journal.jsx:48-108 at eafae59, and the `blog-card` pattern.
+ *
+ * @package IShot\Theme
+ */
+
+use IShot\Blocks\Tests\Support\PrototypeContent;
+use IShot\Blocks\Tests\Support\ValidBlockMarkup;
+
+/** The journal templates. */
+final class JournalTemplatesTest extends WP_UnitTestCase {
+	use PrototypeContent;
+	use ValidBlockMarkup;
+
+	/** @var array<string, int> */
+	private array $cats = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		$this->set_permalink_structure( '/journal/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Home', 'post_name' => 'front' ) ) );
+		update_option( 'page_for_posts', self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Journal', 'post_name' => 'journal' ) ) );
+		foreach ( array( 'Guides', 'Behind the scenes' ) as $name ) {
+			$this->cats[ $name ] = self::factory()->category->create( array( 'name' => $name ) );
+		}
+	}
+
+	public function tear_down(): void {
+		unset( $GLOBALS['_wp_current_template_id'], $GLOBALS['_wp_current_template_content'] );
+		parent::tear_down();
+	}
+
+	/** Posts "Post 1" (newest) to "Post N", every third in "Behind the scenes". @return list<int> */
+	private function posts( int $n ): array {
+		$ids = array();
+		for ( $i = 1; $i <= $n; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				array(
+					'post_title'    => "Post $i",
+					'post_name'     => "post-$i",
+					'post_date'     => gmdate( 'Y-m-d H:i:s', strtotime( '2026-11-02 09:00:00' ) - $i * DAY_IN_SECONDS ),
+					'post_category' => array( $this->cats[ 0 === $i % 3 ? 'Behind the scenes' : 'Guides' ] ),
+				)
+			);
+		}
+		return $ids;
+	}
+
+	private function request( string $url, bool $archive = false ): DOMXPath {
+		$this->go_to( $url );
+		$archive ? get_archive_template() : get_home_template();
+		$this->assertSame( get_stylesheet() . '//' . ( $archive ? 'archive' : 'home' ), $GLOBALS['_wp_current_template_id'] ?? '' );
+		return self::xpath( (string) get_the_block_template_html() );
+	}
+
+	private function journal(): string {
+		return (string) get_permalink( (int) get_option( 'page_for_posts' ) );
+	}
+
+	/** @return list<string> */
+	private static function cards( DOMXPath $xpath ): array {
+		return self::texts( $xpath, '//main//ul[contains(@class,"fo-grid")]/li/a[@class="fo-card"]/h3' );
+	}
+
+	/** @return list<string> The main's sections by aria-labelledby. */
+	private static function sections( DOMXPath $xpath ): array {
+		$out = array();
+		foreach ( $xpath->query( '//main/section' ) as $s ) {
+			$out[] = $s->getAttribute( 'aria-labelledby' );
+		}
+		return $out;
+	}
+
+	public function test_both_templates_and_the_pattern_save_as_written(): void {
+		foreach ( array( 'home', 'archive' ) as $slug ) {
+			$this->assertNotNull( get_block_template( get_stylesheet() . '//' . $slug ) );
+			$this->assertValidBlockMarkup( (string) file_get_contents( get_theme_file_path( "templates/$slug.html" ) ), $slug ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		}
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'ishot-concept/blog-card' );
+		$this->assertNotNull( $pattern );
+		$this->assertNotFalse( $pattern['inserter'] ?? true );
+		$this->assertContains( 'ishot-sections', $pattern['categories'] );
+		$this->assertValidBlockMarkup( trim( $pattern['content'] ), 'blog-card' );
+	}
+
+	public function test_the_posts_page_is_the_prototype_journal(): void {
+		$ids = $this->posts( 5 );
+		update_post_meta( $ids[0], 'content_status', 'placeholder' );
+		$xpath = $this->request( $this->journal() );
+
+		$this->assertSame( array( 'Stories & guides' ), self::texts( $xpath, '//h1' ), 'one h1' );
+		$this->assertSame( array( '', 'featured-title', 'posts-title', 'newsletter-title' ), self::sections( $xpath ) );
+		$this->assertSame( array( 'Journal', 'Newsletter' ), self::texts( $xpath, '//main//p[contains(@class,"fo-eyebrow")]' ) );
+		$this->assertSame( array( 'Planning tips, behind-the-scenes notes and the stories behind our favourite frames.' ), self::texts( $xpath, '//main//p[contains(@class,"lead")]' ) );
+		$this->assertSame( array( 'Post 1' ), self::texts( $xpath, '//article[@class="ish-featured"]//h2[@id="featured-title"]' ) );
+		$this->assertSame( array( 'Sample content. These posts show how the journal looks.' ), self::texts( $xpath, '//main//*[contains(@class,"fo-alert")]' ), 'R-3-11: first sentence only' );
+		$this->assertSame( array( 'All posts' ), self::texts( $xpath, '//h2[@id="posts-title" and contains(@class,"fo-sr")]' ) );
+		$this->assertSame( array( 'Post 2', 'Post 3', 'Post 4', 'Post 5' ), self::cards( $xpath ), 'the featured post is not repeated' );
+		$this->assertSame( array( 'All' ), self::texts( $xpath, '//a[@class="fo-chip"][@aria-current="page"]' ) );
+		$this->assertSame( 1, $xpath->query( '//section[@aria-labelledby="newsletter-title"]//form[@data-ishot-status]' )->length );
+	}
+
+	public function test_the_list_holds_twelve_posts_whatever_the_reading_setting(): void {
+		update_option( 'posts_per_page', 2 );
+		$this->posts( 15 );
+		$this->assertCount( 12, self::cards( $this->request( $this->journal() ) ), 'R-3-15' );
+	}
+
+	public function test_a_category_archive_keeps_the_newest_post_featured_and_lists_the_category(): void {
+		$this->posts( 6 );
+		$xpath = $this->request( (string) get_term_link( $this->cats['Behind the scenes'] ), true );
+		$this->assertSame( array( 'Post 1' ), self::texts( $xpath, '//article//h2' ), 'Journal.jsx:51-52' );
+		$this->assertSame( array( 'Post 3', 'Post 6' ), self::cards( $xpath ) );
+		$this->assertSame( array( 'Behind the scenes' ), self::texts( $xpath, '//a[@class="fo-chip"][@aria-current="page"]' ) );
+		$this->assertSame( array( 'Post 1', 'Post 2', 'Post 4', 'Post 5' ), self::cards( $this->request( (string) get_term_link( $this->cats['Guides'] ), true ) ), 'the featured post is in its own category too' );
+	}
+
+	public function test_a_sticky_post_does_not_change_either_list(): void {
+		$ids = $this->posts( 4 );
+		stick_post( $ids[2] );
+		$xpath = $this->request( $this->journal() );
+		$this->assertSame( array( 'Post 1' ), self::texts( $xpath, '//article//h2' ) );
+		$this->assertSame( array( 'Post 2', 'Post 3', 'Post 4' ), self::cards( $xpath ) );
+	}
+
+	public function test_one_post_shows_no_list_and_no_post_shows_neither(): void {
+		$ids   = $this->posts( 1 );
+		$xpath = $this->request( $this->journal() );
+		$this->assertSame( array( '', 'featured-title', 'newsletter-title' ), self::sections( $xpath ) );
+		$this->assertSame( 0, $xpath->query( '//main//ul[contains(@class,"fo-grid")] | //a[@class="fo-chip"]' )->length );
+
+		wp_delete_post( $ids[0], true );
+		$this->assertSame( array( '', 'newsletter-title' ), self::sections( $this->request( $this->journal() ) ) );
+	}
+
+	public function test_an_empty_category_keeps_the_filters_and_says_so(): void {
+		$this->posts( 2 );
+		$xpath = $this->request( (string) get_term_link( $this->cats['Behind the scenes'] ), true );
+		$this->assertSame( array( 'Nothing here yet.' ), self::texts( $xpath, '//section[@aria-labelledby="posts-title"]//p' ) );
+		$this->assertSame( array( 'All', 'Guides' ), self::texts( $xpath, '//a[@class="fo-chip"]' ) );
+	}
+}

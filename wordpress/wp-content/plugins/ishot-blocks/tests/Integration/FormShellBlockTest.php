@@ -107,7 +107,7 @@ final class FormShellBlockTest extends WP_UnitTestCase {
 		$this->assertNotNull( $type );
 		$this->assertSame( 3, $type->api_version );
 		$this->assertFalse( $type->supports['inserter'] );
-		$this->assertSame( array( 'enquiry' ), $type->attributes['variant']['enum'] );
+		$this->assertSame( array( 'enquiry', 'newsletter' ), $type->attributes['variant']['enum'] );
 		$this->assertSame( 'enquiry', $type->attributes['variant']['default'] );
 		$this->assertNotEmpty( $type->view_script_module_ids, 'R-3-9: view.js shows the alert on submit' );
 		$this->assertNotEmpty( $type->editor_script_handles );
@@ -211,5 +211,41 @@ final class FormShellBlockTest extends WP_UnitTestCase {
 		$html = FormShell::render( array( 'variant' => array( 'x' ) ), array(), 'GET' );
 		$this->assertStringContainsString( '<option>Fish &amp; &quot;chips&quot; x</option>', $html, 'Services::published() strips tags; the rest is escaped' );
 		$this->assertSame( $html, FormShell::render( array( 'variant' => 'nope' ), array(), 'GET' ), 'an unknown variant is the enquiry form' );
+	}
+
+	/** Task 3.5a (Journal.jsx:25-42 at eafae59): the newsletter form at rest, with the marker and no field names. */
+	public function test_newsletter_at_rest_is_the_prototype_form(): void {
+		$html = self::block( array( 'variant' => 'newsletter' ) );
+		$this->assertSame(
+			MarkupNormaliser::normalise(
+				'<form class="ish-stack"><label class="fo-label" for="nl-email">Email address</label><div class="fo-newsletter">'
+				. '<input id="nl-email" class="fo-input" type="email" required="" autocomplete="email" value=""><button type="submit" class="fo-btn fo-btn--primary">Subscribe</button></div>'
+				. '<p class="fo-help">One email when there&#39;s something worth reading. Unsubscribe any time.</p>'
+				. '<input type="hidden" name="ishot_form_shell" value="newsletter"></form>'
+			),
+			MarkupNormaliser::normalise( $html )
+		);
+		$xpath = self::xpath( $html );
+		$form  = $xpath->query( '//form' )->item( 0 );
+		$this->assertSame( 'post', $form->getAttribute( 'method' ) );
+		$this->assertSame( '#newsletter-title', $form->getAttribute( 'action' ), 'a no-JS reply opens at the section' );
+		$this->assertFalse( $form->hasAttribute( 'novalidate' ), 'the browser checks the address, as in the prototype' );
+		$this->assertSame( FormShell::newsletterStatus(), $form->getAttribute( 'data-ishot-status' ) );
+		$this->assertSame( 1, $xpath->query( '//*[@name]' )->length, 'the address is never sent' );
+	}
+
+	/** Journal.jsx:18-22: the status takes the form's place. */
+	public function test_a_newsletter_post_prints_the_status_in_place_of_the_form_and_echoes_nothing(): void {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array(
+			'ishot_form_shell' => 'newsletter',
+			'nl-email'         => 'jane.secret@example.com',
+		);
+		$this->assertSame( '<p class="body" role="status">Prototype: nothing was sent. Newsletter sign-up arrives in a later phase.</p>', self::block( array( 'variant' => 'newsletter' ) ) );
+		$this->assertStringNotContainsString( 'role="alert"', self::block(), 'the enquiry form does not answer the newsletter\'s submit' );
+		$_POST['ishot_form_shell'] = 'enquiry';
+		$this->assertStringContainsString( '<form', self::block( array( 'variant' => 'newsletter' ) ), 'nor the other way round' );
+		$_POST['ishot_form_shell'] = array( 'newsletter' );
+		$this->assertStringContainsString( '<form', self::block( array( 'variant' => 'newsletter' ) ), 'a malformed marker is no submit' );
 	}
 }
