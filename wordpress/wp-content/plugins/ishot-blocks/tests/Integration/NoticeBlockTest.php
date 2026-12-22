@@ -44,6 +44,27 @@ final class NoticeBlockTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<strong>Sample content.</strong>', $this->renderFor( $id ) );
 	}
 
+	/**
+	 * Task 3.4b (R-3-11): the `message` attribute is the text after the label, as the project template's
+	 * "This project shows the project-detail layout using existing portfolio photos." (Project.jsx:44); an empty
+	 * message gives the markup unchanged.
+	 */
+	public function test_the_message_attribute_follows_the_label_and_an_empty_one_changes_nothing(): void {
+		$type = WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/notice' );
+		$this->assertSame( '', $type->attributes['message']['default'] ?? null );
+		$id      = $this->post( Fields::PLACEHOLDER );
+		$message = 'This project shows the project-detail layout using existing portfolio photos.';
+		$this->go_to( get_permalink( $id ) );
+		$html = '';
+		while ( have_posts() ) {
+			the_post();
+			$html = trim( do_blocks( '<!-- wp:ishot/notice {"message":"' . $message . ' <b>&"} /-->' ) );
+		}
+		$this->assertSame( Notice::forPost( $id, $message . ' <b>&' ), $html );
+		$this->assertStringContainsString( '<strong>Sample content.</strong> ' . $message . ' &lt;b&gt;&amp;</p>', $html, 'escaped' );
+		$this->assertSame( Notice::forPost( $id ), $this->renderFor( $id ), 'no message: unchanged' );
+	}
+
 	/** @return array<string, array{?string}> */
 	public static function notPlaceholder(): array {
 		return array(

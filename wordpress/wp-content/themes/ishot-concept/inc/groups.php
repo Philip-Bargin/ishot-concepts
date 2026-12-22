@@ -10,8 +10,10 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * - A group whose only content is the `ishot/notice` block (possibly through nested groups) is not
- *   printed when the notice prints nothing, so the page template has no empty padded section.
+ * - A group whose only content is one block that may print nothing (`ishot/notice`; Task 3.4b `ishot/post-meta` and
+ *   `ishot/post-media`), possibly through nested groups, is not printed when that block prints nothing, so a template
+ *   has no empty padded section.
+ * - Task 3.4b (R-3-24): an `article` group is labelled by its h1 (ishot_theme_label_article()).
  * - The templates' `main#main` gets `tabindex="-1"` (src/App.jsx: `<main id="main" tabIndex={-1}>`),
  *   so the skip link moves focus to it. A tabindex already set is kept.
  * - Footer columns (`.fo-footer__col`) and the social wrapper (`.ish-social`): a column whose only
@@ -50,7 +52,7 @@ add_filter( 'render_block_core/group', 'ishot_theme_render_group', 10, 2 );
  * @param array<string, mixed> $block   Parsed block (its inner blocks).
  */
 function ishot_theme_render_group_structure( string $content, array $block ): string {
-	if ( ishot_theme_holds_only_notice( $block ) && '' === trim( wp_strip_all_tags( $content ) ) ) {
+	if ( ishot_theme_holds_only_optional_block( $block ) && ishot_theme_prints_nothing_inside( $content ) ) {
 		return '';
 	}
 	$tags = new WP_HTML_Tag_Processor( $content );
@@ -66,6 +68,9 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 	}
 	if ( true === $tags->has_class( 'ish-media-band' ) ) {
 		return ishot_theme_media_band_priority( $content ); // Task 3.3a, inc/page-patterns.php
+	}
+	if ( 'ARTICLE' === $tags->get_tag() ) {
+		return ishot_theme_label_article( $content ); // Task 3.4b, R-3-24
 	}
 	if ( 'SECTION' === $tags->get_tag() ) {
 		$name = $block['attrs']['metadata']['name'] ?? '';
@@ -271,22 +276,59 @@ function ishot_theme_drop_empty_stat( string $content ): string {
 	return '' === trim( html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), " \t\n\r\0\x0B\u{00A0}" ) ? '' : $content;
 }
 
+/** Blocks that print nothing when they have nothing to show, so a group around one of them alone may go. */
+const ISHOT_THEME_OPTIONAL_BLOCKS = array( 'ishot/notice', 'ishot/post-meta', 'ishot/post-media' );
+
 /**
- * Whether a parsed Group block holds nothing but one `ishot/notice`, directly or through nested
- * single-child Groups (the page template's notice section).
+ * Whether a parsed Group block holds nothing but one of ISHOT_THEME_OPTIONAL_BLOCKS, directly or through nested
+ * single-child Groups (the page template's notice section; the project template's cover, lead and rhythm sections).
  *
  * @param array<string, mixed> $block Parsed block.
  */
-function ishot_theme_holds_only_notice( array $block ): bool {
+function ishot_theme_holds_only_optional_block( array $block ): bool {
 	$inner = is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array();
 	if ( 1 !== count( $inner ) || ! is_array( $inner[0] ) ) {
 		return false;
 	}
 	$child = $inner[0];
-	if ( 'ishot/notice' === ( $child['blockName'] ?? null ) ) {
+	if ( in_array( $child['blockName'] ?? null, ISHOT_THEME_OPTIONAL_BLOCKS, true ) ) {
 		return true;
 	}
-	return 'core/group' === ( $child['blockName'] ?? null ) && ishot_theme_holds_only_notice( $child );
+	return 'core/group' === ( $child['blockName'] ?? null ) && ishot_theme_holds_only_optional_block( $child );
+}
+
+/**
+ * Whether a rendered group holds no element and no text inside its own tag (a photo has no text, so text alone is not
+ * the test). Markup the HTML API cannot read counts as holding something.
+ *
+ * @param string $content Rendered group markup.
+ */
+function ishot_theme_prints_nothing_inside( string $content ): bool {
+	return 0 === ishot_theme_child_element_count( $content ) && '' === trim( wp_strip_all_tags( $content ) );
+}
+
+/**
+ * An `article` group is labelled by its first h1 when that h1 has an id (Task 3.4b, R-3-24): the prototype's
+ * `<article aria-labelledby="project-title">` (Project.jsx:35), the h1 id coming from ishot_theme_post_title_id(). A
+ * label already set is kept; no h1, or one without an id, adds none.
+ *
+ * @param string $content Rendered article group (its first tag is the ARTICLE).
+ */
+function ishot_theme_label_article( string $content ): string {
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag() || null !== $tags->get_attribute( 'aria-labelledby' ) || null !== $tags->get_attribute( 'aria-label' ) ) {
+		return $content;
+	}
+	$scan = new WP_HTML_Tag_Processor( $content );
+	if ( ! $scan->next_tag( array( 'tag_name' => 'H1' ) ) ) {
+		return $content;
+	}
+	$id = $scan->get_attribute( 'id' );
+	if ( ! is_string( $id ) || '' === trim( $id ) ) {
+		return $content;
+	}
+	$tags->set_attribute( 'aria-labelledby', $id );
+	return $tags->get_updated_html();
 }
 
 /**

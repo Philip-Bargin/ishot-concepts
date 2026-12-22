@@ -65,3 +65,34 @@ add_filter( 'render_block_core/heading', 'ishot_theme_unique_heading_id' );
 // The portfolio gallery's screen-reader title (`h2#gallery-title`, ishot-blocks ishot/project-gallery, Task 2.3a) is
 // the first element of its output, so the same filter keeps it unique when the block is used twice on a page.
 add_filter( 'render_block_ishot/project-gallery', 'ishot_theme_unique_heading_id' );
+
+/** Post type => the id its post-title h1 carries, as the prototype's pages (Task 3.4b, R-3-24: Project.jsx:46). */
+const ISHOT_THEME_TITLE_IDS = array(
+	'ishot_project' => 'project-title',
+);
+
+/**
+ * `render_block_core/post-title` filter (Task 3.4b, R-3-24): a level-1 post title of a post type in
+ * ISHOT_THEME_TITLE_IDS gets that id (unique within the request, as any heading), so the group filter can label the
+ * single template's `article` by it (ishot_theme_label_article()). Core's post-title block has no anchor in WordPress
+ * 6.7, and an id set by the template would not survive the Site Editor. A title that already has an id, another level,
+ * or another post type is unchanged.
+ *
+ * @param string               $content  Rendered post title.
+ * @param array<string, mixed> $block    Parsed block.
+ * @param WP_Block|null        $instance The block instance, for its `postId` context.
+ */
+function ishot_theme_post_title_id( string $content, array $block = array(), $instance = null ): string {
+	$post_id = $instance instanceof WP_Block ? (int) ( $instance->context['postId'] ?? 0 ) : 0;
+	$id      = ISHOT_THEME_TITLE_IDS[ (string) get_post_type( $post_id ) ] ?? '';
+	if ( $post_id <= 0 || '' === $id ) {
+		return $content;
+	}
+	$tags = new WP_HTML_Tag_Processor( $content );
+	if ( ! $tags->next_tag() || 'H1' !== $tags->get_tag() || null !== $tags->get_attribute( 'id' ) ) {
+		return $content;
+	}
+	$tags->set_attribute( 'id', $id );
+	return ishot_theme_unique_heading_id( $tags->get_updated_html() );
+}
+add_filter( 'render_block_core/post-title', 'ishot_theme_post_title_id', 10, 3 );

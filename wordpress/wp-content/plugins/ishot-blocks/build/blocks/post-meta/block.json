@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "ishot/post-meta",
+  "title": "Post details",
+  "category": "theme",
+  "description": "The current post's details. Badges: its category and location. Lead: its excerpt. Part of the project template, so it is not offered in the inserter.",
+  "keywords": [
+    "project",
+    "category",
+    "location",
+    "excerpt"
+  ],
+  "attributes": {
+    "variant": {
+      "type": "string",
+      "enum": [
+        "badges",
+        "lead"
+      ],
+      "default": "badges"
+    }
+  },
+  "usesContext": [
+    "postId"
+  ],
+  "supports": {
+    "html": false,
+    "className": false,
+    "customClassName": false,
+    "inserter": false
+  },
+  "textdomain": "ishot-blocks",
+  "editorScript": "file:./index.js",
+  "render": "file:./render.php"
+}

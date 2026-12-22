@@ -1,0 +1,39 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ishot/post-media",
+	"title": "Post media",
+	"category": "media",
+	"description": "The current post's photos. Cover: its featured image in a 16:9 or 21:9 frame. Rhythm: its gallery, wide photo, pair, the content as text, then three portraits. Part of the project template, so it is not offered in the inserter.",
+	"keywords": [ "project", "gallery", "cover" ],
+	"attributes": {
+		"variant": {
+			"type": "string",
+			"enum": [ "cover", "rhythm" ],
+			"default": "cover"
+		},
+		"ratio": {
+			"type": "string",
+			"enum": [ "video", "wide" ],
+			"default": "video"
+		},
+		"sizes": {
+			"type": "string",
+			"default": "100vw"
+		},
+		"priority": {
+			"type": "boolean",
+			"default": true
+		}
+	},
+	"usesContext": [ "postId" ],
+	"supports": {
+		"html": false,
+		"className": false,
+		"customClassName": false,
+		"inserter": false
+	},
+	"textdomain": "ishot-blocks",
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}
