@@ -251,8 +251,16 @@ a.fo-btn--secondary:hover { color: var(--ink); }
 .ish-featured-loop > .wp-block-post-template,
 .ish-featured-loop > .wp-block-post-template > li { display: contents; }
 
-/* Article text (Task 3.5b, R-2-9, R-3-26): core's quote holds paragraphs and its lists have no class of their own, so the
-   prototype's bare blockquote and `.fo-prose .ish-prose-list` (app.css) are given to them. */
-.fo-prose .wp-block-quote > p:last-child { margin-bottom: 0; }
+/* Article text (Task 3.5b, R-2-9, R-3-26): core's quote holds blocks and its lists have their own class, so they are
+   given the look of the prototype's bare blockquote and `.fo-prose .ish-prose-list` (app.css). A quote's last block, and
+   the text before its citation, add no space below. */
 .fo-prose .wp-block-list { margin: 0 0 var(--space-3); padding-left: var(--space-3); display: grid; gap: var(--space-1); }
 .fo-prose .wp-block-list .wp-block-list { margin-block: var(--space-1) 0; }
+.fo-prose .wp-block-quote > :is(p, .wp-block-list):last-child,
+.fo-prose .wp-block-quote > :is(p, .wp-block-list):has(+ cite) { margin-bottom: 0; }
+
+/* A core button in article text (review 3.5b r0, I-2): bundle.css `.fo-prose a { color: var(--accent) }` outranks
+   theme.json's button colours, which left accent text on the ink fill. The same colours again at that rule's own weight,
+   so the outline, text and band styles above still win, and so does a colour chosen in the editor. */
+.fo-prose a:where(.wp-element-button:not(.has-text-color)) { color: var(--paper); }
+.fo-prose a:where(.wp-element-button:not(.has-text-color):hover) { color: var(--on-highlight); }

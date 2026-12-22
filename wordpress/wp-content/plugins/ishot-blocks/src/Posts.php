@@ -25,7 +25,7 @@ final class Posts {
 	 * `pre_get_posts` action (review 3.5a r0, I-2; D31 (a) for journal posts): on the site itself, every list of posts
 	 * (the journal, its archives, Query Loops, search, feeds, sitemaps) leaves out a post still marked placeholder, unless
 	 * placeholders may be shown (Services::placeholdersShown()). iShot Booking's publish guard does not cover posts. The
-	 * post's own address, the admin, the REST API, WP-CLI (the go-live checks) and cron are unchanged.
+	 * post's own address, other post types, the admin, the REST API, WP-CLI (the go-live checks) and cron are unchanged.
 	 */
 	public static function hidePlaceholders( \WP_Query $query ): void {
 		if ( is_admin() || wp_doing_cron() || wp_is_serving_rest_request() || ( defined( 'WP_CLI' ) && WP_CLI ) || $query->is_singular() ) {
@@ -35,27 +35,42 @@ final class Posts {
 		if ( ( array() !== $types && array() === array_intersect( array( 'post', 'any' ), $types ) ) || Services::placeholdersShown() ) {
 			return;
 		}
-		$own  = $query->get( 'meta_query' );
-		$rule = array(
-			'relation' => 'OR',
-			array(
-				'key'     => 'content_status',
-				'compare' => 'NOT EXISTS',
-			),
-			array(
-				'key'     => 'content_status',
-				'value'   => Services::PLACEHOLDER,
-				'compare' => '!=',
-			),
-		);
-		$query->set(
-			'meta_query',
-			is_array( $own ) && array() !== $own ? array(
-				'relation' => 'AND',
-				$own,
-				$rule,
-			) : array( $rule )
-		);
+		$hidden = self::placeholderIds();
+		if ( array() === $hidden ) {
+			return;
+		}
+		$chosen = array_map( 'intval', array_filter( (array) $query->get( 'post__in' ) ) );
+		if ( array() !== $chosen ) { // WordPress ignores post__not_in then
+			$left = array_values( array_diff( $chosen, $hidden ) );
+			$query->set( 'post__in', array() === $left ? array( 0 ) : $left );
+			return;
+		}
+		$query->set( 'post__not_in', array_merge( array_map( 'intval', array_filter( (array) $query->get( 'post__not_in' ) ) ), $hidden ) );
+	}
+
+	/**
+	 * The ids of the journal posts marked placeholder (none on a finished site). One small query, cached until a post or
+	 * its meta changes, instead of a join on the meta table in every list (review 3.5b r0, m-3).
+	 *
+	 * @return list<int>
+	 */
+	private static function placeholderIds(): array {
+		global $wpdb;
+		$key = 'ishot_placeholder_posts:' . wp_cache_get_last_changed( 'posts' );
+		$ids = wp_cache_get( $key, 'ishot-blocks' );
+		if ( ! is_array( $ids ) ) {
+			$ids = array_map(
+				'intval',
+				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- WP_Query would call this from its own pre_get_posts; cached here.
+					$wpdb->prepare(
+						"SELECT p.ID FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = 'content_status' AND m.meta_value = %s AND p.post_type = 'post'",
+						Services::PLACEHOLDER
+					)
+				)
+			);
+			wp_cache_set( $key, $ids, 'ishot-blocks', HOUR_IN_SECONDS );
+		}
+		return array_values( $ids );
 	}
 
 	/** Minutes to read the content (R-3-10): its words without tags and block comments, 200 a minute, at least 1. */

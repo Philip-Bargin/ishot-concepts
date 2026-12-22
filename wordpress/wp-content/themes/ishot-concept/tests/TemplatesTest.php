@@ -16,7 +16,7 @@ use IShot\Booking\Content\Importer;
 final class TemplatesTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
 
-	private const TEMPLATES = array( '404', 'archive', 'front-page', 'home', 'index', 'page', 'page-account', 'page-book', 'page-manage-booking', 'page-portfolio', 'page-sections', 'search', 'single', 'single-ishot_project', 'taxonomy-ishot_category' );
+	private const TEMPLATES = array( '404', 'archive', 'front-page', 'home', 'index', 'page', 'page-account', 'page-book', 'page-manage-booking', 'page-portfolio', 'page-sections', 'search', 'single', 'single-ishot_project', 'single-post', 'taxonomy-ishot_category' );
 
 	private const LEAD = 'The page you\'re looking for has moved or never existed.';
 
@@ -270,7 +270,7 @@ final class TemplatesTest extends WP_UnitTestCase {
 			)
 		);
 		$html = $this->request( get_permalink( $id ) );
-		$this->assertSame( get_stylesheet() . '//single', $GLOBALS['_wp_current_template_id'] );
+		$this->assertSame( get_stylesheet() . '//single-post', $GLOBALS['_wp_current_template_id'] );
 		$byline = 'div.ish-byline|iSiShot Concept studio' . get_the_date( 'j M Y', $id );
 		$this->assertSame( array( 'p.fo-eyebrow|Uncategorized · 1 min read', 'h1.fo-h1|What to wear for your portrait session', $byline ), self::titleStack( $html ) );
 		$this->assertStringContainsString( '<p>Body copy.</p>', $html );

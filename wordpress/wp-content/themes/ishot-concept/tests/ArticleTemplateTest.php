@@ -1,6 +1,6 @@
 <?php
 /**
- * Task 3.5b: the journal article (`templates/single.html`), src/pages/Article.jsx:58-141 at eafae59.
+ * Task 3.5b: the journal article (`templates/single-post.html`), src/pages/Article.jsx:58-141 at eafae59.
  *
  * @package IShot\Theme
  */
@@ -44,7 +44,7 @@ final class ArticleTemplateTest extends WP_UnitTestCase {
 	private function request( int $id ): DOMXPath {
 		$this->go_to( get_permalink( $id ) );
 		get_single_template();
-		$this->assertSame( get_stylesheet() . '//single', $GLOBALS['_wp_current_template_id'] ?? '' );
+		$this->assertSame( get_stylesheet() . '//single-post', $GLOBALS['_wp_current_template_id'] ?? '' );
 		return self::xpath( (string) get_the_block_template_html() );
 	}
 
@@ -54,7 +54,7 @@ final class ArticleTemplateTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_template_saves_as_written(): void {
-		$this->assertValidBlockMarkup( (string) file_get_contents( get_theme_file_path( 'templates/single.html' ) ), 'single' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertValidBlockMarkup( (string) file_get_contents( get_theme_file_path( 'templates/single-post.html' ) ), 'single-post' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
 	}
 
 	public function test_the_article_is_the_prototype_page(): void {
@@ -114,5 +114,18 @@ final class ArticleTemplateTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $xpath->query( '//article//input[@type="password"]' )->length );
 		$this->assertStringNotContainsString( 'Body text.', $xpath->document->textContent );
 		$this->assertStringNotContainsString( 'Excerpt 1', $xpath->document->textContent );
+	}
+
+	/** Review 3.5b r0, I-1: services are public and have no template of their own, so they use the plain single. */
+	public function test_a_service_page_is_not_an_article(): void {
+		$this->post( 1 );
+		$id = self::factory()->post->create( array( 'post_type' => 'ishot_service', 'post_title' => 'Birthday portrait', 'post_content' => '<!-- wp:paragraph --><p>Details.</p><!-- /wp:paragraph -->' ) );
+		$this->go_to( get_permalink( $id ) );
+		get_single_template();
+		$this->assertSame( get_stylesheet() . '//single', $GLOBALS['_wp_current_template_id'] ?? '' );
+		$xpath = self::xpath( (string) get_the_block_template_html() );
+		$this->assertSame( array( 'Birthday portrait' ), self::texts( $xpath, '//h1' ) );
+		$this->assertSame( array( 'Details.' ), self::texts( $xpath, '//main//*[contains(@class,"fo-prose")]/p' ) );
+		$this->assertSame( 0, $xpath->query( '//main//article | //main//*[contains(@class,"ish-byline") or contains(@class,"ish-social") or contains(@class,"ish-related")]' )->length );
 	}
 }

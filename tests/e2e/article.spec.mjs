@@ -1,4 +1,4 @@
-// Task 3.5b on the wp-env dev site: a journal article (templates/single.html, src/pages/Article.jsx:58-141 at eafae59)
+// Task 3.5b on the wp-env dev site: a journal article (templates/single-post.html, src/pages/Article.jsx:58-141 at eafae59)
 // with the prototype's sample posts. Checks: the page's parts and its accessible names; the keyboard order from the share
 // links to the related cards and the closing button; the share links and Copy link on the real post, with and without
 // JavaScript. The template in the Site Editor is covered by site-editor.spec.mjs.
@@ -9,12 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { AXE_TAGS } from '../visual/axe-config.mjs';
 
 const saveShot = (page, testInfo, name) =>
   page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
 const WP_ENV = createRequire(import.meta.url).resolve('@wordpress/env/bin/wp-env');
-const pageFixtures = (mode) =>
-  execFileSync(process.execPath, [WP_ENV, 'run', 'cli', 'wp', 'eval-file', 'wp-content/ishot-dev/page-fixtures-dev.php', mode], { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
+const wp = (...args) => execFileSync(process.execPath, [WP_ENV, 'run', 'cli', 'wp', ...args], { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
+const pageFixtures = (mode) => wp('eval-file', 'wp-content/ishot-dev/page-fixtures-dev.php', mode);
 
 const URL_PATH = '/journal/what-to-wear-for-your-portrait-session/';
 const TITLE = 'What to wear for your portrait session';
@@ -80,6 +82,52 @@ test('the share links carry the real title and address, and Copy link copies it'
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
   await saveShot(page, testInfo, 'article-375-share-copied.png');
   await context.close();
+});
+
+// Review 3.5b r0, I-2, m-4, m-6: what an owner may add that the sample posts do not have. The post is created here and
+// deleted at the end. It is the newest post meanwhile, so do not capture /journal/ (visual gate) at the same time.
+test('buttons, nested and numbered lists and a quote with a citation read well in an article', async ({ page }) => {
+  test.setTimeout(120_000);
+  const li = (text, inner = '') => `<!-- wp:list-item --><li>${text}${inner}</li><!-- /wp:list-item -->`;
+  const list = (items, tag = 'ul') => `<!-- wp:list${tag === 'ol' ? ' {"ordered":true}' : ''} --><${tag} class="wp-block-list">${items}</${tag}><!-- /wp:list -->`;
+  const button = (text, style) => `<!-- wp:button${style ? ` {"className":"is-style-${style}"}` : ''} --><div class="wp-block-button${style ? ` is-style-${style}` : ''}"><a class="wp-block-button__link wp-element-button" href="/book/">${text}</a></div><!-- /wp:button -->`;
+  const quote = (inner, cite = '') => `<!-- wp:quote --><blockquote class="wp-block-quote">${inner}${cite}</blockquote><!-- /wp:quote -->`;
+  const p = (text) => `<!-- wp:paragraph --><p>${text}</p><!-- /wp:paragraph -->`;
+  const content = [
+    p('Intro.'), list(li('One', list(li('Nested'))) + li('Two')), list(li('First') + li('Second'), 'ol'),
+    quote(p('Cited.'), '<cite>A client</cite>'), quote(p('Before.') + list(li('Last'))),
+    `<!-- wp:buttons --><div class="wp-block-buttons">${button('Default')}${button('Outlined', 'outline')}${button('Text', 'text')}</div><!-- /wp:buttons -->`,
+  ].join('');
+  const id = wp('post', 'create', '--post_type=post', '--post_status=publish', '--post_title=E2E prose', '--post_name=e2e-prose', `--post_content=${content}`, '--porcelain').split('\n').pop().trim();
+  expect(id).toMatch(/^\d+$/);
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.goto('/journal/e2e-prose/');
+      await page.evaluate((t) => localStorage.setItem('ishot-theme', t), theme);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const prose = page.locator('main .fo-prose');
+      const css = (selector, prop) => prose.locator(selector).first().evaluate((el, name) => getComputedStyle(el)[name], prop);
+      const root = (name) => page.locator('.fo-root').evaluate((el, token) => {
+        const probe = el.appendChild(document.createElement('i'));
+        probe.style.color = `var(${token})`;
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return color;
+      }, name);
+      expect(await css('.wp-block-button:not([class*="is-style"]) a', 'color')).toBe(await root('--paper'));
+      expect(await css('.is-style-outline a', 'color')).toBe(await root('--ink'));
+      const { violations } = await new AxeBuilder({ page }).include('main .fo-prose').withTags(AXE_TAGS).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`), theme).toEqual([]);
+      expect(await css('> ul', 'marginBottom')).toBe('24px');
+      expect(await css('> ol', 'marginBottom')).toBe('24px');
+      expect(await css('ul ul', 'marginBottom')).toBe('0px');
+      expect(await css('blockquote:has(cite) p', 'marginBottom')).toBe('0px');
+      expect(await css('blockquote:has(ul) ul', 'marginBottom')).toBe('0px');
+    }
+  } finally {
+    wp('post', 'delete', id, '--force');
+  }
 });
 
 test.describe('JavaScript off', () => {

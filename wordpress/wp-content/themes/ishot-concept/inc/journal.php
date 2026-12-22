@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Section classes that print only with a post list inside: home.html's "All posts" (heading, filters and grid) and
- * single.html's "Related posts" (Task 3.5b).
+ * single-post.html's "Related posts" (Task 3.5b).
  */
 const ISHOT_THEME_POST_LIST_SECTIONS = array( 'ish-posts-section', 'ish-related-section' );
 

@@ -73,4 +73,29 @@ final class PlaceholderPostsTest extends WP_UnitTestCase {
 		set_current_screen( 'edit-post' );
 		$this->assertContains( $this->sample, wp_list_pluck( ( new WP_Query( array( 'post_type' => 'post' ) ) )->posts, 'ID' ) );
 	}
+
+	/** Review 3.5b r0, m-1 and m-3: posts only, whatever else a search finds, and no join on the meta table. */
+	public function test_a_search_still_finds_a_placeholder_page_and_no_list_joins_the_meta_table(): void {
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Book a session' ) );
+		update_post_meta( $page, 'content_status', 'placeholder' );
+		$this->allow( false );
+		$this->assertSame( array( $this->real, $page ), $this->shownAt( home_url( '/?s=session' ) ) );
+		$this->assertStringNotContainsString( 'postmeta', $GLOBALS['wp_query']->request );
+	}
+
+	public function test_get_posts_and_a_chosen_list_leave_it_out_too_and_a_change_of_status_shows_at_once(): void {
+		$this->allow( false );
+		$this->assertSame( array( $this->real ), get_posts( array( 'fields' => 'ids', 'post__not_in' => array( 999999 ) ) ) );
+		$this->assertSame( array( $this->real ), get_posts( array( 'fields' => 'ids', 'post__in' => array( $this->real, $this->sample ) ) ) );
+		$this->assertSame( array(), get_posts( array( 'fields' => 'ids', 'post__in' => array( $this->sample ) ) ) );
+		update_post_meta( $this->sample, 'content_status', 'approved' );
+		$this->assertEqualsCanonicalizing( array( $this->real, $this->sample ), get_posts( array( 'fields' => 'ids' ) ) );
+	}
+
+	public function test_a_sitemap_leaves_it_out(): void {
+		$this->allow( false );
+		$urls = array_column( ( new \WP_Sitemaps_Posts() )->get_url_list( 1, 'post' ), 'loc' );
+		$this->assertContains( get_permalink( $this->real ), $urls );
+		$this->assertNotContains( get_permalink( $this->sample ), $urls );
+	}
 }

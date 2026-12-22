@@ -176,9 +176,9 @@ test('the Footer template part opens in the Site Editor with valid, editable cor
   await testInfo.attach('site-editor-footer', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-// The five base templates (Task 1.4) and the front page (Task 2.2; its content since Task 3.2): each opens with the header, main#main and the footer, every block
+// The base templates (Task 1.4), the article (Task 3.5b) and the front page (Task 2.2; its content since Task 3.2): each opens with the header, main#main and the footer, every block
 // valid and supported, and the design-system styles applied in the canvas.
-for (const slug of ['index', 'page', 'single', '404', 'search', 'front-page']) {
+for (const slug of ['index', 'page', 'single', 'single-post', '404', 'search', 'front-page']) {
   test(`the ${slug} template opens in the Site Editor with valid, supported blocks and the design-system styles`, async ({ page }, testInfo) => {
     await logIn(page);
     await page.goto(siteEditor('wp_template', slug));
