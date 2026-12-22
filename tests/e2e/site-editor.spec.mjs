@@ -178,7 +178,12 @@ test('the Footer template part opens in the Site Editor with valid, editable cor
 
 // The base templates (Task 1.4), the article (Task 3.5b) and the front page (Task 2.2; its content since Task 3.2): each opens with the header, main#main and the footer, every block
 // valid and supported, and the design-system styles applied in the canvas.
-for (const slug of ['index', 'page', 'single', 'single-post', '404', 'search', 'front-page']) {
+const TEMPLATES = [
+  'index', 'page', 'single', 'single-post', '404', 'search', 'front-page',
+  // Task 3.7: every other template that no page spec opens in the Site Editor
+  'page-sections', 'page-portfolio', 'taxonomy-ishot_category', 'page-book', 'page-account', 'page-manage-booking',
+];
+for (const slug of TEMPLATES) {
   test(`the ${slug} template opens in the Site Editor with valid, supported blocks and the design-system styles`, async ({ page }, testInfo) => {
     await logIn(page);
     await page.goto(siteEditor('wp_template', slug));
@@ -215,6 +220,8 @@ for (const slug of ['index', 'page', 'single', 'single-post', '404', 'search', '
       await expect(root.locator('main > [data-type="core/post-content"]')).toHaveCount(1);
       await expect(root.locator('main [data-type="ishot/hero-slideshow"]')).toHaveCount(0);
     }
+    // Task 3.7: without the query's full attributes the canvas asks for posts for ever and shows a spinner.
+    if (['index', 'search'].includes(slug)) await expect(root.locator('main [data-type="core/post-title"]').first()).toBeVisible({ timeout: 15000 });
     if (slug === '404') {
       await expect(root.locator('main h1.fo-h1')).toHaveText('Page not found');
       await expect(root.locator('main .ish-actions a.fo-btn')).toHaveCount(2);
