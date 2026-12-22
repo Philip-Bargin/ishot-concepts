@@ -23,7 +23,7 @@ Owner checkpoint for Stage 3 of `docs/superpowers/plans/2026-11-21-wordpress-pha
 | `ishot-blocks` tests | 537 of 537 |
 | Theme tests | 396 of 396 |
 
-The PHP suites ran one class per process, several at a time, each with its own database; the number of tests run was checked against PHPUnit's own list. The booking suite ran at `6bdae6b`; neither the booking plugin nor `wordpress/dev` has changed since. The blocks suite ran at `b172283`; the plugin has not changed since. Stage 2 ended at 467, 386 and 234.
+The PHP suites ran one class per process, several at a time, each with its own database; the number of tests run was checked against PHPUnit's own list. The booking suite ran at `6bdae6b`; neither the booking plugin nor `wordpress/dev` has changed since. The blocks suite ran at `b172283`; the plugin has not changed since. The first CI run (`622bbf4`) then failed one theme test: a test written in the 3.6 fixes left WordPress's script list empty for the next class, which one process per class cannot show. The test now puts it back, and the whole theme suite passes in a single process, as CI runs it. No site code was affected. Stage 2 ended at 467, 386 and 234.
 
 ## 3. Pages against the prototype (full scope)
 

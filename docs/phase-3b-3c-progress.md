@@ -1103,4 +1103,5 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
 - **E-1 cleared** on every page with a body.
 - **Fixed in this task:** blank photos in full-page captures (`decoding="async"`; `settleImages` now draws them with the page, RED then GREEN); the endless spinner of `index` and `search` in the Site Editor (RED then GREEN); six templates had no editor test; 3.4b m-4 (test and D31 note).
 - **Fixtures removed**, all six marker counts 0, `hello-world` published.
+- **CI:** run 51197281857 on `622bbf4` failed one theme test (`BookingShellTemplatesTest` left the global script registries empty for `FooterPartTest`). Reproduced, fixed in the test, and `test:theme` run whole in one process: OK (396 tests, 4606 assertions). Splitting a suite by class hides such leaks, so a suite is also run whole, locally or in CI, before a stage closes.
 - **Stopped at the Stage 3 owner checkpoint.** Stage 4, 3e, merging PR #1 and any deployment are not authorised.
