@@ -109,6 +109,30 @@ test('Tab and Shift+Tab wrap inside the sheet', async ({ page }) => {
   }
 });
 
+// Stage 4: Safari's Tab skips links unless the visitor changes a setting, so the sheet's last link never has the focus and
+// Tab went from its last button to the page behind. Written to pass in every engine (no assumed Tab order).
+test('Tab never leaves the open sheet, whichever elements the browser lets Tab reach', async ({ page }) => {
+  await page.goto('/about/');
+  await openWithKeyboard(page);
+  const inside = () => sheet(page).evaluate((root) => root.contains(document.activeElement));
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 24; i += 1) {
+      await page.keyboard.press(key);
+      expect(await inside(), `${key} ${i + 1}`).toBe(true);
+    }
+  }
+  // Focus that landed on the page behind comes back at the next Tab, to the sheet's first or last element.
+  for (const [key, end] of [['Tab', 'first'], ['Shift+Tab', 'last']]) {
+    await page.evaluate(() => document.querySelector('main a[href]').focus());
+    await page.keyboard.press(key);
+    const links = sheet(page).locator('a[href]:visible, button:visible');
+    await expect(links[end](), `${key} from the page behind`).toBeFocused();
+  }
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toBeHidden();
+  await expect(page.locator('.fo-menu-toggle')).toBeFocused();
+});
+
 // Regression (Task 1.4): opening the sheet before its Interactivity region had hydrated left focus on
 // the toggle about 1 time in 10, because the trap ran while the sheet still had `hidden`. A slowed CPU
 // and an open at DOMContentLoaded make that window wide; every early open must still focus the first link.

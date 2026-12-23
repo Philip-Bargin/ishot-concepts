@@ -1,5 +1,5 @@
 // Controlled rendering (plan §5.1). One capture = one page state at one width and theme.
-//   captureState(page, { url, width, theme, landmarks?, masks?, rebase? }) -> { png, geometry, styles, counts, rebaseCheck? }
+//   captureState(page, { url, width, theme, landmarks?, masks?, rebase?, press? }) -> { png, geometry, styles, counts, rebaseCheck? }
 //   captureComponent(page, { url, width, theme, root, landmarks?, action?, styleProps?, motion? }) -> { png, geometry, styles, counts }
 // Every capture uses reduced motion, except a component entry with `motion: true` (a state visitors without reduced
 // motion see, such as the marquee's toggle); its action then holds the page still (components.mjs ACTIONS).
@@ -235,8 +235,10 @@ export async function openState(page, { url, width, theme, motion = false }) {
  * requireLandmarks: false for the WordPress target, where a missing landmark is a comparison failure
  * (count mismatch) and must be reported, not thrown.
  */
-export async function captureState(page, { url, width, theme, landmarks = 'common', masks = MASKS, requireLandmarks = true, rebase = null }) {
+export async function captureState(page, { url, width, theme, landmarks = 'common', masks = MASKS, requireLandmarks = true, rebase = null, press = null }) {
   const viewport = await openState(page, { url, width, theme });
+  // `press` (routes.mjs wpPress): one control pressed before anything is measured; a missing control fails the capture.
+  if (press) await page.locator(press).click({ timeout: 10_000 });
 
   await settle(page, viewport.height);
   const specs = landmarksFor(landmarks);

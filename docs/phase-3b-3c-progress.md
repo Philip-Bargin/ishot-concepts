@@ -1119,3 +1119,11 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
 - **Tests, RED first:** `MapBlockTest` (6 of 7 failed), `JournalTemplatesTest` (2 new failed), `tests/blocks/map.test.mjs` (3). Then all pass, with `PagePatternsTest` 49, `test:scripts` 175 and 5, `qa` and `lint:tokens` clean, and e2e `contact` 9 of 9 (375 and 1440 px, keyboard, no JavaScript, axe).
 - **Expected difference:** in the Contact page's pixel comparison the map frame differs from the prototype. Position, size and styles are gated as before.
 - **Evidence:** `docs/phase-3b-3c-evidence/q-8/`.
+
+## Stage 4 (2026-12-23)
+
+- **Report:** `docs/phase-3b-3c-verification.md`. **Manual sheet:** `docs/accessibility-signoff.md`. **Content locations:** `docs/content-inventory.md`.
+- **Gate:** pages 72/72, frame 72/96 (footer position only), components 204/204, axe 192/192 and 216/216, Chromium e2e 179/179 plus one new test, sweep 192 states clean, PHP 471, 539 and 398.
+- **Harness:** `routes.mjs` has `wpPress`, a control pressed before the WordPress capture. Contact uses it for "Show map", so its gate has no exception. `E2E_BROWSER` picks the e2e engine.
+- **Fixed:** the menu's focus trap in Safari (`site-header/view.js`), RED in Chromium and WebKit, GREEN in all three. Added the theme's `readme.txt` and `screenshot.png` (Theme Check).
+- **Stopped at the Stage 4 owner checkpoint.** Phase 3e, merging PR #1 and any deployment are not authorised.

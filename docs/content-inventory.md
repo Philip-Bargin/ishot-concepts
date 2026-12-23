@@ -77,5 +77,25 @@ The prototype's Home page shows three clearly labelled placeholder cards with no
 - ☐ Preferred hosting budget per month (needed for a managed WordPress host with staging and backups)
 - ☐ Email address that should receive booking notifications (currently `ishotconcept01@gmail.com`)
 
+## Where each item goes in WordPress (added 2026-12-23)
+
+| Item | Where |
+|---|---|
+| Services: name, text, what's included, session length, buffers, price, deposit, icon (A) | **Services**, each service. Set its content status to approved, or a live site hides it |
+| Opening hours, holidays (B) | **Bookings → Opening hours** |
+| Notice, booking window, hold time, change cut-off (B) | **Bookings → Settings** |
+| Notification address and sender (H) | **Bookings → Emails** |
+| Address, phone, email, WhatsApp, Instagram, Facebook (E) | **Bookings → Settings → Studio details**. The header, footer, Contact page and map follow it |
+| Staff accounts (D) | **Users → Add New**, with the studio role |
+| Page words: Home, About, Services, Creative direction, Contact, "Why us" (E) | **Pages**, each page. Sections are locked in place; their words and photos can be changed |
+| Founder name, title, biography, photo (E) | **Pages → Home**, the founder section |
+| Hero photos (G) | **Pages → Home**, the hero section |
+| Portfolio photos and their descriptions (G) | **Media**: give each photo its category and alternative text; any photo with a category is in the portfolio |
+| Projects, testimonials with consent (F, G) | **Projects** and **Testimonials** |
+| Journal posts | **Posts**, with a category and a featured image |
+| Menus | **Appearance → Editor** (administrators) |
+| Logo (E), a new category's colour | In code: send the file or the colour |
+| FAQs (E), deposit payment details (C) | No place yet. Payment details belong to Phase 3e; the design has no FAQ section |
+
 ---
 **Sign-off:** ☐ Name ____________ Date ____________

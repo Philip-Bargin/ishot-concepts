@@ -3,6 +3,7 @@
 // landmarks: key into landmarks.mjs (common landmarks plus that page's extras).
 // gate: optional, default true. gate: false = review-only: geometry (A) and style (C) results are reported
 //   but do not fail the run; the state needs the owner's manual visual review (plan §5.3).
+// wpPress: optional selector of a control pressed on the WordPress page before the capture (no exception to any gate).
 // exceptions: optional (Task 3.0b, R-3-7), the component fields of components.mjs { skip?, styles?, geometry?, reason }
 //   plus rebase?: { landmark, contains }. Prototype landmarks at or below the bottom of `landmark` (e.g. 'section[3]')
 //   are compared with y shifted by its height difference (WordPress minus prototype) and its own height is excluded;
@@ -55,7 +56,9 @@ export const ROUTES = [
     },
   },
   { name: 'journal-article', prototypePath: `/journal/${post}`, wpPath: `/journal/${post}/`, landmarks: 'page' },
-  { name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form' },
+  // Q-8 (owner decision 2026-12-21): WordPress loads the map only on request, the prototype with the page. "Show map" is
+  // pressed first, so the same state is compared with no exception; contact.spec.mjs covers the state before the press.
+  { name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form', wpPress: '.ish-map__ask > a' },
   { name: 'book', prototypePath: '/book', wpPath: '/book/', landmarks: 'book' },
   { name: 'account', prototypePath: '/account', wpPath: '/account/', landmarks: 'page' },
   // Prototype route is /manage/<mock token>; the WordPress page is /manage-booking/ (token supplied by the plugin).

@@ -62,16 +62,13 @@ const { state, actions } = store( 'ishot/site-header', {
 				if ( ! list.length ) {
 					return;
 				}
-				const first = list[ 0 ];
-				const last = list[ list.length - 1 ];
-				const active = root.ownerDocument.activeElement;
-				if ( e.shiftKey && active === first ) {
-					e.preventDefault();
-					last.focus();
-				} else if ( ! e.shiftKey && active === last ) {
-					e.preventDefault();
-					first.focus();
-				}
+				// Every Tab is moved here, not only at the ends as in the prototype: Safari's Tab skips links unless the
+				// visitor changes a setting, so the last link never had the focus there and Tab left the sheet.
+				const at = list.indexOf( root.ownerDocument.activeElement );
+				const step = e.shiftKey ? -1 : 1;
+				const from = at < 0 && e.shiftKey ? 0 : at;
+				e.preventDefault();
+				list[ ( from + step + list.length ) % list.length ].focus();
 			};
 
 			const { body } = root.ownerDocument;

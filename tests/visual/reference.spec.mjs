@@ -48,7 +48,7 @@ async function capture(browser, route, width, theme) {
   const context = await browser.newContext(contextOptions(width));
   try {
     const page = await context.newPage();
-    return await captureState(page, { url: `${BASE_URL}${pathFor(route)}`, width, theme, landmarks: route.landmarks, requireLandmarks: !IS_WP, rebase: route.exceptions?.rebase ?? null });
+    return await captureState(page, { url: `${BASE_URL}${pathFor(route)}`, width, theme, landmarks: route.landmarks, requireLandmarks: !IS_WP, rebase: route.exceptions?.rebase ?? null, press: IS_WP ? (route.wpPress ?? null) : null });
   } finally {
     await context.close();
   }
