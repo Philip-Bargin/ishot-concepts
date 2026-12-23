@@ -61,6 +61,35 @@ function ishot_theme_is_empty_post_list_section( string $content, array $block )
 }
 
 /**
+ * Whether a parsed block holds the newsletter shell (`ishot/form-shell`, variant `newsletter`), at any depth.
+ *
+ * @param array<string, mixed> $block Parsed block.
+ */
+function ishot_theme_holds_newsletter_shell( array $block ): bool {
+	foreach ( is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array() as $inner ) {
+		if ( 'ishot/form-shell' === ( $inner['blockName'] ?? null ) && 'newsletter' === ( $inner['attrs']['variant'] ?? '' ) ) {
+			return true;
+		}
+		if ( ishot_theme_holds_newsletter_shell( $inner ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether a section is the newsletter shell's on a live site (Q-7, owner decision 2026-12-23): the form sends and stores
+ * nothing, so visitors are not offered it. "Live" is the rule for placeholder content (`Services::placeholdersShown()`:
+ * local and development sites show it). A section whose shell was replaced by a real sign-up form prints everywhere.
+ *
+ * @param array<string, mixed> $block Parsed block.
+ */
+function ishot_theme_is_unready_newsletter_section( array $block ): bool {
+	return ishot_theme_holds_newsletter_shell( $block )
+		&& ! ( class_exists( '\IShot\Blocks\Services' ) && \IShot\Blocks\Services::placeholdersShown() );
+}
+
+/**
  * `query_loop_block_query_vars` filter: a loop of journal cards holds exactly the posts its count and offset ask for.
  * WordPress otherwise puts every sticky post on top of each such loop, so a sticky post would be a second featured post
  * and be repeated in the list. The editor's sticky settings "Exclude" and "Only" keep working; "Include" is the default

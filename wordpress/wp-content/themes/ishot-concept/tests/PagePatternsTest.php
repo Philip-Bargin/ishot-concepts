@@ -701,14 +701,21 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Find us' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//p[contains(@class,"fo-eyebrow")]' ) );
 		$this->assertSame( array( 'Monrovia, Liberia' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//h2[@id="map-title"]' ) );
 		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//p[contains(@class,"ish-measure")]' )->length, 'no lead (Contact.jsx:229)' );
-		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//a' )->length, 'no action' );
-		$map = $xpath->query( '//section[@aria-labelledby="map-title"]/div[contains(@class,"fo-container")]/div[contains(@class,"fo-img")][contains(@class,"ish-r-wide")]/iframe' );
+		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//*[contains(@class,"fo-heading")]//a' )->length, 'no heading action' );
+		$map = $xpath->query( '//section[@aria-labelledby="map-title"]/div[contains(@class,"fo-container")]/div[contains(@class,"fo-img")][contains(@class,"ish-r-wide")]' );
 		$this->assertSame( 1, $map->length, 'Contact.jsx:230-237' );
-		$this->assertSame( 'Map of Monrovia, Liberia', $map->item( 0 )->getAttribute( 'title' ) );
+		$this->assertSame( 'Map of Monrovia, Liberia', $map->item( 0 )->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 0, $xpath->query( '//iframe' )->length, 'Q-8: nothing loads from Google until Show map is pressed' );
 		$this->assertSame( array( 'Know your date?' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[contains(@class,"fo-eyebrow")]' ) );
 		$this->assertSame( array( 'Book a session' ), self::texts( $html, '//h2[@id="cta-title"]' ) );
 		$this->assertSame( array( 'Pick a service, a date and a time in a few steps.' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[@class="lead"]' ) );
-		$this->assertSame( array( array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Start booking' ) ), self::buttons( $html ) );
+		$this->assertSame(
+			array(
+				array( 'fo-btn fo-btn--primary fo-btn--sm', 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', 'Show map' ),
+				array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Start booking' ),
+			),
+			self::buttons( $html )
+		);
 		$this->assertSame( array( "Let's talk" ), self::texts( $html, '//h1' ), 'one h1' );
 	}
 

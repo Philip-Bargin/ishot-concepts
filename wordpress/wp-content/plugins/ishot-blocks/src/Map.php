@@ -2,9 +2,10 @@
 namespace IShot\Blocks;
 
 /**
- * The `ishot/map` block (Task 3.3c, ruling R-3-22): the Contact page's Google Maps embed (src/pages/Contact.jsx:230-237
- * at eafae59), `div.fo-img.ish-r-wide > iframe`, placed from the block's `place` attribute or else the Studio address.
- * Parity with the prototype; whether production keeps a third-party embed is owner question Q-8.
+ * The `ishot/map` block (Task 3.3c, R-3-22; Q-8, owner decision 2026-12-21): the Contact page's Google map
+ * (src/pages/Contact.jsx:230-237 at eafae59), placed from the block's `place` attribute or else the Studio address.
+ * Nothing is loaded from Google with the page: the prototype's frame shows the place and a "Show map" link, and view.js
+ * puts the prototype's embed in the frame when the link is pressed. Without JavaScript the link opens Google Maps.
  */
 final class Map {
 
@@ -24,15 +25,20 @@ final class Map {
 		return self::render( $place );
 	}
 
-	/** The embed for a place, '' for an empty one. */
+	/** The frame for a place, '' for an empty one. */
 	public static function render( string $place ): string {
-		$place = trim( $place );
+		$place = trim( (string) preg_replace( '/\s+/u', ' ', $place ) );
 		if ( '' === $place ) {
 			return '';
 		}
-		$src = 'https://www.google.com/maps?q=' . urlencode( $place ) . '&z=12&output=embed'; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.urlencode_urlencode -- form encoding, spaces as `+`, as the prototype's `q=Monrovia,+Liberia`.
+		$query = urlencode( $place ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.urlencode_urlencode -- form encoding, spaces as `+`, as the prototype's `q=Monrovia,+Liberia`.
+		$embed = 'https://www.google.com/maps?q=' . $query . '&z=12&output=embed';
+		$link  = 'https://www.google.com/maps/search/?api=1&query=' . $query;
 		/* translators: %s: the place shown on the map, e.g. "Monrovia, Liberia". */
 		$title = sprintf( __( 'Map of %s', 'ishot-blocks' ), $place );
-		return '<div class="fo-img ish-r-wide"><iframe title="' . esc_attr( $title ) . '" src="' . esc_url( $src ) . '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+		return '<div class="fo-img ish-r-wide ish-map" data-ishot-map="' . esc_url( $embed ) . '" data-ishot-map-title="' . esc_attr( $title ) . '">'
+			. '<div class="ish-map__ask"><p class="h5">' . esc_html( $place ) . '</p>'
+			. '<p class="small">' . esc_html__( 'The map comes from Google, which may set cookies.', 'ishot-blocks' ) . '</p>'
+			. '<a class="fo-btn fo-btn--primary fo-btn--sm" href="' . esc_url( $link ) . '">' . esc_html__( 'Show map', 'ishot-blocks' ) . '</a></div></div>';
 	}
 }

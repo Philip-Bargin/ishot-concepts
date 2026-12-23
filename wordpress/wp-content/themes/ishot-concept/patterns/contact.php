@@ -12,7 +12,7 @@
  *     prototype notes, div.ish-social > `ishot/social-links`) beside `ishot/form-shell` (the enquiry form, which sends
  *     nothing until Phase 3e; R-3-9);
  *  2. map (227-239): the section heading without a link (D4), "Find us" / "Monrovia, Liberia" #map-title (the
- *     prototype's `contact.location`, fixed copy), then `ishot/map` from the Studio address (R-3-22; production is Q-8);
+ *     prototype's `contact.location`, fixed copy), then `ishot/map` from the Studio address (R-3-22; loaded only on request, Q-8);
  *  3. CTA (241): the `cta-band` pattern with "Know your date?" / "Book a session" / "Pick a service, a date and a time
  *     in a few steps." / "Start booking" → /book/.
  * The contact details, social links and map read Booking → Settings → Studio details, so they follow the studio's own

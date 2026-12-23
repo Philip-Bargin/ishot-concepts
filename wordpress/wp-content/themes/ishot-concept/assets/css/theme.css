@@ -264,3 +264,8 @@ a.fo-btn--secondary:hover { color: var(--ink); }
    so the outline, text and band styles above still win, and so does a colour chosen in the editor. */
 .fo-prose a:where(.wp-element-button:not(.has-text-color)) { color: var(--paper); }
 .fo-prose a:where(.wp-element-button:not(.has-text-color):hover) { color: var(--on-highlight); }
+
+/* The map before "Show map" is pressed (ishot/map, Q-8): the prototype's 21:9 frame with the question centred in it. The
+   frame grows only when a long address needs more room than its ratio gives. */
+.ish-map { display: grid; place-items: center; min-height: min-content; }
+.ish-map__ask { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); text-align: center; }

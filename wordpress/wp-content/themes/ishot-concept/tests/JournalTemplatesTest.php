@@ -103,6 +103,27 @@ final class JournalTemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $xpath->query( '//section[@aria-labelledby="newsletter-title"]//form[@data-ishot-status]' )->length );
 	}
 
+	/** Q-7 (owner decision 2026-12-23): the newsletter form sends nothing, so a live site leaves its section out. */
+	public function test_a_live_site_leaves_out_the_newsletter_shell(): void {
+		$this->posts( 5 );
+		$archive = (string) get_term_link( $this->cats['Guides'] );
+		$this->assertContains( 'newsletter-title', self::sections( $this->request( $archive, true ) ), 'shown on this local test site' );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' ); // as on staging and production
+		foreach ( array( $this->request( $this->journal() ), $this->request( $archive, true ) ) as $xpath ) {
+			$this->assertSame( array( '', 'featured-title', 'posts-title' ), self::sections( $xpath ) );
+			$this->assertSame( 0, $xpath->query( '//main//form' )->length );
+			$this->assertSame( array( 'Journal' ), self::texts( $xpath, '//main//p[contains(@class,"fo-eyebrow")]' ) );
+		}
+	}
+
+	public function test_a_live_site_keeps_a_newsletter_section_with_a_real_form_and_the_enquiry_form(): void {
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$section = static fn( string $inner ): string => do_blocks( '<!-- wp:group {"tagName":"section"} --><section class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">New stories</h2><!-- /wp:heading -->' . $inner . '</section><!-- /wp:group -->' );
+		$this->assertStringContainsString( 'New stories', $section( '<!-- wp:paragraph --><p>Sign up</p><!-- /wp:paragraph -->' ) );
+		$this->assertStringContainsString( 'New stories', $section( '<!-- wp:ishot/form-shell /-->' ) );
+		$this->assertSame( '', trim( $section( '<!-- wp:ishot/form-shell {"variant":"newsletter"} /-->' ) ) );
+	}
+
 	public function test_the_list_holds_twelve_posts_whatever_the_reading_setting(): void {
 		update_option( 'posts_per_page', 2 );
 		$this->posts( 15 );

@@ -1,6 +1,6 @@
 /**
  * Editor registration: rendered on the server (render.php) and shown through ServerSideRender, read-only in the canvas
- * (the embedded map is not interactive while editing). The place is set in the inspector; empty uses the studio
+ * (Show map does nothing while editing). The place is set in the inspector; empty uses the studio
  * address from Booking → Settings.
  */
 import { registerBlockType } from '@wordpress/blocks';

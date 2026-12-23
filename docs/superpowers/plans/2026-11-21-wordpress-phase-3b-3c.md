@@ -1070,7 +1070,7 @@ Stage 3 builds real pages, so pages are compared whole again (§5.2), in **full 
 - **R-3-25** Unknown categories and missing projects are WordPress 404s (the 404 template already matches `NotFound`); the prototype's "all work" fallback and "Project not found" page are not rebuilt. *(A redirect rule.)*
 - **R-3-26** Core lists inside `.fo-prose` get the `ish-prose-list` look by a token-only alias, so owners need no list style. *(One rule.)*
 
-### Stage 4: Verification and owner review. Not yet authorised.
+### Stage 4: Verification and owner review. Authorised 2026-12-23 (Q-8 built first).
 
 Full regression (§5 on 16 states × 6 combinations; axe B5; keyboard B4; overflow and console; alignment 24/24; Lighthouse mobile informational; all PHPUnit; PHPCS/PHPStan; Theme Check) → `docs/phase-3b-3c-verification.md` review pack → content checklist updated with each item's WordPress location → B1–B3 manual sign-off sheet `docs/accessibility-signoff.md`.
 

@@ -4,7 +4,7 @@
 	"name": "ishot/map",
 	"title": "Map",
 	"category": "embed",
-	"description": "A Google map of the studio: the place set here, or else the studio address from the studio details. Prints nothing when neither is set. Part of the Contact page section, so it is not offered in the inserter.",
+	"description": "A Google map of the studio: the place set here, or else the studio address from the studio details. It loads from Google only when a visitor presses Show map. Prints nothing when neither is set. Part of the Contact page section, so it is not offered in the inserter.",
 	"attributes": {
 		"place": {
 			"type": "string",
@@ -19,5 +19,6 @@
 	},
 	"textdomain": "ishot-blocks",
 	"editorScript": "file:./index.js",
-	"render": "file:./render.php"
+	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js"
 }

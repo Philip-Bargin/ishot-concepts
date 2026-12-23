@@ -8,8 +8,9 @@ use WP_Block_Type_Registry;
 use WP_UnitTestCase;
 
 /**
- * Task 3.3c: the `ishot/map` block (src/pages/Contact.jsx:230-237 at eafae59; R-3-22): the prototype's Google Maps
- * embed, placed from the `place` attribute or else the Studio address. Visitor privacy on production is Q-8.
+ * Task 3.3c and Q-8 (owner decision 2026-12-21): the `ishot/map` block, placed from the `place` attribute or else the
+ * Studio address. The prototype's frame (src/pages/Contact.jsx:230-237 at eafae59) holds the place and a "Show map"
+ * link; the prototype's Google embed is loaded by view.js only when the link is pressed.
  */
 final class MapBlockTest extends WP_UnitTestCase {
 
@@ -18,12 +19,12 @@ final class MapBlockTest extends WP_UnitTestCase {
 		delete_option( Settings::OPTION );
 	}
 
-	private static function iframe( string $html ): \DOMElement {
+	private static function frame( string $html ): \DOMElement {
 		$doc = new \DOMDocument();
 		libxml_use_internal_errors( true );
 		$doc->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
 		libxml_clear_errors();
-		$el = $doc->getElementsByTagName( 'iframe' )->item( 0 );
+		$el = $doc->getElementsByTagName( 'div' )->item( 0 );
 		self::assertInstanceOf( \DOMElement::class, $el );
 		return $el;
 	}
@@ -34,26 +35,38 @@ final class MapBlockTest extends WP_UnitTestCase {
 		$this->assertFalse( $type->supports['inserter'] );
 		$this->assertSame( '', $type->attributes['place']['default'] );
 		$this->assertNotEmpty( $type->editor_script_handles );
+		$this->assertNotEmpty( $type->view_script_module_ids, 'Q-8: view.js loads the map on request' );
 	}
 
-	public function test_it_is_the_prototype_embed(): void {
+	public function test_it_asks_before_loading_the_map(): void {
 		$html = Map::render( 'Monrovia, Liberia' );
 		$this->assertSame(
-			MarkupNormaliser::normalise( '<div class="fo-img ish-r-wide"><iframe title="Map of Monrovia, Liberia" src="https://www.google.com/maps?q=Monrovia,+Liberia&amp;z=12&amp;output=embed" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' ),
+			MarkupNormaliser::normalise( '<div class="fo-img ish-r-wide ish-map"><div class="ish-map__ask"><p class="h5">Monrovia, Liberia</p><p class="small">The map comes from Google, which may set cookies.</p><a class="fo-btn fo-btn--primary fo-btn--sm" href="#">Show map</a></div></div>' ),
 			MarkupNormaliser::normalise( $html )
 		);
-		$iframe = self::iframe( $html );
-		$this->assertSame( 'Map of Monrovia, Liberia', $iframe->getAttribute( 'title' ) );
-		$this->assertSame( 'https://www.google.com/maps?q=Monrovia%2C+Liberia&z=12&output=embed', $iframe->getAttribute( 'src' ) );
-		$this->assertSame( 'strict-origin-when-cross-origin', $iframe->getAttribute( 'referrerpolicy' ) );
-		$this->assertSame( 'lazy', $iframe->getAttribute( 'loading' ) );
+		$frame = self::frame( $html );
+		$this->assertSame( 'https://www.google.com/maps?q=Monrovia%2C+Liberia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ), 'the prototype embed, for view.js' );
+		$this->assertSame( 'Map of Monrovia, Liberia', $frame->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', $frame->getElementsByTagName( 'a' )->item( 0 )->getAttribute( 'href' ), 'without JavaScript the link opens Google Maps' );
+	}
+
+	public function test_it_loads_nothing_from_google(): void {
+		$this->assertDoesNotMatchRegularExpression( '/<(iframe|img|script|link|embed|object)\b|\ssrc=/i', Map::render( 'Monrovia, Liberia' ) );
 	}
 
 	public function test_the_place_is_encoded_and_escaped(): void {
-		$iframe = self::iframe( Map::render( '1 "Broad" St & <Ashmun>, Monrovia' ) );
-		$this->assertSame( 'Map of 1 "Broad" St & <Ashmun>, Monrovia', $iframe->getAttribute( 'title' ) );
-		$this->assertSame( 'https://www.google.com/maps?q=1+%22Broad%22+St+%26+%3CAshmun%3E%2C+Monrovia&z=12&output=embed', $iframe->getAttribute( 'src' ) );
+		$frame = self::frame( Map::render( '1 "Broad" St & <Ashmun>, Monrovia' ) );
+		$this->assertSame( 'Map of 1 "Broad" St & <Ashmun>, Monrovia', $frame->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'https://www.google.com/maps?q=1+%22Broad%22+St+%26+%3CAshmun%3E%2C+Monrovia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ) );
+		$this->assertSame( '1 "Broad" St & <Ashmun>, Monrovia', $frame->getElementsByTagName( 'p' )->item( 0 )->textContent );
 		$this->assertStringNotContainsString( '<Ashmun>', Map::render( '<Ashmun>' ) );
+	}
+
+	/** Review 3.3c r0, m-2: an address typed on several lines is one line in the title, the address shown and the query. */
+	public function test_line_breaks_in_the_place_become_spaces(): void {
+		$frame = self::frame( Map::render( "Broad Street,\r\n  Monrovia\nLiberia" ) );
+		$this->assertSame( 'Map of Broad Street, Monrovia Liberia', $frame->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'https://www.google.com/maps?q=Broad+Street%2C+Monrovia+Liberia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ) );
 	}
 
 	public function test_an_empty_place_prints_nothing(): void {
@@ -64,9 +77,9 @@ final class MapBlockTest extends WP_UnitTestCase {
 	public function test_the_block_uses_the_attribute_else_the_studio_address(): void {
 		$this->assertSame( '', trim( do_blocks( '<!-- wp:ishot/map /-->' ) ), 'no address' );
 		Settings::update( array( 'studio_address' => 'Monrovia, Liberia' ) );
-		$this->assertSame( 'Map of Monrovia, Liberia', self::iframe( do_blocks( '<!-- wp:ishot/map /-->' ) )->getAttribute( 'title' ) );
-		$this->assertSame( 'Map of Paynesville', self::iframe( do_blocks( '<!-- wp:ishot/map {"place":"Paynesville"} /-->' ) )->getAttribute( 'title' ) );
-		$this->assertSame( 'Map of Monrovia, Liberia', self::iframe( Map::fromAttributes( array( 'place' => array( 'x' ) ) ) )->getAttribute( 'title' ), 'malformed attribute' );
+		$this->assertSame( 'Map of Monrovia, Liberia', self::frame( do_blocks( '<!-- wp:ishot/map /-->' ) )->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'Map of Paynesville', self::frame( do_blocks( '<!-- wp:ishot/map {"place":"Paynesville"} /-->' ) )->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'Map of Monrovia, Liberia', self::frame( Map::fromAttributes( array( 'place' => array( 'x' ) ) ) )->getAttribute( 'data-ishot-map-title' ), 'malformed attribute' );
 		$this->assertSame( '', Map::fromAttributes( array(), 'IShot\\Booking\\NoSuchStudio' ), 'plugin not active, no place' );
 	}
 }

@@ -43,7 +43,7 @@ test('the front end prints the prototype sections in order with one h1, the form
   await expect(page.locator('main h1')).toHaveText("Let's talk");
   await expect(page.locator('main .ish-split--top > form.ish-form h2#form-title')).toHaveText('Send an enquiry');
   await expect(page.locator('main .ish-split--top .ish-social .fo-icon-btn')).toHaveCount(3);
-  await expect(page.locator('main section[aria-labelledby="map-title"] .fo-img.ish-r-wide iframe')).toHaveAttribute('title', /^Map of /);
+  await expect(page.locator('main section[aria-labelledby="map-title"] .fo-img.ish-r-wide')).toHaveAttribute('data-ishot-map-title', /^Map of /);
   await expect(page.locator('main form.ish-form [role="alert"]')).toHaveCount(0);
   await saveShot(page, testInfo, 'contact-front-end-1440.png');
 });
@@ -113,6 +113,57 @@ test(`without JavaScript (${viewport.width}px), the form posts only its marker a
   }
 });
 }
+
+// Q-8 (owner decision 2026-12-21): nothing is requested from Google before "Show map". Google itself is stubbed.
+for (const [name, viewport] of [['375', { width: 375, height: 667 }], ['1440', { width: 1440, height: 900 }]]) {
+  test(`the map loads only when Show map is pressed (${name}px, keyboard)`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const google = [];
+    await page.route(/google\.|gstatic\./, (route) => {
+      google.push(route.request().url());
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>map</title>' });
+    });
+    await page.goto('/contact/');
+    const frame = page.locator('main section[aria-labelledby="map-title"] .ish-map');
+    const show = frame.getByRole('link', { name: 'Show map', exact: true });
+    await show.scrollIntoViewIfNeeded();
+    await page.waitForLoadState('networkidle');
+    expect(google, 'nothing before the press').toEqual([]);
+    await expect(frame.locator('iframe')).toHaveCount(0);
+    const before = await frame.boundingBox();
+    expect(before.width / before.height, 'the prototype frame, 21:9').toBeCloseTo(21 / 9, 1);
+    expect(await frame.evaluate((el) => el.scrollHeight <= el.clientHeight), 'nothing is cut off').toBe(true);
+    await saveShot(page, testInfo, `contact-map-ask-${name}.png`);
+    const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('.ish-map').analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+
+    await show.focus();
+    await page.keyboard.press('Enter');
+    const map = frame.locator('iframe');
+    await expect(map).toHaveAttribute('title', /^Map of /);
+    await expect(map).toBeFocused();
+    await expect(show).toHaveCount(0);
+    await expect.poll(() => google.length).toBe(1);
+    expect(google[0]).toMatch(/^https:\/\/www\.google\.com\/maps\?q=.+&output=embed$/);
+    const after = await map.boundingBox();
+    expect([after.width, after.height]).toEqual([before.width, before.height]);
+    expect(new URL(page.url()).pathname, 'still on the page').toBe('/contact/');
+  });
+}
+
+test('without JavaScript, Show map is a link to Google Maps and nothing is loaded from Google', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  try {
+    const page = await context.newPage();
+    const google = [];
+    page.on('request', (r) => /google\.|gstatic\./.test(r.url()) && google.push(r.url()));
+    await page.goto('/contact/');
+    await expect(page.getByRole('link', { name: 'Show map', exact: true })).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=.+/);
+    expect(google).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 test('the fields are labelled as the prototype and Tab moves through them in order, skipping the honeypot', async ({ page }) => {
   await page.goto('/contact/');

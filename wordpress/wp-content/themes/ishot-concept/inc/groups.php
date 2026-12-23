@@ -20,7 +20,8 @@ defined( 'ABSPATH' ) || exit;
  *   child is its `.fo-eyebrow`, or a social wrapper with no child, is not printed (no empty wrapper
  *   or landmark when a plugin block prints nothing); a `nav.fo-footer__col` is labelled by its
  *   eyebrow (`aria-labelledby` = the eyebrow's id). A value already set is kept.
- * - A `section` group is labelled by its first heading's id (ishot_theme_label_section(), Task 2.1c), and the stats
+ * - A `section` group holding the newsletter shell is not printed on a live site (Q-7, inc/journal.php). Any other
+ *   `section` group is labelled by its first heading's id (ishot_theme_label_section(), Task 2.1c), and the stats
  *   list `.ish-stats` gets `--n` = its number of stats printed (ishot_theme_stats_count()). Task 3.2 (Q-3 b): a stat
  *   (`.fo-stat`) whose value is empty (a live count of 0) is not printed (ishot_theme_drop_empty_stat()), nor a stats
  *   list left with no stat.
@@ -77,6 +78,9 @@ function ishot_theme_render_group_structure( string $content, array $block ): st
 		return ishot_theme_label_article( $content ); // Task 3.4b, R-3-24
 	}
 	if ( 'SECTION' === $tags->get_tag() ) {
+		if ( ishot_theme_is_unready_newsletter_section( $block ) ) {
+			return ''; // Q-7, inc/journal.php
+		}
 		$name = $block['attrs']['metadata']['name'] ?? '';
 		return ishot_theme_label_section( $content, is_string( $name ) ? $name : '' );
 	}

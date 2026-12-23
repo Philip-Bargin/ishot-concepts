@@ -1105,3 +1105,17 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
 - **Fixtures removed**, all six marker counts 0, `hello-world` published.
 - **CI:** run 51197281857 on `622bbf4` failed one theme test (`BookingShellTemplatesTest` left the global script registries empty for `FooterPartTest`). Reproduced, fixed in the test, and `test:theme` run whole in one process: OK (396 tests, 4606 assertions). Splitting a suite by class hides such leaks, so a suite is also run whole, locally or in CI, before a stage closes.
 - **Stopped at the Stage 3 owner checkpoint.** Stage 4, 3e, merging PR #1 and any deployment are not authorised.
+
+## Stage 3 owner decisions (2026-12-23)
+
+- **Stage 3 accepted** at `da6c355`. **Authorised:** the click-to-load map (Q-8), then **Stage 4**, then stop. Phase 3e, merging PR #1, any deployment and A1/A2 each still need separate authorisation.
+- **R-3-11 agreed:** the Journal's sample notice keeps its first sentence only; the gate exception stands.
+- **Q-7:** the newsletter section is left out at launch. **Q-1/D32 and D29:** kept as built.
+
+### Before Stage 4: Q-8 and Q-7
+
+- **Q-8, map:** `ishot/map` loads nothing from Google with the page. The frame keeps the prototype's size and shows the address, one line about Google's cookies and "Show map"; `view.js` puts the prototype's embed there on request and focuses it. One link serves both cases: without JavaScript, or opened in a new tab, it goes to Google Maps. Line breaks in the address become spaces (3.3c m-2).
+- **Q-7, newsletter:** a section that holds the newsletter shell is not printed on a live site, by the same rule as placeholder content (`Services::placeholdersShown()`). Local and development sites still show it, so the comparison with the prototype is unchanged. Putting a real sign-up form in its place brings the section back; there is nothing to remember at launch.
+- **Tests, RED first:** `MapBlockTest` (6 of 7 failed), `JournalTemplatesTest` (2 new failed), `tests/blocks/map.test.mjs` (3). Then all pass, with `PagePatternsTest` 49, `test:scripts` 175 and 5, `qa` and `lint:tokens` clean, and e2e `contact` 9 of 9 (375 and 1440 px, keyboard, no JavaScript, axe).
+- **Expected difference:** in the Contact page's pixel comparison the map frame differs from the prototype. Position, size and styles are gated as before.
+- **Evidence:** `docs/phase-3b-3c-evidence/q-8/`.
