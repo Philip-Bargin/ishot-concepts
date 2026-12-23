@@ -29,6 +29,7 @@ The WordPress pages meet the acceptance criteria (plan §9), with three open poi
 | 16 states at 320, 375, 768, 1024, 1440 and 1920 px, light and Night | 192 states: no sideways scrolling, console errors, broken images, jQuery or requests to another site |
 | PHP tests | booking 471 of 471, blocks 539 of 539, theme 398 of 398 |
 | PHPCS, PHPStan level 6, tokens, script tests | clean; script tests 175 and 5, 1 skipped (POSIX only) |
+| CI on `97bd4b5` (run 51445098271) | all 4 jobs passed |
 | Booking pages and REST | as in Stage 3; the manage page keeps its privacy headers |
 | Test content removed | all 7 marker counts 0 |
 
@@ -66,6 +67,8 @@ Visitor-facing tests ran in Firefox and WebKit through `E2E_BROWSER=firefox` or 
 | Two project page tests | Firefox | The test tool's own element search crashes this Firefox build every time. Loading, scrolling and tabbing the page do not |
 
 One editor test (editing the Home slides) ran out of time in WebKit and was not looked into, as editing in Safari was not part of this check.
+
+The Stage 4 changes were reviewed by their author only, not independently. No defects found.
 
 ## 6. Needs the owner
 
