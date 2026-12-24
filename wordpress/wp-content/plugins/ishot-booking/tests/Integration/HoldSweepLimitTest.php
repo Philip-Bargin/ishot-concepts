@@ -156,6 +156,8 @@ final class HoldSweepLimitTest extends TestCase {
 
 	public function test_one_request_releases_only_a_few_holds_and_the_sweep_the_rest(): void {
 		$this->backlog( 30 );
+		$this->set( 'ishot_booking_request_sweep_seconds', 30 ); // the number is under test, on however slow a machine
+		$this->set( 'ishot_booking_sweep_seconds', 300 );
 
 		$this->assertContains( '10:00', $this->times() );
 
@@ -300,19 +302,44 @@ final class HoldSweepLimitTest extends TestCase {
 		}
 	}
 
-	/** More than one batch, with holds at the front that cannot be expired: the rest are not starved. */
-	public function test_a_sweep_works_through_several_batches_past_stuck_holds(): void {
-		$this->backlog( 210 );
+	/** A whole batch (200) at the front that cannot be expired: the holds behind it are not starved. */
+	public function test_a_sweep_works_past_a_full_batch_of_stuck_holds(): void {
+		$this->backlog( 207 );
+		$this->set( 'ishot_booking_sweep_seconds', 300 );
 		$db                     = DeadlockingWpdb::connect();
 		$db->allow_lock_inserts = true;
-		$db->fail_pattern       = '/^\s*UPDATE `?\w*ishot_bookings\b.*`id` = \'?(100000|100001)\'?\s*$/is';
+		$db->fail_pattern       = '/^\s*UPDATE `?\w*ishot_bookings\b.*`id` = \'?100[01]\d\d\'?\s*$/is';
 
 		$expired = ( new HoldExpiry( new BookingRepository( $db, 30 ) ) )->run( new DateTimeImmutable( 'now' ) );
 		unset( $db );
 
-		$this->assertSame( 208, $expired );
-		$this->assertSame( 2, self::withStatus( 'requested' ) );
+		$this->assertSame( 7, $expired );
+		$this->assertSame( 200, self::withStatus( 'requested' ) );
 		self::assertExpiredCleanly();
+	}
+
+	public function test_a_second_sweep_leaves_the_work_to_the_first(): void {
+		$this->backlog( 3 );
+		$other = $this->secondConnection();
+		$other->query( "SELECT GET_LOCK('" . BookingRepository::sweepLockName() . "', 0)" );
+		HoldExpiry::sweep(); // waits 10 s for the other one, then gives up
+		$this->assertSame( 0, self::withStatus( 'expired' ) );
+	}
+
+	/** Only the free time a session needs afterwards touches the lapsed hold. */
+	public function test_lapsed_holds_in_the_buffer_are_released_too(): void {
+		$this->noRequestSweep();
+		update_post_meta( $this->service, 'buffer_after_min', 30 );
+		$first  = $this->lapsedAt( '11:00' );
+		$second = $this->lapsedAt( '15:00' );
+
+		$booked = $this->book( '10:00' );
+		$this->assertSame( 201, $booked->get_status() );
+		$this->assertSame( 'expired', $this->repo->find( $first )['status'] );
+
+		$moved = $this->send( '/manage', array( 'action' => 'reschedule', 'start' => "{$this->monday}T14:00" ), array( 'X-Ishot-Manage-Token' => $booked->get_data()['token'] ) );
+		$this->assertSame( 200, $moved->get_status(), (string) wp_json_encode( $moved->get_data() ) );
+		$this->assertSame( 'expired', $this->repo->find( $second )['status'] );
 	}
 
 	public function test_the_sweep_has_a_time_budget_too(): void {

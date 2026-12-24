@@ -52,6 +52,8 @@ final class DeadlockingWpdb extends wpdb {
 	public static function settle(): void {
 		global $wpdb;
 		$wpdb->query( 'SET autocommit = 1' );
+		// A simulated lost connection cannot free its GET_LOCK, as a really lost one does.
+		$wpdb->query( 'SELECT RELEASE_ALL_LOCKS()' );
 	}
 
 	public static function restore(): void {

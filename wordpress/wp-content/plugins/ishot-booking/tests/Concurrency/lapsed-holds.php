@@ -78,6 +78,7 @@ while ( microtime( true ) < (float) $start_at ) {
 }
 
 if ( 'sweep' === $mode ) {
+	add_filter( 'ishot_booking_sweep_seconds', static fn() => 300 ); // slow machines: finishing is under test, not the budget
 	echo 'swept:' . ( new HoldExpiry( $repo ) )->run( $now );
 } elseif ( 'read' === $mode ) {
 	$from  = microtime( true );
