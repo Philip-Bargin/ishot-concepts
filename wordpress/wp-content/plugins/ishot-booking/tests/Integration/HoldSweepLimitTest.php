@@ -4,8 +4,11 @@ namespace IShot\Booking\Tests\Integration;
 use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Application\HoldExpiry;
+use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
+use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\ManageLinks;
 use IShot\Booking\Persistence\Schema;
 use mysqli;
@@ -335,5 +338,66 @@ final class HoldSweepLimitTest extends TestCase {
 		HoldExpiry::sweep();
 		$this->assertSame( 6, self::withStatus( 'expired' ) );
 		self::assertExpiredCleanly();
+	}
+
+	private function local( string $time ): DateTimeImmutable {
+		return new DateTimeImmutable( "{$this->monday} {$time}", new DateTimeZone( 'Africa/Monrovia' ) );
+	}
+
+	/** What clients see as free, staff can use too. */
+	public function test_staff_can_block_the_time_of_a_lapsed_hold(): void {
+		$this->noRequestSweep();
+		$hold = $this->lapsedAt( '10:00' );
+		( new StaffActions( $this->repo ) )->block( $this->local( '10:00' ), $this->local( '12:00' ), 'Maintenance', 1 );
+		$this->assertSame( 'expired', $this->repo->find( $hold )['status'] );
+	}
+
+	public function test_staff_can_move_a_booking_onto_the_time_of_a_lapsed_hold(): void {
+		$this->noRequestSweep();
+		$hold = $this->lapsedAt( '10:00' );
+		$id   = $this->bookingAt( "{$this->monday} 14:00" );
+		( new StaffActions( $this->repo ) )->perform( $id, 'reschedule', 1, 1, array( 'start' => $this->local( '10:00' ) ) );
+		$this->assertSame( "{$this->monday} 10:00:00", $this->repo->find( $id )['start_utc'] );
+		$this->assertSame( 'expired', $this->repo->find( $hold )['status'] );
+	}
+
+	public function test_staff_moving_a_lapsed_request_itself_still_works(): void {
+		$this->noRequestSweep();
+		$id = $this->lapsedAt( '10:00' );
+		( new StaffActions( $this->repo ) )->perform( $id, 'reschedule', 1, 1, array( 'start' => $this->local( '10:30' ) ) );
+		$this->assertSame( "{$this->monday} 10:30:00", $this->repo->find( $id )['start_utc'] );
+	}
+
+	/** Staff change the hold between the list and the release: it has still lapsed, so it is released all the same. */
+	public function test_a_hold_that_changes_while_it_is_being_released_is_looked_at_again(): void {
+		$hold = $this->lapsedAt( '10:00' );
+		$once = function ( string $sql ) use ( $hold, &$once ): string {
+			if ( str_contains( $sql, 'START TRANSACTION' ) ) {
+				remove_filter( 'query', $once );
+				global $wpdb;
+				$wpdb->query( 'UPDATE ' . Schema::bookings() . " SET version = version + 1 WHERE id = {$hold}" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			}
+			return $sql;
+		};
+		add_filter( 'query', $once );
+		( new HoldExpiry( $this->repo ) )->releaseOn( new TimeRange( $this->local( '10:00' ), $this->local( '11:00' ) ), new DateTimeImmutable( 'now' ) );
+		remove_filter( 'query', $once );
+		$this->assertSame( 'expired', $this->repo->find( $hold )['status'] );
+	}
+
+	/** A hold that cannot be released must not read as "taken, but here is the same time again". */
+	public function test_a_hold_that_cannot_be_released_answers_busy(): void {
+		$this->lapsedAt( '10:00' );
+		$break = static fn( string $sql ): string => str_starts_with( $sql, 'UPDATE' ) && str_contains( $sql, "'expired'" ) ? 'UPDATE no_such_table SET a = 1' : $sql;
+		add_filter( 'query', $break );
+		global $wpdb;
+		$quiet = $wpdb->suppress_errors( true );
+		try {
+			$this->expectException( CalendarBusy::class );
+			( new HoldExpiry( $this->repo ) )->releaseOn( new TimeRange( $this->local( '10:00' ), $this->local( '11:00' ) ), new DateTimeImmutable( 'now' ) );
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $quiet );
+		}
 	}
 }

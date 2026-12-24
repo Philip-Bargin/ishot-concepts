@@ -2,12 +2,15 @@
 namespace IShot\Booking\Application;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 use IShot\Booking\Domain\BookingStatus;
+use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Payments\Payments;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
-use InvalidArgumentException;
 
 /**
  * What studio staff can do to a booking, and the capability each action needs.
@@ -67,14 +70,36 @@ final class StaffActions {
 			),
 			'deposit_received' => $this->repo->transition( $id, BookingStatus::Confirmed, $version, $actor, $confirm + self::depositReceived( (string) ( $args['reference'] ?? '' ) ), $note ),
 			'cancel'           => $this->repo->transition( $id, BookingStatus::Cancelled, $version, $actor, array(), array( 'by' => 'studio' ) + $reason ),
-			'reschedule'       => $this->repo->reschedule(
-				$id,
-				$args['start'] ?? throw new InvalidArgumentException( 'A new start time is required.' ),
-				$version,
-				$actor
-			),
+			'reschedule'       => $this->move( $row, $args['start'] ?? throw new InvalidArgumentException( 'A new start time is required.' ), $version, $actor ),
 			default            => throw new InvalidArgumentException( "Unknown action {$action}." ),
 		};
+	}
+
+	/** @param array<string, mixed> $row */
+	private function move( array $row, DateTimeImmutable $start, int $version, int $actor ): void {
+		( new HoldExpiry( $this->repo ) )->releaseOn( BookingRepository::movedTo( $row, $start )['blocked'], new DateTimeImmutable( 'now' ), (int) $row['id'] );
+		$this->repo->reschedule( (int) $row['id'], $start, $version, $actor );
+	}
+
+	/**
+	 * Closes a time range to bookings.
+	 *
+	 * @return int The block's id.
+	 * @throws SlotConflict Something already holds part of it.
+	 * @throws CalendarBusy Nothing was saved; try again.
+	 */
+	public function block( DateTimeImmutable $start, DateTimeImmutable $end, string $reason, int $actor ): int {
+		$block = new NewBooking(
+			session: new TimeRange( $start, $end ),
+			buffer_before_min: 0,
+			buffer_after_min: 0,
+			status: BookingStatus::Confirmed,
+			kind: 'block',
+			notes: $reason,
+			client_user_id: $actor
+		);
+		( new HoldExpiry( $this->repo ) )->releaseOn( $block->blockedRange(), new DateTimeImmutable( 'now' ) );
+		return $this->repo->create( $block );
 	}
 
 	/** @return array<string, string> Columns recording who took the deposit and its payment reference. */

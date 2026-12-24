@@ -3,10 +3,8 @@ namespace IShot\Booking\Admin;
 
 use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
-use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
-use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Rest\Format;
@@ -116,17 +114,7 @@ final class ActionHandler {
 			return self::result( 'error', 'invalid' );
 		}
 		try {
-			self::repo()->create(
-				new NewBooking(
-					session: new TimeRange( $start, $end ),
-					buffer_before_min: 0,
-					buffer_after_min: 0,
-					status: BookingStatus::Confirmed,
-					kind: 'block',
-					notes: sanitize_text_field( (string) ( $post['reason'] ?? '' ) ),
-					client_user_id: get_current_user_id()
-				)
-			);
+			( new StaffActions( self::repo() ) )->block( $start, $end, sanitize_text_field( (string) ( $post['reason'] ?? '' ) ), get_current_user_id() );
 		} catch ( SlotConflict $e ) {
 			return self::result( 'error', 'slot_taken' );
 		} catch ( CalendarBusy $e ) {

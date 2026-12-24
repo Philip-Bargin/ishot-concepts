@@ -186,6 +186,25 @@ final class BookingRepository {
 	}
 
 	/**
+	 * Where a booking would sit after a move: same length, same buffers.
+	 *
+	 * @param array<string, mixed> $row
+	 * @return array{session: TimeRange, blocked: TimeRange}
+	 */
+	public static function movedTo( array $row, DateTimeImmutable $new_start ): array {
+		$ts    = static fn( string $column ): int => ( new DateTimeImmutable( $row[ $column ], new DateTimeZone( 'UTC' ) ) )->getTimestamp();
+		$start = $new_start->setTimezone( new DateTimeZone( 'UTC' ) );
+		$end   = $start->modify( sprintf( '+%d seconds', $ts( 'end_utc' ) - $ts( 'start_utc' ) ) );
+		return array(
+			'session' => new TimeRange( $start, $end ),
+			'blocked' => new TimeRange(
+				$start->modify( sprintf( '-%d seconds', $ts( 'start_utc' ) - $ts( 'block_start_utc' ) ) ),
+				$end->modify( sprintf( '+%d seconds', $ts( 'block_end_utc' ) - $ts( 'end_utc' ) ) )
+			),
+		);
+	}
+
+	/**
 	 * Moves a live booking to a new start, keeping its duration and buffers. The old units are
 	 * released and the new ones claimed in one transaction: if any new unit is taken, the
 	 * rollback restores the original locks and times exactly. (Releasing first lets a booking
@@ -206,15 +225,8 @@ final class BookingRepository {
 					throw new InvalidArgumentException( "A {$status->value} booking cannot be rescheduled." );
 				}
 
-				$utc      = new DateTimeZone( 'UTC' );
-				$ts       = static fn( string $column ) => ( new DateTimeImmutable( $row[ $column ], $utc ) )->getTimestamp();
-				$duration = $ts( 'end_utc' ) - $ts( 'start_utc' );
-				$before   = $ts( 'start_utc' ) - $ts( 'block_start_utc' );
-				$after    = $ts( 'block_end_utc' ) - $ts( 'end_utc' );
-
-				$start   = $new_start->setTimezone( $utc );
-				$end     = $start->modify( "+{$duration} seconds" );
-				$blocked = new TimeRange( $start->modify( "-{$before} seconds" ), $end->modify( "+{$after} seconds" ) );
+				$moved   = self::movedTo( $row, $new_start );
+				$blocked = $moved['blocked'];
 
 				$claim = array( (int) $row['resource_id'], SlotUnits::cover( $blocked, $this->granularity_minutes ) );
 				$this->txn->write( fn() => $this->db->delete( Schema::locks(), array( 'booking_id' => $id ) ), 'release the old time' );
@@ -224,8 +236,8 @@ final class BookingRepository {
 					fn() => $this->db->update(
 						Schema::bookings(),
 						array(
-							'start_utc'       => $start->format( self::DATETIME ),
-							'end_utc'         => $end->format( self::DATETIME ),
+							'start_utc'       => $moved['session']->start->format( self::DATETIME ),
+							'end_utc'         => $moved['session']->end->format( self::DATETIME ),
 							'block_start_utc' => $blocked->start->format( self::DATETIME ),
 							'block_end_utc'   => $blocked->end->format( self::DATETIME ),
 							'version'         => $expected_version + 1,
@@ -243,7 +255,7 @@ final class BookingRepository {
 					$actor_user_id,
 					array(
 						'from' => $row['start_utc'],
-						'to'   => $start->format( self::DATETIME ),
+						'to'   => $moved['session']->start->format( self::DATETIME ),
 					)
 				);
 			},

@@ -58,6 +58,7 @@ final class HoldSweepConcurrencyTest extends TestCase {
 		$this->assertSame( array(), array_diff( array_keys( $booked ), array( RequestOutcome::CREATED, RequestOutcome::CONFLICT, 'busy' ) ), 'the others get a clean answer' );
 		foreach ( $results['read'] as $read ) {
 			$this->assertStringStartsWith( 'read:', $read );
+			$this->assertLessThan( 5000, (int) substr( $read, 5 ), 'milliseconds, with 60 holds waiting and bookings and sweeps running' );
 		}
 
 		self::child( 'sweep' );

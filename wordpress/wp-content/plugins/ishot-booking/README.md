@@ -174,11 +174,11 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
 ## Hold expiry
 
 Unpaid `requested` and `pending_deposit` bookings hold their slot until `hold_expires_at` (`hold_hours` after the request, default 48). Lapsed holds become `expired` and their slots are freed in three ways:
-- **On demand.** A lapsed hold never blocks anyone, released or not. Availability leaves lapsed holds out when it reads; a booking request or a client's move first releases the lapsed holds on exactly the time it wants (503 `ishot_busy` if one is being changed at that moment); a manage link shows its own lapsed request as expired.
+- **On demand.** A lapsed hold never blocks anyone, released or not. Availability leaves lapsed holds out when it reads; a booking request, a move (by client or staff) or a staff block first releases the lapsed holds on exactly the time it wants (503 `ishot_busy` if one cannot be released at that moment); a manage link shows its own lapsed request as expired.
 - **A little in public requests.** An availability or manage-link request expires at most 5 waiting holds and starts none after 0.5 s (filters `ishot_booking_request_sweep_limit`, 0 to turn it off, and `ishot_booking_request_sweep_seconds`). Only one request does this at a time (MySQL `GET_LOCK`); the others carry on.
 - **By a five-minute WP-Cron sweep** (`ishot_booking_expire_holds`), which works through the whole backlog for up to 20 s per run (filter `ishot_booking_sweep_seconds`) and continues on the next.
 
-Clean-up gives way to clients and staff: it tries each hold once and waits at most 1 s for its row. Each hold is one all-or-nothing change, so an interrupted run leaves nothing half-done, and the next run carries on.
+Clean-up gives way to clients and staff: it tries each hold once and waits at most 1 s for each lock. Each hold is one all-or-nothing change, so an interrupted run leaves nothing half-done, and the next run carries on.
 
 **Production scheduler (required):** set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a system cron every minute. Availability is right without it, but the "request lapsed" emails and the statuses staff see depend on it. To check: `wp cron event list` must show `ishot_booking_expire_holds` with a next run less than five minutes away, and `ishot_booking_hold_expiry_failed` should not fire.
 

@@ -99,13 +99,30 @@ final class HoldExpiry {
 	}
 
 	/**
-	 * Releases the lapsed holds on a (buffered) time someone wants to book.
+	 * Releases the lapsed holds on a (buffered) time someone wants to use.
 	 *
-	 * @throws CalendarBusy One of them is being changed right now, so whether the time is free is not known yet.
+	 * @param int $except A booking to leave alone: the one being moved.
+	 * @throws CalendarBusy One of them could not be released, so the time, though free, cannot be taken right now.
 	 */
-	public function releaseOn( TimeRange $blocked, DateTimeImmutable $now ): void {
+	public function releaseOn( TimeRange $blocked, DateTimeImmutable $now, int $except = 0 ): void {
+		// Twice: a hold that staff change between the list and its release may still have lapsed.
+		for ( $attempt = 0; $attempt < 2; $attempt++ ) {
+			$holds = array_filter( $this->repo->lapsedHoldsOn( $blocked, self::sql( $now ) ), static fn( array $hold ) => (int) $hold['id'] !== $except );
+			if ( array() === $holds ) {
+				return;
+			}
+			$left = 0;
+			foreach ( $holds as $hold ) {
+				$left += $this->expire( $this->repo, $hold ) ? 0 : 1;
+			}
+			if ( 0 === $left ) {
+				return;
+			}
+		}
 		foreach ( $this->repo->lapsedHoldsOn( $blocked, self::sql( $now ) ) as $hold ) {
-			$this->expire( $this->repo, $hold );
+			if ( (int) $hold['id'] !== $except ) {
+				throw new CalendarBusy( 'A lapsed hold on this time could not be released.' );
+			}
 		}
 	}
 

@@ -83,9 +83,7 @@ final class ClientBookings {
 			return RequestOutcome::rejected( $violation );
 		}
 
-		$before = self::utc( $row['start_utc'] )->getTimestamp() - self::utc( $row['block_start_utc'] )->getTimestamp();
-		$after  = self::utc( $row['block_end_utc'] )->getTimestamp() - self::utc( $row['end_utc'] )->getTimestamp();
-		$this->requests->releaseLapsedHoldsOn( new TimeRange( $session->start->modify( "-{$before} seconds" ), $session->end->modify( "+{$after} seconds" ) ), $now );
+		$this->requests->releaseLapsedHoldsOn( BookingRepository::movedTo( $row, $local_start )['blocked'], $now );
 		try {
 			$this->repo->reschedule( (int) $row['id'], $local_start, (int) $row['version'] );
 		} catch ( SlotConflict $e ) {
