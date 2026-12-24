@@ -89,7 +89,7 @@ final class CsvExport {
 		}
 	}
 
-	/** Records the export (newest first, last 50 kept). */
+	/** Records the export (newest first, last 50 kept). Whether it was a search, never what for: that is often a client's name or email. */
 	public static function log( array $rows, array $filters ): void {
 		$log = get_option( self::LOG_OPTION, array() );
 		array_unshift(
@@ -101,6 +101,13 @@ final class CsvExport {
 				'filters' => $filters,
 			)
 		);
+		foreach ( $log as &$entry ) {
+			if ( isset( $entry['filters']['q'] ) ) {
+				$entry['filters']['searched'] = '' !== $entry['filters']['q'];
+				unset( $entry['filters']['q'] );
+			}
+		}
+		unset( $entry );
 		update_option( self::LOG_OPTION, array_slice( $log, 0, self::LOG_KEEP ), false );
 	}
 

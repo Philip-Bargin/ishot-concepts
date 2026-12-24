@@ -130,11 +130,12 @@ final class PersonalData {
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}|WP_Error
 	 */
 	public function erase( string $email, int $page = 1 ): array|WP_Error { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WordPress eraser callback signature; every call restarts from the first erasable booking.
-		$email   = sanitize_email( $email );
-		$removed = 0;
-		$kept    = array();
-		$failed  = array();
-		$done    = true;
+		$email     = sanitize_email( $email );
+		$removed   = 0;
+		$enquiries = 0;
+		$kept      = array();
+		$failed    = array();
+		$done      = true;
 
 		if ( '' !== $email ) {
 			$now   = gmdate( 'Y-m-d H:i:s' );
@@ -146,11 +147,13 @@ final class PersonalData {
 				$ids       = $this->erasable( $email, $user_id, $now );
 			} catch ( RuntimeException $e ) {
 				do_action( 'ishot_booking_erasure_failed', 0, $e );
-				return self::failure( 0, array(), array() );
+				return self::failure( 0, $enquiries, array(), array(), true );
 			}
 
+			shuffle( $ids ); // bookings that stay locked must not use up the time of the same others on every run
 			$anonymiser = new Anonymiser( $this->db );
 			$give_up_at = microtime( true ) + self::SECONDS;
+			$done       = count( $ids ) < self::PAGE;
 			foreach ( $ids as $id ) {
 				if ( microtime( true ) >= $give_up_at ) {
 					$done = false; // a slow database: the rest goes to the next call
@@ -163,22 +166,28 @@ final class PersonalData {
 					do_action( 'ishot_booking_erasure_failed', $id, $e );
 				}
 			}
+			sort( $failed );
 
 			try {
-				$done = $done && count( $ids ) < self::PAGE;
-				$kept = $done || array() !== $failed ? $this->upcoming( $email, $user_id, $now ) : array(); // explained once, on the last call
+				if ( $done || array() !== $failed ) {
+					$kept = $this->upcoming( $email, $user_id, $now );
+				}
+				// Asked again after reading what is kept: a session cancelled or expired meanwhile is in neither list.
+				if ( $done && array() === $failed && array() !== $this->erasable( $email, $user_id, $now ) ) {
+					$done = false;
+					$kept = array(); // explained once, on the last call
+				}
 			} catch ( RuntimeException $e ) {
 				do_action( 'ishot_booking_erasure_failed', 0, $e );
-				return self::failure( $removed, array(), $failed );
+				return self::failure( $removed, $enquiries, array(), $failed, true );
 			}
 			if ( array() !== $failed ) {
-				return self::failure( $removed, array_column( $kept, 'id' ), $failed );
+				return self::failure( $removed, $enquiries, array_column( $kept, 'id' ), $failed, ! $done );
 			}
-			$removed += $enquiries;
 		}
 
 		return array(
-			'items_removed'  => $removed > 0,
+			'items_removed'  => $removed + $enquiries > 0,
 			'items_retained' => array() !== $kept,
 			'messages'       => array_map(
 				static fn( array $row ): string => sprintf(
@@ -196,8 +205,9 @@ final class PersonalData {
 	/**
 	 * @param int[] $retained Upcoming bookings kept on purpose.
 	 * @param int[] $failed   Bookings that could not be erased (empty: the failure came before or after them).
+	 * @param bool  $unfinished Whether there may be more bookings that were not reached.
 	 */
-	private static function failure( int $removed, array $retained, array $failed ): WP_Error {
+	private static function failure( int $removed, int $enquiries, array $retained, array $failed, bool $unfinished ): WP_Error {
 		$message = array() === $failed
 			? __( 'The studio bookings could not be erased completely because of a database problem.', 'ishot-booking' )
 			: sprintf(
@@ -209,9 +219,11 @@ final class PersonalData {
 			'ishot_erasure_failed',
 			$message . ' ' . __( 'The request stays open. Please run the erasure again.', 'ishot-booking' ),
 			array(
-				'removed'  => $removed,
-				'retained' => $retained,
-				'failed'   => $failed,
+				'removed'    => $removed,
+				'enquiries'  => $enquiries,
+				'retained'   => $retained,
+				'failed'     => $failed,
+				'unfinished' => $unfinished,
 			)
 		);
 	}

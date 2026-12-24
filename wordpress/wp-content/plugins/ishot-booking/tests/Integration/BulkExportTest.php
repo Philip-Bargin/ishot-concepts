@@ -212,4 +212,15 @@ final class BulkExportTest extends WP_UnitTestCase {
 		$this->assertSame( $this->users['ishot_manager'], $log[0]['user'] );
 		$this->assertSame( 1, $log[0]['rows'] );
 	}
+
+	/** Staff search by name or email: that text is personal data no erasure would find in an option. */
+	public function test_the_export_log_never_keeps_what_was_searched_for(): void {
+		update_option( CsvExport::LOG_OPTION, array( array( 'user' => 1, 'at' => '2026-01-01 00:00:00', 'rows' => 1, 'filters' => array( 'q' => 'old@example.com' ) ) ) );
+		CsvExport::log( array(), array( 'when' => 'all', 'q' => 'ada@example.com' ) );
+
+		$log = get_option( CsvExport::LOG_OPTION );
+		$this->assertStringNotContainsString( '@example.com', (string) wp_json_encode( $log ) );
+		$this->assertTrue( $log[0]['filters']['searched'] );
+		$this->assertTrue( $log[1]['filters']['searched'] );
+	}
 }

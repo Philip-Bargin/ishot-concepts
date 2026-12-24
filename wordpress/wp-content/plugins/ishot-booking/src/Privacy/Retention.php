@@ -6,6 +6,7 @@ use DateTimeZone;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Notifications\Queue;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Persistence\Transaction;
 use IShot\Booking\Settings;
 use RuntimeException;
 use wpdb;
@@ -59,9 +60,13 @@ final class Retention {
 		} catch ( RuntimeException $e ) {
 			do_action( 'ishot_booking_erasure_failed', 0, $e );
 		}
-		$ids = $this->db->get_col(
-			$this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' ORDER BY id LIMIT %d", $cutoff, self::BATCH ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		);
+		$txn = new Transaction( $this->db );
+		try {
+			$ids = $txn->run( fn(): array => $txn->read( fn() => $this->db->get_col( $this->due( $cutoff ) ), 'find the bookings' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( RuntimeException $e ) {
+			do_action( 'ishot_booking_erasure_failed', 0, $e );
+			return 0;
+		}
 
 		$anonymiser = new Anonymiser( $this->db );
 		$done       = 0;
@@ -76,5 +81,9 @@ final class Retention {
 			as_enqueue_async_action( self::HOOK, array(), Queue::GROUP, true ); // more to do: continue soon
 		}
 		return $done;
+	}
+
+	private function due( string $cutoff_utc ): string {
+		return $this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' ORDER BY id LIMIT %d", $cutoff_utc, self::BATCH ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 }

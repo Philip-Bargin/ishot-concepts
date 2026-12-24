@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Tests\Integration;
 
+use IShot\Booking\Admin\ErasureNotice;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\ManageLinks;
@@ -34,6 +35,8 @@ final class ErasureFailureTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		wp_set_current_user( 0 );
+		delete_option( ErasureNotice::OPTION );
 		$this->db = null; // PHPUnit keeps test objects alive; see DeadlockRetryTest
 		delete_option( 'ishot_booking_settings' );
 		DeadlockingWpdb::settle();
@@ -147,6 +150,7 @@ final class ErasureFailureTest extends TestCase {
 		$bad      = $this->pastBooking( '2025-03-10 10:00:00' );
 		$good     = $this->pastBooking( '2025-03-11 10:00:00' );
 		$upcoming = $this->bookingAt( gmdate( 'Y-m-d H:00:00', time() + 10 * DAY_IN_SECONDS ) );
+		$this->enquiry();
 		$failed   = array();
 		$listen   = static function ( int $id ) use ( &$failed ): void {
 			$failed[] = $id;
@@ -161,9 +165,11 @@ final class ErasureFailureTest extends TestCase {
 		$this->assertStringContainsString( "#{$bad}", $result->get_error_message() );
 		$this->assertSame(
 			array(
-				'removed'  => 1,
-				'retained' => array( $upcoming ),
-				'failed'   => array( $bad ),
+				'removed'    => 1,
+				'enquiries'  => 1,
+				'retained'   => array( $upcoming ),
+				'failed'     => array( $bad ),
+				'unfinished' => false,
 			),
 			$result->get_error_data()
 		);
@@ -214,6 +220,73 @@ final class ErasureFailureTest extends TestCase {
 		$this->assertTrue( $result['items_retained'] );
 		$this->assertTrue( $result['done'] );
 		$this->assertCount( 128, $result['messages'] );
+	}
+
+	/** A session cancelled (or expired) while the erasure runs is erased too, not lost between "erase" and "keep". */
+	public function test_a_booking_released_during_the_erasure_is_not_missed(): void {
+		$upcoming              = $this->bookingAt( gmdate( 'Y-m-d H:00:00', time() + 10 * DAY_IN_SECONDS ) );
+		$this->db->after_query = array(
+			'/^\s*SELECT id FROM `?\w*ishot_bookings\b/i',
+			1,
+			fn() => $this->repo->transition( $upcoming, BookingStatus::Cancelled, 1, 1 ),
+		);
+		$eraser = new PersonalData( $this->db );
+
+		$first = $eraser->erase( self::EMAIL );
+		$this->assertFalse( $first['done'], 'WordPress must call again' );
+		$second = $eraser->erase( self::EMAIL, 2 );
+
+		$this->assertSame( array( true, false, true ), array( $second['items_removed'], $second['items_retained'], $second['done'] ) );
+		self::assertErased();
+	}
+
+	/** WordPress shows only "An error occurred" for a failed erasure, so the plugin tells the admin which bookings. */
+	public function test_a_failed_erasure_stays_visible_to_admins_until_it_worked(): void {
+		$bad  = $this->pastBooking();
+		$user = self::admin();
+		ErasureNotice::record( $bad );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( '', self::notice(), 'only for people who may erase data' );
+		wp_set_current_user( $user );
+		$this->assertStringContainsString( "#{$bad}", self::notice() );
+		$this->assertStringNotContainsString( self::EMAIL, (string) wp_json_encode( get_option( ErasureNotice::OPTION ) ) );
+
+		( new PersonalData() )->erase( self::EMAIL );
+		$this->assertSame( '', self::notice() );
+		$this->assertFalse( get_option( ErasureNotice::OPTION ) );
+	}
+
+	public function test_a_failure_is_recorded_for_the_notice(): void {
+		$bad                    = $this->pastBooking();
+		$this->db->fail_pattern = '/^\s*DELETE FROM `?\w*ishot_notifications\b/i';
+		( new PersonalData( $this->db ) )->erase( self::EMAIL );
+		$this->assertSame( array( $bad ), array_keys( get_option( ErasureNotice::OPTION ) ) );
+	}
+
+	private static function admin(): int {
+		$id = username_exists( 'erasure-admin' );
+		return $id ? $id : wp_insert_user(
+			array(
+				'user_login' => 'erasure-admin',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+	}
+
+	private static function notice(): string {
+		ob_start();
+		ErasureNotice::show();
+		return (string) ob_get_clean();
+	}
+
+	public function test_a_failed_retention_query_is_reported(): void {
+		Settings::update( array( 'retention_months' => 1 ) );
+		$this->pastBooking();
+		$this->db->fail_pattern = '/^\s*SELECT id FROM `?\w*ishot_bookings\b/i';
+		$this->assertSame( 0, ( new Retention( $this->db ) )->purge( new \DateTimeImmutable( 'now' ) ) );
+		$this->assertSame( array( 0 ), array_keys( get_option( ErasureNotice::OPTION ) ) );
 	}
 
 	/** Several pages: "done" only on the last, and kept bookings are explained once. */
