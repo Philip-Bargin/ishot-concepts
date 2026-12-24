@@ -12,7 +12,7 @@ The backend for all of it is built and tested; this is the contract the front en
 | Prices | `GET /services` | `price_from` and `deposit_amount` are `null` when the studio has not entered them: say the studio will confirm the price. Never show 0. |
 | Calendar | `GET /availability/month?service=&month=YYYY-MM` | `{month, today, first_month, last_month, open}`. Enable only the days in `open`; keep the month buttons between `first_month` and `last_month`. Advisory, like the times. |
 | Times | `GET /availability?service=&date=YYYY-MM-DD` | Advisory only; the server re-checks on submit. |
-| Reading too fast | 429 `ishot_rate_limited` | The calendar and times share 120 requests per 10 minutes per address. Don't fetch months or days nobody asked for; reuse a month already fetched while the person goes back and forth, and refresh it after a clash. |
+| Reading too fast | 429 `ishot_rate_limited` | The calendar and times share 120 requests per 10 minutes per address, counted from the first one (the allowance is whole again 10 minutes after it, however much was asked in between). Don't fetch months or days nobody asked for; reuse a month already fetched while the person goes back and forth, and refresh it after a clash. |
 | Submit | `POST /bookings` | Send an `Idempotency-Key` header (8-64 `[A-Za-z0-9_-]`) so a double click can't book twice. Include the hidden honeypot field `website`, left empty. `consent: true` is required. |
 | Account option | `create_account: true` | Offered to guests only. The response's `account` is `check_email` or `not_created`; show the same neutral text for both (for example "If you don't have an account yet, check your email to set a password"). Never say "an account already exists". |
 | Clash | 409 `ishot_slot_taken` | Show `data.alternatives` (ISO times) as one-tap choices, as the prototype does. |
@@ -26,12 +26,14 @@ The backend for all of it is built and tested; this is the contract the front en
 - **Lists:** `upcoming` is what is still going to happen (a session in progress included); `past` is everything else, cancelled and lapsed requests included. Don't sort or filter again in the browser.
 - **Each item** has `id` and the same fields as `GET /manage` (section 3).
 - **Pagination:** read `X-WP-Total` and `X-WP-TotalPages`; `per_page` is at most 50.
-- **401:** show sign-in. **403:** the account isn't a client account.
+- **401:** show sign-in. **403 has two meanings; tell them apart by `code`:**
+  - `rest_forbidden`: the account isn't a client account (staff, for example). Say so.
+  - `rest_cookie_invalid_nonce`: the page has been open too long, or came from a cache, and its nonce is out of date. The account is fine: ask the person to reload the page (they may have to sign in again). Never say it isn't a client account. WordPress answers this before the plugin runs, on every `ishot/v1` route that is sent an old `X-WP-Nonce`, public ones included.
 - **Explain the guest-booking rule:** guest bookings made under the same email appear once the client has set a password from an email link. That's how ownership of the address is proved, so the page should say so.
 - **Open and change a booking:** `GET /me/bookings/{id}` and `PATCH /me/bookings/{id}`, same body, rules and errors as `/manage` (section 3), with the `X-WP-Nonce` header.
   - 404 `ishot_not_found`: not this client's booking, or it doesn't exist (the answer never says which).
   - 409 has two meanings: `ishot_slot_taken` (show `data.alternatives`) and `ishot_stale` (it was changed elsewhere: load it again, then let the person decide).
-  - 429: 30 requests per 10 minutes per address. Whatever the error, the original booking and its time are kept.
+  - 429: 30 requests per 10 minutes per signed-in client, whatever address they use. Whatever the error, the original booking and its time are kept.
 
 ## 3. Manage-booking page (`/manage-booking/`)
 
@@ -58,10 +60,10 @@ The backend for all of it is built and tested; this is the contract the front en
 
 ## 4. Contact form (`/contact`)
 
-- `POST /contact` with `name`, `email`, `phone` (optional), `enquiry` (optional), `date` (optional, `YYYY-MM-DD`), `message` (required, 10-2000), `consent: true`, and the hidden honeypot `website`.
+- `POST /contact` with `name`, `email`, `phone` (optional), `enquiry` (optional), `date` (optional, `YYYY-MM-DD`, today or later in studio time), `message` (required, 10-2000), `consent: true`, and the hidden honeypot `website`.
 - **Difference from the prototype (owner decision Q-3, 2026-12-24):** the prototype's message was optional; here it is required, at least 10 characters not counting blank space at either end. Check it in the form as well, with an inline error.
-- Send an `Idempotency-Key` header, one per message: keep it for "Try again", and make a new one when the person changes anything. With a re-used key the first message is kept and a changed one is **not** stored, although the answer is 202.
-- **202:** show "Thanks, we'll reply by email". **400:** show the field errors (`data.params`). **503** (`ishot_not_saved`, or any other 503): "We could not save your message", keep the form filled in, and offer "Try again" with the same key. **429:** "Please wait a little and try again, or email us".
+- Send an `Idempotency-Key` header, one per message: keep it for "Try again", and make a new one when the person changes any field. The same key with the same content is stored once and answers 202; the same key with changed content stores nothing and answers 409.
+- **202:** show "Thanks, we'll reply by email". **400:** show the field errors (`data.params`). **503** (`ishot_not_saved`, or any other 503): "We could not save your message", keep the form filled in, and offer "Try again" with the same key. **409** `ishot_key_reused`: an earlier version of this message was already received and this one was **not** stored; keep the form filled in and send it with a new key (never show it as sent). **429:** "Please wait a little and try again, or email us".
 - Remove the Web3Forms code and `VITE_WEB3FORMS_ACCESS_KEY` from the theme port; WordPress handles delivery and retries.
 
 ## 5. Page cache and security plugins (from plan §2.6)

@@ -325,4 +325,19 @@ final class MyBookingChangeTest extends TestCase {
 		$this->assertSame( 'requested', $this->repo->find( $id )['status'] );
 		$this->assertSame( 200, self::call( 'GET', '/manage', array(), array(), self::TOKEN )->get_status(), 'not shared with the emailed link' );
 	}
+
+	/** Clients behind one mobile-carrier address must not use up each other's allowance. */
+	public function test_the_limit_belongs_to_the_client_not_the_address(): void {
+		add_filter( 'ishot_booking_my_booking_rate_limit', static fn() => 1 );
+		$id = $this->mine();
+		$this->actAs( 'ishot_client' );
+		$this->assertSame( 200, self::call( 'GET', "/me/bookings/{$id}" )->get_status() );
+
+		$this->actAs( 'other' );
+		$this->assertSame( 404, self::call( 'GET', "/me/bookings/{$id}" )->get_status(), 'another client at the same address' );
+
+		$this->actAs( 'ishot_client' );
+		$_SERVER['REMOTE_ADDR'] = '2001:db8:1::1';
+		$this->assertSame( 429, self::call( 'GET', "/me/bookings/{$id}" )->get_status(), 'the same client at another address' );
+	}
 }

@@ -5,7 +5,7 @@
  * Usage: php client-race.php <mode> <start-at-unix-float> [args]
  *   seed <n>                    empty the tables, make a client with <n> bookings on different days; print JSON
  *   move <user> <id> <start>    PATCH /me/bookings/<id> as that client; print "<http status>[ <code>]"
- *   contact                     POST /contact with one shared Idempotency-Key; print the same
+ *   contact [message]           POST /contact with one shared Idempotency-Key; print the same
  *   audit                       print JSON: each booking's start, version, locked units and moves
  *   enquiries                   print how many enquiries are stored
  */
@@ -95,7 +95,7 @@ if ( 'move' === $mode ) {
 } else {
 	$request = new WP_REST_Request( 'POST', '/ishot/v1/contact' );
 	$request->set_header( 'Idempotency-Key', 'one-form-sent-twice' );
-	$body = array( 'name' => 'Ama', 'email' => 'ama@example.com', 'message' => 'The same message, sent twice.', 'consent' => true );
+	$body = array( 'name' => 'Ama', 'email' => 'ama@example.com', 'message' => '' !== $a ? $a : 'The same message, sent twice.', 'consent' => true );
 }
 $request->set_header( 'content-type', 'application/json' );
 $request->set_body( wp_json_encode( $body ) );

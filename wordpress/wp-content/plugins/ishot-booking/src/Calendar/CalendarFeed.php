@@ -7,6 +7,7 @@ use IShot\Booking\Admin\View;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Rest\Format;
 use IShot\Booking\Rest\RateLimiter;
 use IShot\Booking\Settings;
 use WP_Error;
@@ -56,7 +57,7 @@ final class CalendarFeed {
 				'args'                => array(
 					'key' => array(
 						'type'    => 'string',
-						'pattern' => '^[0-9a-f]{64}$',
+						'pattern' => '^[0-9a-f]{64}' . Format::END,
 					),
 				),
 			)

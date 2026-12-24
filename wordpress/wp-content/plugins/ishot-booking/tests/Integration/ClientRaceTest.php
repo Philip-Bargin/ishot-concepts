@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Tests\Integration;
 
+use IShot\Booking\Contact\Enquiries;
+use IShot\Booking\Persistence\Schema;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -15,10 +17,21 @@ final class ClientRaceTest extends TestCase {
 		DeadlockingWpdb::settle(); // the children need this connection's locks and writes out of the way
 	}
 
+	/** The children commit, so everything they stored is removed here. */
 	protected function tearDown(): void {
+		global $wpdb;
+		DeadlockingWpdb::settle();
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		wp_delete_user( $this->user );
-		DeadlockingWpdb::settle();
+		foreach ( Schema::tables() as $table ) {
+			$wpdb->query( "TRUNCATE TABLE {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		wp_cache_flush(); // this process has not seen the children's options
+		delete_transient( 'ishot_rl_contact_' . md5( '' ) ); // the children have no address
+		delete_transient( 'ishot_rl_my_booking_' . md5( "user:{$this->user}" ) );
+		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( Enquiries::SEND_HOOK );
+		}
 	}
 
 	private static function start( string ...$args ): array {
@@ -98,6 +111,14 @@ final class ClientRaceTest extends TestCase {
 	public function test_one_contact_message_sent_twice_at_once_is_stored_once(): void {
 		$this->seed( 0 );
 		$this->assertSame( array( 202 => 6 ), self::race( 'contact', array_fill( 0, 6, array() ) ) );
+		$this->assertSame( '1', self::finish( self::start( 'enquiries', '0' ) ) );
+	}
+
+	public function test_two_messages_under_one_key_at_once_store_one_and_refuse_the_other(): void {
+		$this->seed( 0 );
+		$first  = array( 'The first of two different messages.' );
+		$second = array( 'The second of two different messages.' );
+		$this->assertEquals( array( 202 => 3, '409 ishot_key_reused' => 3 ), self::race( 'contact', array( $first, $second, $first, $second, $first, $second ) ) );
 		$this->assertSame( '1', self::finish( self::start( 'enquiries', '0' ) ) );
 	}
 }

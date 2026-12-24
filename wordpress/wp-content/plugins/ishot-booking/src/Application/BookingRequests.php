@@ -13,6 +13,7 @@ use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\SlotConflict;
+use IShot\Booking\Settings;
 
 /**
  * Client-facing booking use cases: what is free, and asking for a time.
@@ -34,6 +35,16 @@ final class BookingRequests {
 	) {
 		$this->availability = new Availability( $policy );
 		$this->expiry       = new HoldExpiry( $repo );
+	}
+
+	/** As the studio has set it up. */
+	public static function fromSettings(): self {
+		global $wpdb;
+		return new self(
+			new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ),
+			Settings::policy(),
+			Settings::int( 'hold_hours' )
+		);
 	}
 
 	/** Helps the scheduled sweep along, once per request and only a little (see HoldExpiry). Answers do not depend on it. */
@@ -98,9 +109,11 @@ final class BookingRequests {
 		}
 
 		// A repeated idempotency key returns the earlier booking, which carries the earlier token.
-		$stored = $this->repo->find( $id );
-		if ( null === $stored || ! hash_equals( (string) $stored['public_token_hash'], $hash ) ) {
-			return RequestOutcome::replayed( $id );
+		if ( null !== $idempotency_key ) {
+			$stored = $this->repo->find( $id );
+			if ( null === $stored || ! hash_equals( (string) $stored['public_token_hash'], $hash ) ) {
+				return RequestOutcome::replayed( $id );
+			}
 		}
 		return RequestOutcome::created( $id, $token );
 	}
@@ -144,8 +157,9 @@ final class BookingRequests {
 		$last   = $first->modify( 'last day of this month' );
 		$locked = $this->lockedAround( $first, $last, $now );
 		$open   = array();
-		for ( $day = $first; $day <= $last; $day = $day->modify( '+1 day' ) ) {
-			$date = $day->format( 'Y-m-d' );
+		// By day number, not by adding days to a moment: in some zones the clock skips a midnight.
+		foreach ( range( 1, (int) $last->format( 'j' ) ) as $number ) {
+			$date = sprintf( '%s-%02d', $month, $number );
 			if ( array() !== $this->freeStarts( $service, $date, $locked, $now ) ) {
 				$open[] = $date;
 			}

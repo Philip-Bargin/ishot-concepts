@@ -7,9 +7,15 @@ use DateTimeZone;
 /** Date handling shared by the REST controllers. Storage is UTC; the API speaks studio time. */
 final class Format {
 
-	public const DATE_PATTERN     = '^\d{4}-\d{2}-\d{2}$';
-	public const MONTH_PATTERN    = '^\d{4}-(0[1-9]|1[0-2])$';
-	public const DATETIME_PATTERN = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$';
+	/**
+	 * Ends every schema pattern. PCRE's $ alone also matches before a final newline, and WordPress
+	 * adds no D modifier; \z would not be valid in the JSON schema the API publishes.
+	 */
+	public const END = '$(?!\n)';
+
+	public const DATE_PATTERN     = '^\d{4}-\d{2}-\d{2}' . self::END;
+	public const MONTH_PATTERN    = '^\d{4}-(0[1-9]|1[0-2])' . self::END;
+	public const DATETIME_PATTERN = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}' . self::END;
 
 	/** A client-made key that makes sending the same form twice safe. */
 	public const IDEMPOTENCY_KEY = '/^[A-Za-z0-9_-]{8,64}$/D';

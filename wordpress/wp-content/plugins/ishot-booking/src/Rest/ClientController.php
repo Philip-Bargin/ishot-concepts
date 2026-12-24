@@ -112,7 +112,7 @@ final class ClientController {
 			return $limited;
 		}
 		$now      = new DateTimeImmutable( 'now' );
-		$bookings = ClientChange::bookings();
+		$bookings = ClientBookings::fromSettings();
 		return self::respond( $bookings->find( $token, $now ), $bookings, $now );
 	}
 
@@ -122,7 +122,7 @@ final class ClientController {
 			return $limited;
 		}
 		$now      = new DateTimeImmutable( 'now' );
-		$bookings = ClientChange::bookings();
+		$bookings = ClientBookings::fromSettings();
 		$row      = $bookings->find( $token, $now );
 		if ( null === $row ) {
 			return self::notFound();

@@ -2,6 +2,8 @@
 namespace IShot\Booking\Rest;
 
 use IShot\Booking\Contact\Enquiries;
+use IShot\Booking\Contact\KeyReused;
+use IShot\Booking\Persistence\DbError;
 use RuntimeException;
 use WP_Error;
 use WP_REST_Request;
@@ -23,10 +25,15 @@ final class ContactController {
 			'required'          => $required,
 			'sanitize_callback' => $sanitize,
 			// A custom sanitizer otherwise skips schema checks. The cleaned text is checked as well:
-			// ten spaces are not a message.
-			'validate_callback' => static function ( $value, WP_REST_Request $request, string $param ) use ( $sanitize ): bool|WP_Error {
+			// ten spaces are not a message. It may be longer than what was typed ("<" becomes "&lt;"),
+			// which only matters for the short fields: their columns are exactly that long.
+			'validate_callback' => static function ( $value, WP_REST_Request $request, string $param ) use ( $sanitize, $max ): bool|WP_Error {
 				$valid = rest_validate_request_arg( $value, $request, $param );
-				return true === $valid ? rest_validate_request_arg( $sanitize( (string) $value ), $request, $param ) : $valid;
+				if ( true !== $valid ) {
+					return $valid;
+				}
+				$cleaned = $sanitize( (string) $value );
+				return rest_validate_request_arg( 'sanitize_textarea_field' === $sanitize ? mb_substr( $cleaned, 0, $max ) : $cleaned, $request, $param );
 			},
 		) + ( $required ? array() : array( 'default' => '' ) );
 
@@ -48,12 +55,18 @@ final class ContactController {
 					'phone'   => $text( 0, 30, false ),
 					'enquiry' => $text( 0, 100, false ),
 					'date'    => array(
-						'description'       => 'The day the person would like, YYYY-MM-DD.',
+						'description'       => 'The day the person would like, YYYY-MM-DD, today or later in studio time.',
 						'type'              => 'string',
 						'default'           => '',
-						'validate_callback' => static fn( $value ): bool|WP_Error => '' === $value || ( is_string( $value ) && null !== Format::localDate( $value ) )
-							? true
-							: new WP_Error( 'rest_invalid_param', __( 'Enter a valid date.', 'ishot-booking' ) ),
+						'validate_callback' => static function ( $value ): bool|WP_Error {
+							if ( '' === $value ) {
+								return true;
+							}
+							if ( ! is_string( $value ) || null === Format::localDate( $value ) ) {
+								return new WP_Error( 'rest_invalid_param', __( 'Enter a valid date.', 'ishot-booking' ) );
+							}
+							return $value >= wp_date( 'Y-m-d' ) ? true : new WP_Error( 'rest_invalid_param', __( 'Choose today or a later day.', 'ishot-booking' ) );
+						},
 					),
 					'message' => $text( 10, 2000, true, 'sanitize_textarea_field' ),
 					'consent' => array(
@@ -101,7 +114,11 @@ final class ContactController {
 					'idempotency_key' => $key,
 				)
 			);
+		} catch ( KeyReused $e ) {
+			return new WP_Error( 'ishot_key_reused', __( 'Your message has changed since it was first sent. Please send it again.', 'ishot-booking' ), array( 'status' => 409 ) );
 		} catch ( RuntimeException $e ) {
+			$cause = DbError::describe( $e );
+			error_log( "iShot Booking: an enquiry could not be saved. Cause: {$cause}. The person was asked to try again or to email the studio." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational: the studio has no other sign of it.
 			do_action( 'ishot_booking_enquiry_not_saved', $e );
 			return new WP_Error( 'ishot_not_saved', __( 'We could not save your message. Please try again in a moment, or email us directly.', 'ishot-booking' ), array( 'status' => 503 ) );
 		}

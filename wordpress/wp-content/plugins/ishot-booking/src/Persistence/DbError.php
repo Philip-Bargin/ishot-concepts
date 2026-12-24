@@ -30,7 +30,20 @@ final class DbError {
 		return self::DUPLICATE_KEY === self::errno( $db ) || str_contains( (string) $db->last_error, 'Duplicate entry' );
 	}
 
-	private static function errno( wpdb $db ): int {
+	/**
+	 * What went wrong, fit for a log: the kinds of error and MySQL's number, never the message, which
+	 * can quote a client's data.
+	 */
+	public static function describe( ?Throwable $why ): string {
+		if ( null === $why ) {
+			return 'unknown';
+		}
+		$kinds = implode( ' < ', array_map( 'get_class', array_filter( array( $why, $why->getPrevious() ) ) ) );
+		return 0 === $why->getCode() ? $kinds : "{$kinds} (database error {$why->getCode()})";
+	}
+
+	/** MySQL's number for the error of the last statement; 0 when there is none or it is not known. */
+	public static function errno( wpdb $db ): int {
 		try {
 			$dbh = $db->dbh; // @phpstan-ignore property.protected (wpdb exposes it through __get)
 			return $dbh instanceof \mysqli ? (int) $dbh->errno : 0;

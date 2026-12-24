@@ -2,14 +2,11 @@
 namespace IShot\Booking\Rest;
 
 use DateTimeImmutable;
-use IShot\Booking\Application\BookingRequests;
 use IShot\Booking\Application\ChangeRefused;
 use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Application\RequestOutcome;
-use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\StaleBooking;
-use IShot\Booking\Settings;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -34,18 +31,6 @@ final class ClientChange {
 				'type'        => 'string',
 				'pattern'     => Format::DATETIME_PATTERN,
 			),
-		);
-	}
-
-	public static function bookings(): ClientBookings {
-		global $wpdb;
-		$repo   = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
-		$policy = Settings::policy();
-		return new ClientBookings(
-			$repo,
-			new BookingRequests( $repo, $policy, Settings::int( 'hold_hours' ) ),
-			$policy,
-			Settings::int( 'cancel_cutoff_hours' )
 		);
 	}
 

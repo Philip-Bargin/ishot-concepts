@@ -27,7 +27,11 @@ final class PaymentsTest extends WP_UnitTestCase {
 	}
 
 	private function depositEmailText( int $id ): string {
-		$rows = array_filter( ( new Outbox() )->forBooking( $id ), static fn( array $r ) => 'deposit_requested' === $r['template'] );
+		return $this->emailText( $id, 'deposit_requested' );
+	}
+
+	private function emailText( int $id, string $template ): string {
+		$rows = array_filter( ( new Outbox() )->forBooking( $id ), static fn( array $r ) => $template === $r['template'] );
 		return ( new Renderer() )->render( reset( $rows ), new DateTimeImmutable( '2026-12-01 08:00:00' ) )->text;
 	}
 
@@ -107,5 +111,18 @@ final class PaymentsTest extends WP_UnitTestCase {
 		$text = $this->depositEmailText( $id );
 		$this->assertStringNotContainsString( '0.00', $text );
 		$this->assertStringContainsString( 'please pay a deposit of (amount to be confirmed by the studio).', $text );
+	}
+
+	/** @dataProvider noAmount */
+	public function test_a_received_deposit_without_an_amount_is_still_acknowledged( array $args ): void {
+		$id      = $this->bookingAt( '2026-12-14 10:00:00' );
+		$actions = new StaffActions( $this->repo );
+		$actions->perform( $id, 'request_deposit', 1, 1, $args );
+		$actions->perform( $id, 'deposit_received', 2, 1, array( 'reference' => 'cash' ) );
+
+		$text = $this->emailText( $id, 'confirmed' );
+		$this->assertStringContainsString( 'Your deposit has been received. Thank you.', $text );
+		$this->assertStringNotContainsString( '0.00', $text );
+		$this->assertStringNotContainsString( 'to be confirmed by the studio', $text );
 	}
 }

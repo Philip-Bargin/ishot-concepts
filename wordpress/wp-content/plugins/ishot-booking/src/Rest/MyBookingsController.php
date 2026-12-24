@@ -82,7 +82,7 @@ final class MyBookingsController {
 		$user_id  = get_current_user_id();
 		$per_page = (int) $request['per_page'];
 		$now      = new DateTimeImmutable( 'now' );
-		$bookings = ClientChange::bookings();
+		$bookings = ClientBookings::fromSettings();
 		$result   = $bookings->listOwned( $user_id, ClientAccounts::verifiedEmail( $user_id ), (string) $request['when'], $per_page, (int) $request['page'], $now );
 
 		$response = self::response( array_map( static fn( array $row ): array => self::item( $row, $bookings, $now ), $result['rows'] ) );
@@ -92,7 +92,7 @@ final class MyBookingsController {
 	}
 
 	public function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return self::limited() ?? self::respond( $request, ClientChange::bookings(), new DateTimeImmutable( 'now' ) );
+		return self::limited() ?? self::respond( $request, ClientBookings::fromSettings(), new DateTimeImmutable( 'now' ) );
 	}
 
 	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -101,7 +101,7 @@ final class MyBookingsController {
 			return $limited;
 		}
 		$now      = new DateTimeImmutable( 'now' );
-		$bookings = ClientChange::bookings();
+		$bookings = ClientBookings::fromSettings();
 		$row      = self::owned( $request, $bookings, $now );
 		if ( null === $row ) {
 			return self::notFound();
@@ -136,9 +136,10 @@ final class MyBookingsController {
 		return $response;
 	}
 
+	/** Per account, not per address: clients behind one mobile-carrier address would share it. */
 	private static function limited(): ?WP_Error {
 		$limiter = new RateLimiter( 'my_booking', (int) apply_filters( 'ishot_booking_my_booking_rate_limit', 30 ), 10 * MINUTE_IN_SECONDS );
-		return $limiter->hit() ? null : RateLimiter::error();
+		return $limiter->hit( 'user:' . get_current_user_id() ) ? null : RateLimiter::error();
 	}
 
 	private static function notFound(): WP_Error {

@@ -7,6 +7,7 @@ use IShot\Booking\Application\BookingRequests;
 use IShot\Booking\Application\RequestOutcome;
 use IShot\Booking\Catalog\Service;
 use IShot\Booking\Catalog\ServiceCatalog;
+use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
@@ -155,15 +156,6 @@ final class PublicController {
 		);
 	}
 
-	private function requests(): BookingRequests {
-		global $wpdb;
-		return new BookingRequests(
-			new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ),
-			Settings::policy(),
-			Settings::int( 'hold_hours' )
-		);
-	}
-
 	private static function now(): DateTimeImmutable {
 		return new DateTimeImmutable( 'now', wp_timezone() );
 	}
@@ -195,7 +187,7 @@ final class PublicController {
 
 		$now      = self::now();
 		$month    = (string) $request['month'];
-		$requests = $this->requests();
+		$requests = BookingRequests::fromSettings();
 		$response = new WP_REST_Response(
 			array( 'month' => $month ) + $requests->bookingWindow( $now ) + array( 'open' => $requests->openDays( $service, $month, $now ) )
 		);
@@ -220,7 +212,7 @@ final class PublicController {
 		$response = new WP_REST_Response(
 			array(
 				'date'  => $date,
-				'times' => $this->requests()->startTimes( $service, $date, self::now() ),
+				'times' => BookingRequests::fromSettings()->startTimes( $service, $date, self::now() ),
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );
@@ -253,7 +245,7 @@ final class PublicController {
 			return self::unknownService();
 		}
 
-		$requests = $this->requests();
+		$requests = BookingRequests::fromSettings();
 		try {
 			$outcome = $requests->submit(
 				$service,
@@ -282,8 +274,12 @@ final class PublicController {
 					'alternatives' => array_map( array( Format::class, 'iso' ), $outcome->alternatives ),
 				)
 			),
-			RequestOutcome::REPLAYED => new WP_REST_Response( $this->summary( $outcome->booking_id ) + array( 'replayed' => true ), 200 ),
-			default                  => new WP_REST_Response( $this->summary( $outcome->booking_id ) + array( 'token' => $outcome->token ) + $this->account( $outcome->booking_id, $request ), 201 ),
+			RequestOutcome::REPLAYED => $this->replayed( $outcome->booking_id ),
+			default                  => new WP_REST_Response(
+				( $this->summary( $outcome->booking_id ) ?? self::asRequested( $outcome->booking_id, $service, $start ) )
+					+ array( 'token' => $outcome->token ) + $this->account( $outcome->booking_id, $request ),
+				201
+			),
 		};
 	}
 
@@ -313,11 +309,35 @@ final class PublicController {
 		return array( 'account' => $result['status'] );
 	}
 
-	/** @return array<string, string> */
-	private function summary( int $booking_id ): array {
+	/** An earlier booking that cannot be read right now is "busy": sending the request again is safe. */
+	private function replayed( int $booking_id ): WP_REST_Response {
+		$summary = $this->summary( $booking_id );
+		return null === $summary ? BusyError::create() : new WP_REST_Response( $summary + array( 'replayed' => true ), 200 );
+	}
+
+	/**
+	 * The summary of a booking saved a moment ago, from the request itself. For when it cannot be
+	 * read back: the token in the answer exists nowhere else, so this must not fail.
+	 *
+	 * @return array<string, string|null>
+	 */
+	private static function asRequested( int $booking_id, Service $service, DateTimeImmutable $start ): array {
+		return array(
+			'reference' => Renderer::reference( $booking_id ),
+			'status'    => BookingStatus::Requested->value,
+			'start'     => Format::iso( $start ),
+			'end'       => Format::iso( $start->modify( "+{$service->duration_min} minutes" ) ),
+		);
+	}
+
+	/** @return array<string, string|null>|null Null when the booking could not be read. */
+	private function summary( int $booking_id ): ?array {
 		global $wpdb;
 		$row = ( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ) )->find( $booking_id );
-		$row = $this->requests()->current( $row, self::now() ); // a replayed request's hold may have lapsed
+		if ( null === $row ) {
+			return null;
+		}
+		$row = BookingRequests::fromSettings()->current( $row, self::now() ); // a replayed request's hold may have lapsed
 		return array(
 			'reference' => Renderer::reference( $booking_id ),
 			'status'    => (string) $row['status'],

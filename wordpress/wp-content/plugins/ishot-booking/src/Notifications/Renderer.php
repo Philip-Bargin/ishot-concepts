@@ -119,9 +119,11 @@ final class Renderer {
 		if ( in_array( $template, array( 'deposit_requested', 'deposit_reminder' ), true ) ) {
 			$out[] = Payments::active()->instructions( $snap );
 		}
-		if ( 'confirmed' === $template && 'received' === $snap['deposit_status'] && self::hasAmount( $snap ) ) {
-			/* translators: %s: deposit amount */
-			$out[] = sprintf( __( 'Your deposit of %s has been received. Thank you.', 'ishot-booking' ), $values['{deposit_amount}'] );
+		if ( 'confirmed' === $template && 'received' === $snap['deposit_status'] ) {
+			$out[] = self::hasAmount( $snap )
+				/* translators: %s: deposit amount */
+				? sprintf( __( 'Your deposit of %s has been received. Thank you.', 'ishot-booking' ), $values['{deposit_amount}'] )
+				: __( 'Your deposit has been received. Thank you.', 'ishot-booking' );
 		}
 		if ( 'rescheduled' === $template && Ics::REQUEST === $method ) {
 			$out[] = __( 'An updated calendar invitation is attached; opening it moves the session in your calendar.', 'ishot-booking' );

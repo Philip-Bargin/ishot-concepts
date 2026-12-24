@@ -13,6 +13,7 @@ use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
+use IShot\Booking\Settings;
 
 /**
  * What a client can do with their own bookings, found by a manage-booking link (its token is the
@@ -30,6 +31,17 @@ final class ClientBookings {
 		private readonly BookingPolicy $policy,
 		private readonly int $cutoff_hours
 	) {}
+
+	/** As the studio has set it up. */
+	public static function fromSettings(): self {
+		global $wpdb;
+		return new self(
+			new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ),
+			BookingRequests::fromSettings(),
+			Settings::policy(),
+			Settings::int( 'cancel_cutoff_hours' )
+		);
+	}
 
 	private static function utc( string $value ): DateTimeImmutable {
 		return new DateTimeImmutable( $value, new DateTimeZone( 'UTC' ) );

@@ -2,6 +2,7 @@
 namespace IShot\Booking\Content;
 
 use IShot\Booking\Catalog\ServiceCatalog;
+use IShot\Booking\Rest\Format;
 use WP_Post;
 
 /**
@@ -121,7 +122,7 @@ final class ContentTypes {
 				'show_in_rest'  => array(
 					'schema' => array(
 						'type'    => 'string',
-						'pattern' => '^(\d{1,3}% \d{1,3}%)?$',
+						'pattern' => '^(\d{1,3}% \d{1,3}%)?' . Format::END,
 					),
 				),
 				'auth_callback' => static fn( $allowed, $key, $id ) => current_user_can( 'edit_post', (int) $id ),

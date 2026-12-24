@@ -2,6 +2,7 @@
 namespace IShot\Booking\Content;
 
 use IShot\Booking\Catalog\ServiceCatalog;
+use IShot\Booking\Rest\Format;
 
 /**
  * The one definition of every content field: registered meta (REST schema validation), the wp-admin
@@ -70,7 +71,7 @@ final class Fields {
 					'default' => '',
 					'label'   => __( 'Shoot date', 'ishot-booking' ),
 					'input'   => 'date',
-					'schema'  => array( 'pattern' => '^(\d{4}-\d{2}-\d{2})?$' ),
+					'schema'  => array( 'pattern' => '^(\d{4}-\d{2}-\d{2})?' . Format::END ),
 				),
 				'location'   => self::text( __( 'Location', 'ishot-booking' ), 120 ),
 				'gallery'    => array(

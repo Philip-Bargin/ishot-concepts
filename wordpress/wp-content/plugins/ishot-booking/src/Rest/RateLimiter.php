@@ -4,8 +4,11 @@ namespace IShot\Booking\Rest;
 use WP_Error;
 
 /**
- * Fixed-window request counter per client address, kept in transients (or the object cache).
- * Uses REMOTE_ADDR only; behind a trusted proxy, supply the real address through the
+ * Fixed-window request counter per caller, kept in transients (or the object cache). A window
+ * starts at the caller's first request and ends window_seconds later, however many follow.
+ *
+ * The caller is the client address unless one is named (a signed-in client: many people share one
+ * mobile-carrier address). Uses REMOTE_ADDR only; behind a trusted proxy, supply the real address through the
  * ishot_booking_client_ip filter rather than trusting X-Forwarded-For from anyone.
  */
 final class RateLimiter {
@@ -21,16 +24,30 @@ final class RateLimiter {
 		return new WP_Error( 'ishot_rate_limited', __( 'Too many requests. Please wait a few minutes and try again.', 'ishot-booking' ), array( 'status' => 429 ) );
 	}
 
-	/** Counts this request; false once the address has used up its allowance for the window. */
-	public function hit(): bool {
-		$ip  = (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
-		$key = 'ishot_rl_' . $this->bucket . '_' . md5( $ip );
+	/**
+	 * Counts this request; false once the caller has used up their allowance for the window.
+	 *
+	 * @param string|null $caller Who is asking, e.g. 'user:12'; null for the client address.
+	 * @param int|null    $now    Unix time; null for the clock.
+	 */
+	public function hit( ?string $caller = null, ?int $now = null ): bool {
+		$now    ??= time();
+		$caller ??= (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
+		$key      = 'ishot_rl_' . $this->bucket . '_' . md5( $caller );
 
-		$count = (int) get_transient( $key );
-		if ( $count >= $this->limit ) {
+		// The end is stored with the count: every save sets a new expiry, and that must not move it.
+		$window = get_transient( $key );
+		if ( ! is_array( $window ) || $now >= $window['ends'] ) {
+			$window = array(
+				'count' => 0,
+				'ends'  => $now + $this->window_seconds,
+			);
+		}
+		if ( $window['count'] >= $this->limit ) {
 			return false;
 		}
-		set_transient( $key, $count + 1, $this->window_seconds );
+		++$window['count'];
+		set_transient( $key, $window, $window['ends'] - $now );
 		return true;
 	}
 }

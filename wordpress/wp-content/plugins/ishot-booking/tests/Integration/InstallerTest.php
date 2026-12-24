@@ -74,7 +74,7 @@ final class InstallerTest extends TestCase {
 		$this->assertCount( 2, $rows );
 		$this->assertSame( array( 'An older enquiry', null, null ), array( $rows[0]['message'], $rows[0]['preferred_date'], $rows[0]['idempotency_key'] ) );
 		$this->assertSame( '0', $wpdb->get_row( "SHOW INDEX FROM {$table} WHERE Key_name = 'idempotency_key'", ARRAY_A )['Non_unique'] );
-		$this->assertSame( '6', get_option( Schema::VERSION_KEY ) );
+		$this->assertSame( Schema::VERSION, get_option( Schema::VERSION_KEY ) );
 		$wpdb->query( "TRUNCATE TABLE {$table}" );
 		// phpcs:enable
 	}

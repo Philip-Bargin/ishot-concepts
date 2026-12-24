@@ -108,6 +108,10 @@ final class ContentTypesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-testimonials/{$t}", array( 'meta' => array( 'rating' => 7 ) ) )->get_status(), 'rating 1–5' );
 		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-projects/{$p}", array( 'meta' => array( 'shoot_date' => '12/01/2026' ) ) )->get_status(), 'ISO date' );
+		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-projects/{$p}", array( 'meta' => array( 'shoot_date' => "2026-12-14\n" ) ) )->get_status(), 'nothing after the date' );
+		$focus = array( 'type' => 'string' ) + get_registered_meta_keys( 'post', 'attachment' )['focus']['show_in_rest']['schema'];
+		$this->assertTrue( rest_validate_value_from_schema( '50% 45%', $focus ) );
+		$this->assertWPError( rest_validate_value_from_schema( "50% 45%\n", $focus ), 'nothing after the photo focus' );
 		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-services/{$s}", array( 'meta' => array( 'icon' => 'skull' ) ) )->get_status(), 'known icon' );
 		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-services/{$s}", array( 'meta' => array( 'price_from' => -5 ) ) )->get_status(), 'no negative price' );
 		$this->assertSame( 400, $this->rest( 'POST', "/wp/v2/ishot-services/{$s}", array( 'meta' => array( 'content_status' => 'final' ) ) )->get_status(), 'status enum' );

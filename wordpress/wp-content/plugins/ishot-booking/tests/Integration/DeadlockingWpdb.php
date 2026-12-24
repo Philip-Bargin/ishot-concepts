@@ -136,6 +136,7 @@ final class DeadlockingWpdb extends wpdb {
 			return false;
 		}
 		if ( null !== $this->fail_pattern && is_string( $query ) && 1 === preg_match( $this->fail_pattern, $query ) ) {
+			$this->flush(); // as wpdb does before every query: a failed read must not return the rows of the one before
 			$this->last_error = $this->fail_error;
 			return false;
 		}

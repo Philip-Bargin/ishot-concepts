@@ -39,6 +39,7 @@ final class OpenDaysTest extends TestCase {
 	protected function tearDown(): void {
 		delete_option( 'ishot_booking_settings' );
 		update_option( 'timezone_string', 'Africa/Monrovia' );
+		remove_all_filters( 'ishot_booking_request_sweep_limit' );
 		DeadlockingWpdb::settle();
 	}
 
@@ -73,17 +74,49 @@ final class OpenDaysTest extends TestCase {
 		$this->bookingAt( $local( '2026-12-09 09:00' ), array( 'minutes' => 180, 'status' => BookingStatus::Confirmed ) ); // fully booked
 		$this->bookingAt( $local( '2026-12-10 09:00' ), array( 'minutes' => 60, 'status' => BookingStatus::Confirmed ) ); // partly
 		$this->bookingAt( $local( '2026-12-31 09:00' ), array( 'minutes' => 180, 'kind' => 'block', 'status' => BookingStatus::Confirmed ) ); // the month's last day
-		$this->bookingAt( $local( '2026-12-11 09:00' ), array( 'minutes' => 180, 'hold' => '2026-12-01 01:00:00' ) ); // lapsed: free
+		$lapsed = $this->bookingAt( $local( '2026-12-11 09:00' ), array( 'minutes' => 180, 'hold' => '2026-12-01 01:00:00' ) ); // lapsed: free
 
+		// No clean-up before the read: the lapsed hold still has its locks, and the month must see past them.
+		add_filter( 'ishot_booking_request_sweep_limit', '__return_zero' );
 		$this->now = $this->now->setTimezone( new DateTimeZone( $zone ) );
 		$december  = $this->requests()->openDays( $this->service, '2026-12', $this->now );
 
+		$this->assertSame( 6, $this->lockedOn( $lapsed ), 'the lapsed hold is still locked' );
 		$this->assertSame( $this->openByDay( '2026-12' ), $december );
 		$this->assertSame( $this->openByDay( '2027-01' ), $this->requests()->openDays( $this->service, '2027-01', $this->now ), 'the booking window ends in January' );
 		$this->assertContains( '2026-12-10', $december );
 		$this->assertContains( '2026-12-11', $december );
 		$this->assertContains( '2026-12-13', $december, 'an open Sunday' );
 		$this->assertSame( array(), array_intersect( array( '2026-12-02', '2026-12-06', '2026-12-09', '2026-12-25', '2026-12-31' ), $december ), 'too soon, Sunday, full, closed, blocked' );
+	}
+
+	private function lockedOn( int $booking ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Schema::locks() . ' WHERE booking_id = %d', $booking ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/** @return array<string, array{string, string}> Zones where a day of that month has no midnight. */
+	public static function missingMidnights(): array {
+		return array(
+			'Beirut, March'       => array( 'Asia/Beirut', '2027-03' ),
+			'Santiago, September' => array( 'America/Santiago', '2027-09' ),
+			'Havana, March'       => array( 'America/Havana', '2027-03' ),
+		);
+	}
+
+	/** @dataProvider missingMidnights */
+	public function test_a_month_in_which_the_clock_skips_midnight_keeps_its_last_day( string $zone, string $month ): void {
+		update_option( 'timezone_string', $zone );
+		Settings::update( array( 'horizon_days' => 60, 'weekly_hours' => array_fill_keys( range( 1, 7 ), array( '09:00', '12:00' ) ), 'exceptions' => array() ) );
+		$first     = new DateTimeImmutable( "{$month}-01 12:00", new DateTimeZone( $zone ) );
+		$this->now = $first->modify( '-10 days' );
+
+		$open = $this->requests()->openDays( $this->service, $month, $this->now );
+
+		$days = array_map( static fn( int $d ): string => sprintf( '%s-%02d', $month, $d ), range( 1, (int) $first->format( 't' ) ) );
+		$this->assertSame( array_slice( $days, 0, 25 ), array_slice( $open, 0, 25 ) );
+		$this->assertSame( $this->openByDay( $month ), $open );
+		$this->assertContains( end( $days ), $open, 'the last day' );
 	}
 
 	public function test_months_outside_the_booking_window_have_no_open_days(): void {

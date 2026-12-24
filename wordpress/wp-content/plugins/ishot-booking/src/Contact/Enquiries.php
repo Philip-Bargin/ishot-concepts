@@ -36,6 +36,9 @@ final class Enquiries {
 
 	private const DATETIME = 'Y-m-d H:i:s';
 
+	/** What the person sent: the same key with any of these changed is another message. */
+	private const CONTENT = array( 'name', 'email', 'phone', 'enquiry_type', 'message', 'preferred_date' );
+
 	private readonly wpdb $db;
 
 	public function __construct( ?wpdb $db = null, private readonly Mailer $mailer = new Mailer() ) {
@@ -45,11 +48,12 @@ final class Enquiries {
 
 	/**
 	 * Stores an enquiry, once per idempotency key: the unique index decides, so of two identical
-	 * requests at the same moment one is stored and both get its id. A key that is used again with
-	 * a different message keeps the first message.
+	 * requests at the same moment one is stored and both get its id. A key is free again once its
+	 * enquiry has been erased.
 	 *
 	 * @param array{name: string, email: string, phone: string, enquiry_type: string, message: string, preferred_date?: string|null, idempotency_key?: string|null} $enquiry
 	 * @return int The enquiry's id.
+	 * @throws KeyReused        The key belongs to an enquiry with other content; nothing was stored.
 	 * @throws RuntimeException The enquiry could not be saved (sending it again with the same key is safe).
 	 */
 	public function store( array $enquiry ): int {
@@ -69,22 +73,30 @@ final class Enquiries {
 						throw new IdempotentReplay();
 					}
 					$txn->throwIfTransient();
-					throw new RuntimeException( 'Could not save the enquiry: ' . $this->db->last_error );
+					throw new RuntimeException( 'Could not save the enquiry: ' . $this->db->last_error, DbError::errno( $this->db ) );
 				}
 				return (int) $this->db->insert_id;
 			},
-			function ( Throwable $e ) use ( $key ): int {
-				$stored = $e instanceof IdempotentReplay ? $this->idForKey( (string) $key ) : null;
-				return $stored ?? throw $e;
+			function ( Throwable $e ) use ( $key, $enquiry ): int {
+				$stored = $e instanceof IdempotentReplay ? $this->forKey( (string) $key ) : null;
+				if ( null === $stored ) {
+					throw $e;
+				}
+				foreach ( self::CONTENT as $field ) {
+					if ( (string) ( $enquiry[ $field ] ?? '' ) !== (string) $stored[ $field ] ) {
+						throw new KeyReused( 'This idempotency key belongs to an enquiry with other content.' );
+					}
+				}
+				return (int) $stored['id'];
 			}
 		);
 		self::kick();
 		return $id;
 	}
 
-	private function idForKey( string $key ): ?int {
-		$id = $this->db->get_var( $this->db->prepare( 'SELECT id FROM ' . Schema::enquiries() . ' WHERE idempotency_key = %s', $key ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		return null === $id ? null : (int) $id;
+	/** @return array<string, mixed>|null */
+	private function forKey( string $key ): ?array {
+		return $this->db->get_row( $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' WHERE idempotency_key = %s', $key ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

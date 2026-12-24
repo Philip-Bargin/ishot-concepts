@@ -32,9 +32,17 @@ final class ContactTest extends WP_UnitTestCase {
 		do_action( 'rest_api_init' );
 	}
 
+	/** Storing an enquiry commits, so the parent's rollback alone would leave these rows behind. */
 	public function tear_down(): void {
+		global $wpdb;
 		remove_action( 'phpmailer_init', array( $this, 'capture' ), PHP_INT_MAX );
 		remove_all_filters( 'pre_wp_mail' );
+		delete_option( 'ishot_booking_settings' );
+		delete_transient( 'ishot_rl_contact_' . md5( $_SERVER['REMOTE_ADDR'] ) );
+		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( Enquiries::SEND_HOOK );
+		}
+		$wpdb->query( 'TRUNCATE TABLE ' . Schema::enquiries() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- also commits the deletions above.
 		parent::tear_down();
 	}
 
@@ -110,6 +118,7 @@ final class ContactTest extends WP_UnitTestCase {
 			'date format'    => array( array( 'date' => '14/03/2027' ) ),
 			'date not real'  => array( array( 'date' => '2027-02-30' ) ),
 			'date is null'   => array( array( 'date' => null ) ),
+			'date + newline' => array( array( 'date' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) . "\n" ) ),
 		);
 	}
 
@@ -210,12 +219,13 @@ final class ContactTest extends WP_UnitTestCase {
 
 	public function test_the_preferred_date_reaches_the_studio(): void {
 		add_filter( 'pre_option_date_format', static fn() => 'j F Y' );
-		$this->assertSame( 202, $this->post( self::valid( array( 'date' => '2027-03-14' ) ) )->get_status() );
-		$this->assertSame( '2027-03-14', self::rows()[0]['preferred_date'] );
+		$day = self::now( '+60 days' );
+		$this->assertSame( 202, $this->post( self::valid( array( 'date' => $day->format( 'Y-m-d' ) ) ) )->get_status() );
+		$this->assertSame( $day->format( 'Y-m-d' ), self::rows()[0]['preferred_date'] );
 
 		( new Enquiries() )->sendDue( self::now( '+1 minute' ) );
 		$this->assertStringContainsString( 'Preferred date', $this->sent[0]['body'] );
-		$this->assertStringContainsString( '14 March 2027', $this->sent[0]['body'] );
+		$this->assertStringContainsString( $day->format( 'j F Y' ), $this->sent[0]['body'] );
 
 		$this->makeStaff();
 		$this->actAs( 'ishot_manager' );
@@ -224,7 +234,36 @@ final class ContactTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 		$this->removeStaff();
 		$this->assertStringContainsString( 'Preferred date', $html );
-		$this->assertStringContainsString( '14 March 2027', $html );
+		$this->assertStringContainsString( $day->format( 'j F Y' ), $html );
+	}
+
+	/** @return array<string, array{string}> */
+	public static function farZones(): array {
+		return array(
+			'UTC+14' => array( 'Pacific/Kiritimati' ),
+			'UTC-11' => array( 'Pacific/Pago_Pago' ),
+		);
+	}
+
+	/** @dataProvider farZones */
+	public function test_the_preferred_date_is_today_or_later_in_studio_time( string $zone ): void {
+		update_option( 'timezone_string', $zone );
+		$today = new DateTimeImmutable( 'today', new DateTimeZone( $zone ) );
+
+		$past = $this->post( self::valid( array( 'date' => $today->modify( '-1 day' )->format( 'Y-m-d' ) ) ) );
+		$this->assertSame( 400, $past->get_status() );
+		$this->assertSame( array( 'date' ), array_keys( $past->get_data()['data']['params'] ) );
+		$this->assertSame( array(), self::rows() );
+
+		$this->assertSame( 202, $this->post( self::valid( array( 'date' => $today->format( 'Y-m-d' ) ) ) )->get_status() );
+	}
+
+	/** Cleaning turns a lone "<" into "&lt;": that must not make a message too long. */
+	public function test_a_message_of_the_full_length_is_accepted_whatever_characters_it_has(): void {
+		$message = str_repeat( 'a', 1996 ) . ' < 3';
+		$this->assertSame( 2000, strlen( $message ) );
+		$this->assertSame( 202, $this->post( self::valid( array( 'message' => $message ) ) )->get_status() );
+		$this->assertSame( sanitize_textarea_field( $message ), self::rows()[0]['message'], 'stored whole' );
 	}
 
 	public function test_the_preferred_date_is_optional(): void {
@@ -250,6 +289,53 @@ final class ContactTest extends WP_UnitTestCase {
 		$this->assertSame( array(), self::rows() );
 	}
 
+	/** @return array{WP_REST_Response, string} The answer to a valid enquiry, and what it wrote to the error log. */
+	private function postLogged( ?string $key = null, array $override = array() ): array {
+		$file     = tempnam( sys_get_temp_dir(), 'ishot' );
+		$previous = ini_set( 'error_log', $file );
+		try {
+			$response = $this->post( self::valid( $override ), $key );
+			return array( $response, (string) file_get_contents( $file ) );
+		} finally {
+			ini_set( 'error_log', (string) $previous );
+			unlink( $file );
+		}
+	}
+
+	public function test_a_failed_enquiry_is_logged_with_its_cause_and_without_personal_data(): void {
+		$enquiry          = self::valid();
+		$db               = DeadlockingWpdb::swapIn();
+		$db->fail_pattern = '/^\s*INSERT INTO `?' . preg_quote( Schema::enquiries(), '/' ) . '\b/i';
+		$db->fail_error   = 'Incorrect value: ' . implode( ' ', array_slice( $enquiry, 0, 5 ) ); // MySQL quotes what it refuses
+		try {
+			[ $response, $log ] = $this->postLogged( 'enquiry-key-0001' );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertStringContainsString( 'iShot Booking: an enquiry could not be saved. Cause: RuntimeException', $log );
+		foreach ( array( 'name', 'email', 'phone', 'enquiry', 'message' ) as $field ) {
+			$this->assertStringNotContainsString( $enquiry[ $field ], $log, $field );
+		}
+		$this->assertStringNotContainsString( 'enquiry-key-0001', $log );
+	}
+
+	public function test_the_log_names_the_database_error_number(): void {
+		$table  = Schema::enquiries();
+		$broken = static fn( string $query ): string => (string) preg_replace( "/^INSERT INTO `{$table}`/", "INSERT INTO `{$table}_gone`", $query );
+		add_filter( 'query', $broken );
+		[ $response, $log ] = $this->postLogged();
+		remove_filter( 'query', $broken );
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertStringContainsString( 'database error 1146', $log, 'the table does not exist' );
+	}
+
+	public function test_a_saved_enquiry_logs_nothing(): void {
+		$this->assertSame( '', $this->postLogged()[1] );
+	}
+
 	public function test_contact_failed_commit_is_503(): void {
 		$db               = DeadlockingWpdb::swapIn();
 		$db->fail_pattern = '/^\s*COMMIT\s*$/i';
@@ -270,12 +356,44 @@ final class ContactTest extends WP_UnitTestCase {
 		$this->assertSame( $first->get_data(), $second->get_data() );
 		$this->assertCount( 1, self::rows() );
 
-		$this->post( self::valid( array( 'message' => 'A different message with the same key.' ) ), 'enquiry-key-0001' );
-		$this->assertSame( array( self::valid()['message'] ), array_column( self::rows(), 'message' ), 'the first one is kept' );
-
 		$this->post( self::valid(), 'enquiry-key-0002' );
 		$this->post( self::valid() );
 		$this->assertCount( 3, self::rows(), 'other keys, and no key, are separate messages' );
+	}
+
+	/** @return array<string, array{array<string, string>}> */
+	public static function changes(): array {
+		return array(
+			'name'    => array( array( 'name' => 'Ama M.' ) ),
+			'email'   => array( array( 'email' => 'ama.mensah@example.com' ) ),
+			'phone'   => array( array( 'phone' => '' ) ),
+			'enquiry' => array( array( 'enquiry' => '' ) ),
+			'message' => array( array( 'message' => 'A different message with the same key.' ) ),
+			'date'    => array( array( 'date' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) ) ),
+		);
+	}
+
+	/** @dataProvider changes */
+	public function test_a_key_used_again_with_other_content_is_409_and_stores_nothing( array $change ): void {
+		$this->post( self::valid(), 'enquiry-key-0001' );
+		$before = self::rows();
+
+		[ $response, $log ] = $this->postLogged( 'enquiry-key-0001', $change );
+
+		$this->assertSame( array( 409, 'ishot_key_reused' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		$this->assertSame( $before, self::rows(), 'the first one is untouched' );
+		$this->assertStringNotContainsString( self::valid()['message'], (string) wp_json_encode( $response->get_data() ), 'nothing of the first one is shown' );
+		$this->assertSame( '', $log, 'a mistake of the page, not a fault of the site' );
+		$this->assertSame( 202, $this->post( self::valid(), 'enquiry-key-0001' )->get_status(), 'the first one again is still fine' );
+	}
+
+	public function test_the_key_of_an_erased_enquiry_is_free_again(): void {
+		$this->post( self::valid(), 'enquiry-key-0001' );
+		( new PersonalData() )->erase( 'ama@example.com' );
+
+		$other = self::valid( array( 'message' => 'A different message with the same key.' ) );
+		$this->assertSame( 202, $this->post( $other, 'enquiry-key-0001' )->get_status() );
+		$this->assertSame( array( $other['message'] ), array_column( self::rows(), 'message' ) );
 	}
 
 	public function test_a_malformed_key_is_rejected(): void {

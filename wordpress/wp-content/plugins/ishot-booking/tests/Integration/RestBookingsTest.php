@@ -4,7 +4,9 @@ namespace IShot\Booking\Tests\Integration;
 use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Rest\Format;
 use PHPUnit\Framework\TestCase;
+use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -320,15 +322,86 @@ final class RestBookingsTest extends TestCase {
 			array( $data['month'], $data['today'], $data['first_month'], $data['last_month'] )
 		);
 		$this->assertContains( $this->monday, $data['open'] );
-		$this->assertNotContains( ( new DateTimeImmutable( $this->monday ) )->modify( '-1 day' )->format( 'Y-m-d' ), $data['open'], 'Sunday' );
+		$this->assertSame( array(), array_filter( $data['open'], static fn( string $day ): bool => '7' === ( new DateTimeImmutable( $day ) )->format( 'N' ) ), 'closed on Sundays' );
+		update_option( 'ishot_booking_settings', array( 'weekly_hours' => array_fill_keys( range( 1, 7 ), array( '09:00', '18:00' ) ) ) + get_option( 'ishot_booking_settings' ) );
+		$sunday = ( new DateTimeImmutable( $this->monday ) )->modify( '+6 days' );
+		$open   = self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => $sunday->format( 'Y-m' ) ) )->get_data()['open'];
+		$this->assertContains( $sunday->format( 'Y-m-d' ), $open, 'only the opening hours kept it out' );
 	}
 
 	public function test_the_month_route_rejects_a_bad_month_and_an_unknown_service(): void {
-		foreach ( array( '2026-13', '2026-00', '2026-1', '2026-01-05', 'soon', '' ) as $month ) {
-			$this->assertSame( 400, self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => $month ) )->get_status(), $month );
+		foreach ( array( '2026-13', '2026-00', '2026-1', '2026-01-05', 'soon', '', "2026-12\n" ) as $month ) {
+			$this->assertSame( 400, self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => $month ) )->get_status(), wp_json_encode( $month ) );
 		}
 		$unknown = self::request( 'GET', '/availability/month', array( 'service' => 999999, 'month' => '2026-12' ) );
 		$this->assertSame( array( 422, 'ishot_unknown_service' ), array( $unknown->get_status(), $unknown->get_data()['code'] ) );
+	}
+
+	/** @return array<string, array{string, string}> A pattern and a value it accepts. */
+	private static function patterns(): array {
+		return array(
+			'day'      => array( Format::DATE_PATTERN, '2026-12-14' ),
+			'month'    => array( Format::MONTH_PATTERN, '2026-12' ),
+			'start'    => array( Format::DATETIME_PATTERN, '2026-12-14T10:00' ),
+			'calendar' => array( rest_get_server()->get_routes( 'ishot/v1' )['/ishot/v1/calendar.ics'][0]['args']['key']['pattern'], str_repeat( 'a', 64 ) ),
+		);
+	}
+
+	public function test_no_pattern_accepts_a_trailing_newline(): void {
+		foreach ( self::patterns() as $name => [ $pattern, $value ] ) {
+			$schema = array( 'type' => 'string', 'pattern' => $pattern );
+			$this->assertTrue( rest_validate_value_from_schema( $value, $schema ), $name );
+			$this->assertInstanceOf( WP_Error::class, rest_validate_value_from_schema( "{$value}\n", $schema ), $name );
+		}
+	}
+
+	/** @return array<string, array{array<string, string>, int}> Headers, and the last read of the booking that still works. */
+	public static function lastReads(): array {
+		return array(
+			'without a key' => array( array(), 1 ), // the outbox's, while saving
+			'with a key'    => array( array( 'Idempotency-Key' => 'saved-unread-001' ), 2 ), // and submit()'s, to tell a replay
+		);
+	}
+
+	/**
+	 * The booking is saved, but reading it back fails: the client must still get their link.
+	 *
+	 * @dataProvider lastReads
+	 */
+	public function test_a_saved_booking_that_cannot_be_read_back_is_still_answered_with_its_token( array $headers, int $last ): void {
+		$read                   = '/^\s*SELECT \* FROM `?' . preg_quote( Schema::bookings(), '/' ) . '`? WHERE id = /i';
+		$db                     = DeadlockingWpdb::swapIn();
+		$db->allow_lock_inserts = true;
+		$db->after_query        = array( $read, $last, static function () use ( $db, $read ): void { $db->fail_pattern = $read; } );
+		try {
+			$response = $this->book( '10:00', array(), $headers );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+
+		$body = $response->get_data();
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', $body['token'] );
+		$this->assertSame( array( 'requested', "{$this->monday}T10:00:00+00:00", "{$this->monday}T11:00:00+00:00" ), array( $body['status'], $body['start'], $body['end'] ) );
+		$this->assertNotEmpty( $body['reference'] );
+		$this->assertSame( 1, self::bookingCount() );
+	}
+
+	/** Nothing is known about an earlier booking that cannot be read, so the answer is "try again", which is safe. */
+	public function test_a_replay_that_cannot_be_read_back_asks_to_try_again(): void {
+		$headers = array( 'Idempotency-Key' => 'replay-unread-01' );
+		$this->book( '10:00', array(), $headers );
+		$db                     = DeadlockingWpdb::swapIn();
+		$db->allow_lock_inserts = true;
+		$db->fail_pattern       = '/^\s*SELECT \* FROM `?' . preg_quote( Schema::bookings(), '/' ) . '`? WHERE id = /i';
+		try {
+			$replay = $this->book( '10:00', array(), $headers );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+		$this->assertSame( array( 503, 'ishot_busy' ), array( $replay->get_status(), $replay->get_data()['code'] ) );
+		$this->assertSame( 200, $this->book( '10:00', array(), $headers )->get_status() );
+		$this->assertSame( 1, self::bookingCount() );
 	}
 
 	public function test_day_and_month_reads_share_one_limit(): void {
