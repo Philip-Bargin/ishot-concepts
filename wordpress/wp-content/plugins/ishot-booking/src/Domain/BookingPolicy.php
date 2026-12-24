@@ -16,12 +16,17 @@ final class BookingPolicy {
 		public readonly OpeningHours $hours
 	) {}
 
+	/** The last moment a session may start: the end of the booking window. */
+	public function latestStart( DateTimeImmutable $now ): DateTimeImmutable {
+		return $now->add( new DateInterval( "P{$this->horizon_days}D" ) );
+	}
+
 	/** First rule the session breaks, or null when it may be booked. */
 	public function check( TimeRange $session, DateTimeImmutable $now ): ?PolicyViolation {
 		if ( $session->start < $now->add( new DateInterval( "PT{$this->lead_time_hours}H" ) ) ) {
 			return PolicyViolation::TooSoon;
 		}
-		if ( $session->start > $now->add( new DateInterval( "P{$this->horizon_days}D" ) ) ) {
+		if ( $session->start > $this->latestStart( $now ) ) {
 			return PolicyViolation::TooFar;
 		}
 		if ( $session->start->getTimestamp() % ( $this->granularity_minutes * 60 ) !== 0 ) {

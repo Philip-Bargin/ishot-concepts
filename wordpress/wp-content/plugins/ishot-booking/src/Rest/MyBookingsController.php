@@ -1,20 +1,21 @@
 <?php
 namespace IShot\Booking\Rest;
 
+use DateTimeImmutable;
 use IShot\Booking\Accounts\ClientAccounts;
-use IShot\Booking\Catalog\ServiceCatalog;
-use IShot\Booking\Persistence\BookingRepository;
-use IShot\Booking\Settings;
+use IShot\Booking\Application\ClientBookings;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
 /**
- * GET /me/bookings: the signed-in client's own bookings ("My bookings").
+ * The signed-in client's own bookings ("My bookings"): GET /me/bookings lists them, GET and
+ * PATCH /me/bookings/{id} open and change one under the same rules as the emailed link.
  *
- * Only accounts with read_own_ishot_bookings (the client role) may call it, and the query is
- * always scoped to the caller: there is no parameter that names another user.
+ * Only accounts with read_own_ishot_bookings (the client role) may call them, and every query is
+ * scoped to the caller: there is no parameter that names another user. Somebody else's booking
+ * is a 404, the same as one that does not exist.
  */
 final class MyBookingsController {
 
@@ -48,6 +49,24 @@ final class MyBookingsController {
 				),
 			)
 		);
+
+		register_rest_route(
+			PublicController::NAMESPACE,
+			'/me/bookings/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'show' ),
+					'permission_callback' => array( self::class, 'canRead' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'change' ),
+					'permission_callback' => array( self::class, 'canRead' ),
+					'args'                => ClientChange::args(),
+				),
+			)
+		);
 	}
 
 	public static function canRead(): bool|WP_Error {
@@ -60,48 +79,69 @@ final class MyBookingsController {
 	}
 
 	public function index( WP_REST_Request $request ): WP_REST_Response {
-		global $wpdb;
 		$user_id  = get_current_user_id();
 		$per_page = (int) $request['per_page'];
-		$result   = ( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ) )->search(
-			array(
-				'owner'       => $user_id,
-				'owner_email' => ClientAccounts::verifiedEmail( $user_id ),
-				'when'        => (string) $request['when'],
-				'now'         => gmdate( 'Y-m-d H:i:s' ),
-			),
-			$per_page,
-			(int) $request['page']
-		);
+		$now      = new DateTimeImmutable( 'now' );
+		$bookings = ClientChange::bookings();
+		$result   = $bookings->listOwned( $user_id, ClientAccounts::verifiedEmail( $user_id ), (string) $request['when'], $per_page, (int) $request['page'], $now );
 
-		$response = new WP_REST_Response( array_map( array( self::class, 'present' ), $result['rows'] ) );
+		$response = self::response( array_map( static fn( array $row ): array => self::item( $row, $bookings, $now ), $result['rows'] ) );
 		$response->header( 'X-WP-Total', (string) $result['total'] );
 		$response->header( 'X-WP-TotalPages', (string) (int) ceil( $result['total'] / $per_page ) );
-		$response->header( 'Cache-Control', 'no-store, private' );
 		return $response;
+	}
+
+	public function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return self::limited() ?? self::respond( $request, ClientChange::bookings(), new DateTimeImmutable( 'now' ) );
+	}
+
+	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = self::limited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$now      = new DateTimeImmutable( 'now' );
+		$bookings = ClientChange::bookings();
+		$row      = self::owned( $request, $bookings, $now );
+		if ( null === $row ) {
+			return self::notFound();
+		}
+		return ClientChange::apply( $bookings, $row, $request, $now ) ?? self::respond( $request, $bookings, $now );
+	}
+
+	/** @return array<string, mixed>|null The booking in the URL, when it is the caller's. */
+	private static function owned( WP_REST_Request $request, ClientBookings $bookings, DateTimeImmutable $now ): ?array {
+		$user_id = get_current_user_id();
+		// Only the URL names the booking: $request['id'] would prefer an "id" sent in the body or query string.
+		return $bookings->findOwned( (int) $request->get_url_params()['id'], $user_id, ClientAccounts::verifiedEmail( $user_id ), $now );
+	}
+
+	private static function respond( WP_REST_Request $request, ClientBookings $bookings, DateTimeImmutable $now ): WP_REST_Response|WP_Error {
+		$row = self::owned( $request, $bookings, $now );
+		return null === $row ? self::notFound() : self::response( self::item( $row, $bookings, $now ) );
 	}
 
 	/**
 	 * @param array<string, mixed> $row
-	 * @return array<string, mixed> What the client may see; no token hashes, keys or versions.
+	 * @return array<string, mixed>
 	 */
-	public static function present( array $row ): array {
-		$service = null === $row['service_id'] ? null : get_post( (int) $row['service_id'] );
-		return array(
-			'id'              => (int) $row['id'],
-			'status'          => $row['status'],
-			'service'         => array(
-				'id'    => null === $service ? null : $service->ID,
-				'title' => null === $service || ServiceCatalog::POST_TYPE !== $service->post_type ? '' : get_the_title( $service ),
-			),
-			'start'           => Format::iso( $row['start_utc'] ),
-			'end'             => Format::iso( $row['end_utc'] ),
-			'location'        => $row['location'],
-			'deposit'         => array(
-				'amount' => null === $row['deposit_amount'] ? null : (float) $row['deposit_amount'],
-				'status' => $row['deposit_status'],
-			),
-			'hold_expires_at' => Format::iso( $row['hold_expires_at'] ),
-		);
+	private static function item( array $row, ClientBookings $bookings, DateTimeImmutable $now ): array {
+		return array( 'id' => (int) $row['id'] ) + ClientBookingPresenter::present( $row, $bookings, $now );
+	}
+
+	/** @param array<mixed> $data */
+	private static function response( array $data ): WP_REST_Response {
+		$response = new WP_REST_Response( $data );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
+	}
+
+	private static function limited(): ?WP_Error {
+		$limiter = new RateLimiter( 'my_booking', (int) apply_filters( 'ishot_booking_my_booking_rate_limit', 30 ), 10 * MINUTE_IN_SECONDS );
+		return $limiter->hit() ? null : RateLimiter::error();
+	}
+
+	private static function notFound(): WP_Error {
+		return new WP_Error( 'ishot_not_found', __( 'We could not find that booking.', 'ishot-booking' ), array( 'status' => 404 ) );
 	}
 }

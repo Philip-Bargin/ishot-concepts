@@ -6,6 +6,7 @@ use DateTimeZone;
 use IShot\Booking\Admin\View;
 use IShot\Booking\Calendar\Ics;
 use IShot\Booking\Calendar\IcsEvent;
+use IShot\Booking\Catalog\Service;
 use IShot\Booking\Frontend\ManageUrl;
 use IShot\Booking\Persistence\ManageLinks;
 use IShot\Booking\Payments\Payments;
@@ -32,7 +33,7 @@ final class Renderer {
 		$tpl      = Templates::get( $template );
 		$snap     = json_decode( (string) $row['snapshot'], true );
 		$client   = Rules::CLIENT === $row['recipient'];
-		$values   = $this->values( $snap );
+		$values   = $this->values( $snap, $client );
 		$fill     = static fn( string $text ) => strtr( $text, $values );
 
 		$link_hash = null;
@@ -74,7 +75,7 @@ final class Renderer {
 	}
 
 	/** @return array<string, string> placeholder => value (raw; escaped where printed) */
-	private function values( array $snap ): array {
+	private function values( array $snap, bool $client ): array {
 		$utc      = new DateTimeZone( 'UTC' );
 		$at       = static fn( ?string $v ) => null === $v || '' === $v ? null : ( new DateTimeImmutable( $v, $utc ) )->getTimestamp();
 		$date     = static fn( ?int $ts ) => null === $ts ? '' : wp_date( 'l j F Y', $ts );
@@ -89,7 +90,7 @@ final class Renderer {
 			'{time}'           => $time( $start ),
 			'{previous_date}'  => $date( $previous ),
 			'{previous_time}'  => $time( $previous ),
-			'{deposit_amount}' => self::money( $snap['deposit_amount'] ?? null ),
+			'{deposit_amount}' => $client && ! self::hasAmount( $snap ) ? __( '(amount to be confirmed by the studio)', 'ishot-booking' ) : self::money( $snap['deposit_amount'] ?? null ),
 			'{hold_expires}'   => null === $hold ? '' : $date( $hold ) . ' ' . $time( $hold ),
 			'{studio_name}'    => Settings::studioName(),
 		);
@@ -97,6 +98,15 @@ final class Renderer {
 
 	private static function oneLine( string $value ): string {
 		return trim( (string) preg_replace( '/\s+/', ' ', $value ) );
+	}
+
+	/**
+	 * False when the studio entered no deposit amount (empty or zero): a client is never told zero.
+	 *
+	 * @param array<string, mixed> $snap
+	 */
+	private static function hasAmount( array $snap ): bool {
+		return null !== Service::enteredAmount( $snap['deposit_amount'] ?? null );
 	}
 
 	private static function money( ?string $amount ): string {
@@ -109,7 +119,7 @@ final class Renderer {
 		if ( in_array( $template, array( 'deposit_requested', 'deposit_reminder' ), true ) ) {
 			$out[] = Payments::active()->instructions( $snap );
 		}
-		if ( 'confirmed' === $template && 'received' === $snap['deposit_status'] && '' !== $values['{deposit_amount}'] ) {
+		if ( 'confirmed' === $template && 'received' === $snap['deposit_status'] && self::hasAmount( $snap ) ) {
 			/* translators: %s: deposit amount */
 			$out[] = sprintf( __( 'Your deposit of %s has been received. Thank you.', 'ishot-booking' ), $values['{deposit_amount}'] );
 		}
@@ -132,7 +142,7 @@ final class Renderer {
 		if ( '' !== $snap['location'] ) {
 			$rows[] = array( __( 'Location', 'ishot-booking' ), self::oneLine( (string) $snap['location'] ) );
 		}
-		if ( '' !== $values['{deposit_amount}'] ) {
+		if ( $client ? self::hasAmount( $snap ) : '' !== $values['{deposit_amount}'] ) {
 			$state = match ( $snap['deposit_status'] ) {
 				'received' => __( 'paid', 'ishot-booking' ),
 				'awaiting' => __( 'awaiting payment', 'ishot-booking' ),
@@ -143,7 +153,7 @@ final class Renderer {
 		if ( ! $client ) {
 			$rows[] = array( __( 'Client', 'ishot-booking' ), $values['{client_name}'] . ' (' . $snap['client_email'] . ')' );
 		}
-		$rows[] = array( __( 'Reference', 'ishot-booking' ), '#' . (int) $snap['id'] );
+		$rows[] = array( __( 'Reference', 'ishot-booking' ), self::reference( (int) $snap['id'] ) );
 		return $rows;
 	}
 
@@ -165,6 +175,11 @@ final class Renderer {
 			attendee_name: self::oneLine( (string) $snap['client_name'] ),
 			status: Ics::CANCEL === $method ? IcsEvent::CANCELLED : IcsEvent::CONFIRMED
 		);
+	}
+
+	/** The booking number as clients see it, in emails and on the website. */
+	public static function reference( int $booking_id ): string {
+		return '#' . $booking_id;
 	}
 
 	/** One identity per booking for its whole life, so calendar apps update instead of duplicating. */

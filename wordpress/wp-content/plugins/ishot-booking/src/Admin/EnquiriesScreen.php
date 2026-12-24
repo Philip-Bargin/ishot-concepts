@@ -35,16 +35,17 @@ final class EnquiriesScreen {
 			echo '<p>' . esc_html__( 'No enquiries yet.', 'ishot-booking' ) . '</p></div>';
 			return;
 		}
-		echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Received', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'From', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Enquiry', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Message', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Delivery', 'ishot-booking' ) . '</th></tr></thead><tbody>';
+		echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Received', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'From', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Enquiry', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Preferred date', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Message', 'ishot-booking' ) . '</th><th scope="col">' . esc_html__( 'Delivery', 'ishot-booking' ) . '</th></tr></thead><tbody>';
 		foreach ( $rows as $row ) {
 			printf(
-				'<tr><td>%1$s</td><td>%2$s<br><a href="mailto:%3$s">%4$s</a>%5$s</td><td>%6$s</td><td>%7$s</td><td>%8$s</td></tr>',
+				'<tr><td>%1$s</td><td>%2$s<br><a href="mailto:%3$s">%4$s</a>%5$s</td><td>%6$s</td><td>%7$s</td><td>%8$s</td><td>%9$s</td></tr>',
 				esc_html( View::when( $row['created_at'] ) ),
 				esc_html( $row['name'] ),
 				esc_attr( sanitize_email( $row['email'] ) ),
 				esc_html( $row['email'] ),
 				'' !== $row['phone'] ? '<br>' . esc_html( $row['phone'] ) : '',
 				esc_html( $row['enquiry_type'] ),
+				esc_html( '' !== Enquiries::preferredDate( $row ) ? Enquiries::preferredDate( $row ) : '—' ),
 				nl2br( esc_html( $row['message'] ) ),
 				esc_html( $labels[ $row['status'] ] ?? $row['status'] )
 			);

@@ -21,7 +21,12 @@ final class ManualGateway implements PaymentGateway {
 
 	public function instructions( array $snapshot ): string {
 		$text = trim( (string) Settings::all()['deposit_instructions'] );
-		return '' !== $text ? $text : __( 'Reply to this email and we will send you the payment details.', 'ishot-booking' );
+		if ( '' !== $text ) {
+			return $text;
+		}
+		return self::WEB === ( $snapshot['channel'] ?? '' )
+			? __( 'The studio will send you the payment details by email.', 'ishot-booking' )
+			: __( 'Reply to this email and we will send you the payment details.', 'ishot-booking' );
 	}
 
 	public function normaliseReference( string $reference ): string {

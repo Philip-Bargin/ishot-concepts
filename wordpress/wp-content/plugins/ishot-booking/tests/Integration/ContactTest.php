@@ -25,7 +25,8 @@ final class ContactTest extends WP_UnitTestCase {
 		parent::set_up();
 		$this->resetBookings();
 		$this->sent = array();
-		$_SERVER['REMOTE_ADDR'] = '203.0.113.' . wp_rand( 1, 250 );
+		// A fresh address per test: storing an enquiry commits, so the rate-limit counters outlive the test's rollback.
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
 		Settings::update( array( 'email_studio_address' => 'studio@example.com', 'email_from_address' => 'bookings@example.com' ) );
 		add_action( 'phpmailer_init', array( $this, 'capture' ), PHP_INT_MAX );
 		do_action( 'rest_api_init' );
@@ -59,8 +60,11 @@ final class ContactTest extends WP_UnitTestCase {
 		);
 	}
 
-	private function post( array $body ): WP_REST_Response {
+	private function post( array $body, ?string $key = null ): WP_REST_Response {
 		$request = new WP_REST_Request( 'POST', '/ishot/v1/contact' );
+		if ( null !== $key ) {
+			$request->set_header( 'Idempotency-Key', $key );
+		}
 		$request->set_body_params( $body );
 		return rest_do_request( $request );
 	}
@@ -100,6 +104,12 @@ final class ContactTest extends WP_UnitTestCase {
 			'short message'  => array( array( 'message' => 'hi' ) ),
 			'long message'   => array( array( 'message' => str_repeat( 'a', 2001 ) ) ),
 			'no name'        => array( array( 'name' => '' ) ),
+			'blank message'  => array( array( 'message' => str_repeat( ' ', 12 ) ) ),
+			'padded message' => array( array( 'message' => 'hi' . str_repeat( "\n", 12 ) ) ),
+			'blank name'     => array( array( 'name' => '   ' ) ),
+			'date format'    => array( array( 'date' => '14/03/2027' ) ),
+			'date not real'  => array( array( 'date' => '2027-02-30' ) ),
+			'date is null'   => array( array( 'date' => null ) ),
 		);
 	}
 
@@ -196,5 +206,80 @@ final class ContactTest extends WP_UnitTestCase {
 		( new Retention() )->purge( self::now() );
 
 		$this->assertSame( array( 'recent@example.com' ), array_column( self::rows(), 'email' ) );
+	}
+
+	public function test_the_preferred_date_reaches_the_studio(): void {
+		add_filter( 'pre_option_date_format', static fn() => 'j F Y' );
+		$this->assertSame( 202, $this->post( self::valid( array( 'date' => '2027-03-14' ) ) )->get_status() );
+		$this->assertSame( '2027-03-14', self::rows()[0]['preferred_date'] );
+
+		( new Enquiries() )->sendDue( self::now( '+1 minute' ) );
+		$this->assertStringContainsString( 'Preferred date', $this->sent[0]['body'] );
+		$this->assertStringContainsString( '14 March 2027', $this->sent[0]['body'] );
+
+		$this->makeStaff();
+		$this->actAs( 'ishot_manager' );
+		ob_start();
+		\IShot\Booking\Admin\EnquiriesScreen::page();
+		$html = (string) ob_get_clean();
+		$this->removeStaff();
+		$this->assertStringContainsString( 'Preferred date', $html );
+		$this->assertStringContainsString( '14 March 2027', $html );
+	}
+
+	public function test_the_preferred_date_is_optional(): void {
+		$this->post( self::valid() );
+		$this->post( self::valid( array( 'date' => '' ) ) ); // what an empty date field sends
+		$this->assertSame( array( null, null ), array_column( self::rows(), 'preferred_date' ) );
+
+		( new Enquiries() )->sendDue( self::now( '+1 minute' ) );
+		$this->assertStringNotContainsString( 'Preferred date', $this->sent[0]['body'] );
+	}
+
+	public function test_contact_failed_insert_is_503(): void {
+		$db               = DeadlockingWpdb::swapIn();
+		$db->fail_pattern = '/^\s*INSERT INTO `?' . preg_quote( Schema::enquiries(), '/' ) . '\b/i';
+		try {
+			$response = $this->post( self::valid() );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+
+		$this->assertSame( array( 503, 'ishot_not_saved' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		$this->assertStringNotContainsString( 'Simulated', wp_json_encode( $response->get_data() ), 'no database detail leaks' );
+		$this->assertSame( array(), self::rows() );
+	}
+
+	public function test_contact_failed_commit_is_503(): void {
+		$db               = DeadlockingWpdb::swapIn();
+		$db->fail_pattern = '/^\s*COMMIT\s*$/i';
+		try {
+			$response = $this->post( self::valid() );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertSame( array(), self::rows() );
+	}
+
+	public function test_contact_same_key_is_stored_once(): void {
+		$first  = $this->post( self::valid(), 'enquiry-key-0001' );
+		$second = $this->post( self::valid(), 'enquiry-key-0001' );
+
+		$this->assertSame( array( 202, 202 ), array( $first->get_status(), $second->get_status() ) );
+		$this->assertSame( $first->get_data(), $second->get_data() );
+		$this->assertCount( 1, self::rows() );
+
+		$this->post( self::valid( array( 'message' => 'A different message with the same key.' ) ), 'enquiry-key-0001' );
+		$this->assertSame( array( self::valid()['message'] ), array_column( self::rows(), 'message' ), 'the first one is kept' );
+
+		$this->post( self::valid(), 'enquiry-key-0002' );
+		$this->post( self::valid() );
+		$this->assertCount( 3, self::rows(), 'other keys, and no key, are separate messages' );
+	}
+
+	public function test_a_malformed_key_is_rejected(): void {
+		$this->assertSame( 400, $this->post( self::valid(), 'short' )->get_status() );
+		$this->assertSame( array(), self::rows() );
 	}
 }

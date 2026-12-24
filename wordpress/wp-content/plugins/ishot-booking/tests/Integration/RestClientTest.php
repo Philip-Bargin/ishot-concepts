@@ -3,11 +3,15 @@ namespace IShot\Booking\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
+use IShot\Booking\Notifications\Outbox;
+use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Settings;
 use PHPUnit\Framework\TestCase;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -62,8 +66,11 @@ final class RestClientTest extends TestCase {
 		DeadlockingWpdb::settle();
 	}
 
-	private static function call( string $method, string $route, array $body = array() ): WP_REST_Response {
+	private static function call( string $method, string $route, array $body = array(), ?string $token = null ): WP_REST_Response {
 		$request = new WP_REST_Request( $method, '/ishot/v1' . $route );
+		if ( null !== $token ) {
+			$request->set_header( 'X-Ishot-Manage-Token', $token );
+		}
 		if ( array() !== $body ) {
 			$request->set_header( 'content-type', 'application/json' );
 			$request->set_body( wp_json_encode( $body ) );
@@ -256,5 +263,65 @@ final class RestClientTest extends TestCase {
 
 		$this->assertSame( 429, self::call( 'GET', '/bookings/' . str_repeat( 'd', 64 ) )->get_status() );
 		remove_all_filters( 'ishot_booking_manage_rate_limit' );
+	}
+
+	public function test_reference_matches_the_email(): void {
+		$response = self::call( 'POST', '/bookings', array( 'service' => $this->service, 'start' => "{$this->monday}T10:00", 'name' => 'Ada Test', 'email' => 'ada@example.com', 'consent' => true ) )->get_data();
+		$rows     = ( new Outbox() )->forBooking( 1 );
+		$email    = ( new Renderer() )->render( $rows[0], new DateTimeImmutable( 'now' ) )->text;
+
+		$this->assertSame( '#1', $response['reference'] );
+		$this->assertStringContainsString( "Reference: {$response['reference']}\n", $email );
+		$this->assertSame( $response['reference'], self::call( 'GET', '/manage', array(), $response['token'] )->get_data()['reference'] );
+	}
+
+	public function test_instructions_only_while_the_deposit_is_due(): void {
+		Settings::update( array( 'currency' => 'LRD', 'deposit_instructions' => 'Pay at the studio.' ) );
+		$token   = $this->book( '10:00' );
+		$deposit = static fn(): array => self::call( 'GET', '/manage', array(), $token )->get_data()['deposit'];
+		$staff   = new StaffActions( $this->repo );
+
+		$this->assertSame( array( 'amount' => null, 'currency' => 'LRD', 'status' => 'none', 'instructions' => null ), $deposit() );
+		$staff->perform( 1, 'request_deposit', 1, 1, array( 'deposit_amount' => 50.5 ) );
+		$this->assertSame( array( 'amount' => 50.5, 'currency' => 'LRD', 'status' => 'awaiting', 'instructions' => 'Pay at the studio.' ), $deposit() );
+		$staff->perform( 1, 'deposit_received', 2, 1 );
+		$this->assertSame( array( 'amount' => 50.5, 'currency' => 'LRD', 'status' => 'received', 'instructions' => null ), $deposit() );
+	}
+
+	public function test_instructions_stop_when_the_booking_is_cancelled_or_its_hold_lapses(): void {
+		global $wpdb;
+		$staff = new StaffActions( $this->repo );
+		$first = $this->book( '10:00' );
+		$staff->perform( 1, 'request_deposit', 1, 1 );
+		$this->assertSame( 'cancelled', self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $first )->get_data()['status'] );
+		$this->assertNull( self::call( 'GET', '/manage', array(), $first )->get_data()['deposit']['instructions'] );
+
+		$second = $this->book( '14:00' );
+		$staff->perform( 2, 'request_deposit', 1, 1 );
+		$wpdb->update( Schema::bookings(), array( 'hold_expires_at' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ), array( 'id' => 2 ) );
+		$view = self::call( 'GET', '/manage', array(), $second )->get_data();
+		$this->assertSame( array( 'expired', null ), array( $view['status'], $view['deposit']['instructions'] ) );
+	}
+
+	public function test_a_deposit_the_studio_entered_no_amount_for_is_not_shown_as_zero(): void {
+		$token = $this->book( '10:00' );
+		( new StaffActions( $this->repo ) )->perform( 1, 'request_deposit', 1, 1, array( 'deposit_amount' => 0.0 ) );
+
+		$deposit = self::call( 'GET', '/manage', array(), $token )->get_data()['deposit'];
+		$this->assertNull( $deposit['amount'] );
+		$this->assertSame( 'The studio will send you the payment details by email.', $deposit['instructions'], 'nothing entered: no "reply to this email" on a web page' );
+		$this->assertSame( '0.00', $this->repo->find( 1 )['deposit_amount'], 'stored as staff left it' );
+	}
+
+	public function test_a_forwarded_link_shows_no_email_or_phone(): void {
+		global $wpdb;
+		$token = $this->book( '10:00' );
+		$wpdb->update( Schema::bookings(), array( 'client_phone' => '0770000111', 'notes' => 'A private note' ), array( 'id' => 1 ) );
+		( new StaffActions( $this->repo ) )->perform( 1, 'request_deposit', 1, 1 );
+
+		$body = wp_json_encode( self::call( 'GET', '/manage', array(), $token )->get_data() );
+		foreach ( array( 'ada@example.com', '0770000111', 'A private note', $token, hash( 'sha256', $token ) ) as $private ) {
+			$this->assertStringNotContainsString( $private, $body );
+		}
 	}
 }

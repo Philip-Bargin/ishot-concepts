@@ -94,4 +94,17 @@ final class AdminQueriesTest extends TestCase {
 		$this->assertSame( 1, $summary['awaiting_deposit'] );
 		$this->assertSame( 1, $summary['expiring_soon'] );
 	}
+
+	/** "Upcoming" means live for a client's own list only; staff still find a cancelled or lapsed session by its date. */
+	public function test_the_staff_list_still_filters_by_start_time_whatever_the_status(): void {
+		$now       = array( 'now' => '2026-12-10 12:00:00' );
+		$cancelled = $this->bookingAt( '2026-12-14 10:00' );
+		$this->repo->transition( $cancelled, BookingStatus::Cancelled, 1 );
+		$lapsed  = $this->bookingAt( '2026-12-14 12:00', array( 'hold' => '2026-12-10 11:00:00' ) );
+		$running = $this->bookingAt( '2026-12-10 11:30', array( 'status' => BookingStatus::Confirmed ) );
+
+		$ids = fn( string $when ): array => array_map( 'intval', array_column( $this->repo->search( array( 'when' => $when ) + $now, 10, 1 )['rows'], 'id' ) );
+		$this->assertSame( array( $cancelled, $lapsed ), $ids( 'upcoming' ) );
+		$this->assertSame( array( $running ), $ids( 'past' ) );
+	}
 }

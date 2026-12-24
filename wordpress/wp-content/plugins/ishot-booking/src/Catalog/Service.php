@@ -15,14 +15,22 @@ final class Service {
 		public readonly bool $bookable
 	) {}
 
+	/**
+	 * An amount of money as clients see it: empty or zero means the studio has not entered one,
+	 * so it is null ("ask the studio"), never 0 ("free").
+	 */
+	public static function enteredAmount( float|string|null $amount ): ?float {
+		return (float) $amount > 0 ? (float) $amount : null;
+	}
+
 	/** @return array<string, mixed> Public fields for the booking flow. */
 	public function toPublic(): array {
 		return array(
 			'id'             => $this->id,
 			'title'          => $this->title,
 			'duration_min'   => $this->duration_min,
-			'price_from'     => $this->price_from,
-			'deposit_amount' => $this->deposit_amount,
+			'price_from'     => self::enteredAmount( $this->price_from ),
+			'deposit_amount' => self::enteredAmount( $this->deposit_amount ),
 		);
 	}
 }

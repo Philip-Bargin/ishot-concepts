@@ -8,7 +8,11 @@ use DateTimeZone;
 final class Format {
 
 	public const DATE_PATTERN     = '^\d{4}-\d{2}-\d{2}$';
+	public const MONTH_PATTERN    = '^\d{4}-(0[1-9]|1[0-2])$';
 	public const DATETIME_PATTERN = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$';
+
+	/** A client-made key that makes sending the same form twice safe. */
+	public const IDEMPOTENCY_KEY = '/^[A-Za-z0-9_-]{8,64}$/D';
 
 	/** UTC 'Y-m-d H:i:s' from the database → ISO 8601 in studio time. */
 	public static function iso( DateTimeImmutable|string|null $time ): ?string {

@@ -70,7 +70,8 @@ trait BookingFixtures {
 				service_id: $o['service'] ?? null,
 				kind: $o['kind'] ?? 'booking',
 				client_user_id: $o['user'] ?? null,
-				hold_expires_at: isset( $o['hold'] ) ? new DateTimeImmutable( $o['hold'], $utc ) : null
+				hold_expires_at: isset( $o['hold'] ) ? new DateTimeImmutable( $o['hold'], $utc ) : null,
+				public_token_hash: isset( $o['token'] ) ? hash( 'sha256', $o['token'] ) : null
 			)
 		);
 	}

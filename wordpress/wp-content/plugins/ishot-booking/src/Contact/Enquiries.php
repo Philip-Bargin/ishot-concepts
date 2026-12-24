@@ -6,10 +6,13 @@ use DateTimeZone;
 use IShot\Booking\Notifications\Mailer;
 use IShot\Booking\Notifications\Message;
 use IShot\Booking\Notifications\Queue;
+use IShot\Booking\Persistence\DbError;
+use IShot\Booking\Persistence\IdempotentReplay;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Persistence\Transaction;
 use IShot\Booking\Settings;
 use RuntimeException;
+use Throwable;
 use wpdb;
 
 /**
@@ -41,22 +44,57 @@ final class Enquiries {
 	}
 
 	/**
-	 * @param array{name: string, email: string, phone: string, enquiry_type: string, message: string} $enquiry
+	 * Stores an enquiry, once per idempotency key: the unique index decides, so of two identical
+	 * requests at the same moment one is stored and both get its id. A key that is used again with
+	 * a different message keeps the first message.
+	 *
+	 * @param array{name: string, email: string, phone: string, enquiry_type: string, message: string, preferred_date?: string|null, idempotency_key?: string|null} $enquiry
+	 * @return int The enquiry's id.
+	 * @throws RuntimeException The enquiry could not be saved (sending it again with the same key is safe).
 	 */
 	public function store( array $enquiry ): int {
 		$now = gmdate( self::DATETIME );
-		$this->db->insert(
-			Schema::enquiries(),
-			$enquiry + array(
-				'consent_at'      => $now,
-				'status'          => 'pending',
-				'next_attempt_at' => $now,
-				'created_at'      => $now,
-			)
+		$key = $enquiry['idempotency_key'] ?? null;
+		$row = $enquiry + array(
+			'consent_at'      => $now,
+			'status'          => 'pending',
+			'next_attempt_at' => $now,
+			'created_at'      => $now,
 		);
-		$id = (int) $this->db->insert_id;
+		$txn = new Transaction( $this->db );
+		$id  = $txn->run(
+			function () use ( $txn, $row, $key ): int {
+				if ( false === $txn->quietly( fn() => $this->db->insert( Schema::enquiries(), $row ) ) ) {
+					if ( null !== $key && DbError::isDuplicateKey( $this->db ) ) {
+						throw new IdempotentReplay();
+					}
+					$txn->throwIfTransient();
+					throw new RuntimeException( 'Could not save the enquiry: ' . $this->db->last_error );
+				}
+				return (int) $this->db->insert_id;
+			},
+			function ( Throwable $e ) use ( $key ): int {
+				$stored = $e instanceof IdempotentReplay ? $this->idForKey( (string) $key ) : null;
+				return $stored ?? throw $e;
+			}
+		);
 		self::kick();
 		return $id;
+	}
+
+	private function idForKey( string $key ): ?int {
+		$id = $this->db->get_var( $this->db->prepare( 'SELECT id FROM ' . Schema::enquiries() . ' WHERE idempotency_key = %s', $key ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return null === $id ? null : (int) $id;
+	}
+
+	/**
+	 * The day the person would like, in the site's date format; '' when they gave none.
+	 *
+	 * @param array<string, mixed> $row
+	 */
+	public static function preferredDate( array $row ): string {
+		$date = null === $row['preferred_date'] ? false : date_create_immutable( (string) $row['preferred_date'], wp_timezone() );
+		return false === $date ? '' : (string) wp_date( (string) get_option( 'date_format' ), $date->getTimestamp() );
 	}
 
 	/** Asks Action Scheduler to deliver soon; Queue's five-minute tick is the safety net. */
@@ -121,11 +159,12 @@ final class Enquiries {
 		/* translators: %s: enquiry type */
 		$subject = Mailer::headerText( sprintf( __( 'New enquiry: %s', 'ishot-booking' ), $type ) );
 		$fields  = array(
-			__( 'Name', 'ishot-booking' )     => (string) $row['name'],
-			__( 'Email', 'ishot-booking' )    => (string) $row['email'],
-			__( 'Phone', 'ishot-booking' )    => (string) $row['phone'],
-			__( 'Enquiry', 'ishot-booking' )  => $type,
-			__( 'Received', 'ishot-booking' ) => (string) $row['created_at'] . ' UTC',
+			__( 'Name', 'ishot-booking' )           => (string) $row['name'],
+			__( 'Email', 'ishot-booking' )          => (string) $row['email'],
+			__( 'Phone', 'ishot-booking' )          => (string) $row['phone'],
+			__( 'Enquiry', 'ishot-booking' )        => $type,
+			__( 'Preferred date', 'ishot-booking' ) => self::preferredDate( $row ),
+			__( 'Received', 'ishot-booking' )       => (string) $row['created_at'] . ' UTC',
 		);
 		$text    = '';
 		$html    = '';

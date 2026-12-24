@@ -125,4 +125,68 @@ final class RestMyBookingsTest extends WP_UnitTestCase {
 		$this->actAs( 'ishot_client' );
 		$this->assertSame( array(), self::ids( $this->get() ) );
 	}
+
+	/** A request whose hold ended an hour ago, for a session in ten days. */
+	private function lapsed(): int {
+		return $this->bookingAt( gmdate( 'Y-m-d 10:00:00', time() + 10 * DAY_IN_SECONDS ), array( 'user' => $this->me()->ID, 'hold' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+	}
+
+	public function test_lapsed_request_reads_expired_before_the_sweep(): void {
+		$lapsed = $this->lapsed();
+		$live   = $this->bookingAt( gmdate( 'Y-m-d 14:00:00', time() + 10 * DAY_IN_SECONDS ), array( 'user' => $this->me()->ID, 'hold' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ) ) );
+		$this->actAs( 'ishot_client' );
+
+		$all = array_column( $this->get()->get_data(), null, 'id' );
+		$this->assertSame( array( 'expired', 'requested' ), array( $all[ $lapsed ]['status'], $all[ $live ]['status'] ) );
+		$this->assertFalse( $all[ $lapsed ]['can_cancel'] );
+
+		$upcoming = $this->get( array( 'when' => 'upcoming' ) );
+		$past     = $this->get( array( 'when' => 'past' ) );
+		$this->assertSame( array( array( $live ), '1' ), array( self::ids( $upcoming ), $upcoming->get_headers()['X-WP-Total'] ) );
+		$this->assertSame( array( array( $lapsed ), '1' ), array( self::ids( $past ), $past->get_headers()['X-WP-Total'] ) );
+	}
+
+	/** Up to 50 rows: expiring each one here would undo the limit on clean-up inside public requests. */
+	public function test_the_list_never_writes_to_the_booking_tables(): void {
+		$lapsed = $this->lapsed();
+		$this->actAs( 'ishot_client' );
+		$changes = array();
+		$watch   = static function ( string $query ) use ( &$changes ): string {
+			if ( ! preg_match( '/^\s*SELECT\b/i', $query ) || str_contains( $query, 'FOR UPDATE' ) ) {
+				$changes[] = $query;
+			}
+			return $query;
+		};
+		add_filter( 'query', $watch );
+		$response = $this->get();
+		remove_filter( 'query', $watch );
+
+		$this->assertSame( 'expired', $response->get_data()[0]['status'] );
+		$this->assertSame( array(), $changes );
+		$this->assertSame( 'requested', $this->repo->find( $lapsed )['status'], 'left for the sweep' );
+	}
+
+	public function test_cancelled_future_booking_is_past(): void {
+		$id = $this->bookingAt( gmdate( 'Y-m-d 10:00:00', time() + 10 * DAY_IN_SECONDS ), array( 'user' => $this->me()->ID ) );
+		$this->repo->transition( $id, BookingStatus::Cancelled, 1 );
+		$this->actAs( 'ishot_client' );
+
+		$this->assertSame( array(), self::ids( $this->get( array( 'when' => 'upcoming' ) ) ) );
+		$this->assertSame( array( $id ), self::ids( $this->get( array( 'when' => 'past' ) ) ) );
+	}
+
+	public function test_session_in_progress_is_upcoming(): void {
+		$started = $this->bookingAt( gmdate( 'Y-m-d H:i:s', time() - 30 * MINUTE_IN_SECONDS ), array( 'user' => $this->me()->ID, 'status' => BookingStatus::Confirmed ) );
+		$ended   = $this->bookingAt( gmdate( 'Y-m-d H:i:s', time() - 180 * MINUTE_IN_SECONDS ), array( 'user' => $this->me()->ID, 'status' => BookingStatus::Confirmed ) );
+		$this->actAs( 'ishot_client' );
+
+		$this->assertSame( array( $started ), self::ids( $this->get( array( 'when' => 'upcoming' ) ) ) );
+		$this->assertSame( array( $ended ), self::ids( $this->get( array( 'when' => 'past' ) ) ) );
+	}
+
+	public function test_each_item_has_the_reference_the_emails_use(): void {
+		$id = $this->bookingAt( '2026-12-14 10:00:00', array( 'user' => $this->me()->ID ) );
+		$this->actAs( 'ishot_client' );
+		$this->assertSame( "#{$id}", $this->get()->get_data()[0]['reference'] );
+	}
 }

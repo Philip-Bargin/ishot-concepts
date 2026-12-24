@@ -53,6 +53,7 @@ final class RestBookingsTest extends TestCase {
 			wp_delete_post( $id, true );
 		}
 		remove_all_filters( 'ishot_booking_rate_limit' );
+		remove_all_filters( 'ishot_booking_read_rate_limit' );
 		DeadlockingWpdb::settle();
 	}
 
@@ -273,5 +274,81 @@ final class RestBookingsTest extends TestCase {
 			),
 			$services
 		);
+	}
+
+	public function test_new_and_replayed_requests_carry_the_reference(): void {
+		$headers = array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000002' );
+		$this->assertSame( '#1', $this->book( '10:00', array(), $headers )->get_data()['reference'] );
+		$this->assertSame( '#1', $this->book( '10:00', array(), $headers )->get_data()['reference'] );
+	}
+
+	public function test_lapsed_request_reads_expired_before_the_sweep_when_replayed(): void {
+		global $wpdb;
+		$headers = array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000003' );
+		$this->book( '10:00', array(), $headers );
+		$wpdb->update( Schema::bookings(), array( 'hold_expires_at' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ), array( 'id' => 1 ) );
+
+		// A time no longer on that slot, so the clean-up a request does for the time it wants cannot be what expired it.
+		$replay = $this->book( '15:00', array(), $headers );
+
+		$this->assertSame( 200, $replay->get_status() );
+		$this->assertSame( array( 'expired', true ), array( $replay->get_data()['status'], $replay->get_data()['replayed'] ) );
+	}
+
+	public function test_a_price_or_deposit_the_studio_has_not_entered_is_null_never_zero(): void {
+		update_post_meta( $this->service, 'price_from', 0 );
+		delete_post_meta( $this->service, 'deposit_amount' );
+
+		$service = self::request( 'GET', '/services' )->get_data()[0];
+
+		$this->assertNull( $service['price_from'] );
+		$this->assertNull( $service['deposit_amount'] );
+	}
+
+	public function test_the_month_route_lists_open_days_and_the_months_a_calendar_may_show(): void {
+		$tz       = new DateTimeZone( 'Africa/Monrovia' );
+		$now      = new DateTimeImmutable( 'now', $tz );
+		$month    = substr( $this->monday, 0, 7 );
+		$response = self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => $month ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'no-store', $response->get_headers()['Cache-Control'] );
+		$data = $response->get_data();
+		$this->assertSame( array( 'month', 'today', 'first_month', 'last_month', 'open' ), array_keys( $data ) );
+		$this->assertSame(
+			array( $month, $now->format( 'Y-m-d' ), $now->format( 'Y-m' ), $now->modify( '+180 days' )->format( 'Y-m' ) ),
+			array( $data['month'], $data['today'], $data['first_month'], $data['last_month'] )
+		);
+		$this->assertContains( $this->monday, $data['open'] );
+		$this->assertNotContains( ( new DateTimeImmutable( $this->monday ) )->modify( '-1 day' )->format( 'Y-m-d' ), $data['open'], 'Sunday' );
+	}
+
+	public function test_the_month_route_rejects_a_bad_month_and_an_unknown_service(): void {
+		foreach ( array( '2026-13', '2026-00', '2026-1', '2026-01-05', 'soon', '' ) as $month ) {
+			$this->assertSame( 400, self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => $month ) )->get_status(), $month );
+		}
+		$unknown = self::request( 'GET', '/availability/month', array( 'service' => 999999, 'month' => '2026-12' ) );
+		$this->assertSame( array( 422, 'ishot_unknown_service' ), array( $unknown->get_status(), $unknown->get_data()['code'] ) );
+	}
+
+	public function test_day_and_month_reads_share_one_limit(): void {
+		add_filter( 'ishot_booking_read_rate_limit', static fn() => 2 );
+		$day   = fn(): WP_REST_Response => self::request( 'GET', '/availability', array( 'service' => $this->service, 'date' => $this->monday ) );
+		$month = fn(): WP_REST_Response => self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => substr( $this->monday, 0, 7 ) ) );
+
+		$this->assertSame( array( 200, 200, 429, 429 ), array( $day()->get_status(), $month()->get_status(), $day()->get_status(), $month()->get_status() ) );
+		$this->assertSame( 201, $this->book( '10:00' )->get_status(), 'booking has its own limit' );
+	}
+
+	/** Six months, and every open day of the first four clicked. */
+	public function test_the_read_limit_fits_a_person_comparing_months(): void {
+		$statuses = array();
+		for ( $i = 0; $i < 6; $i++ ) {
+			$statuses[] = self::request( 'GET', '/availability/month', array( 'service' => $this->service, 'month' => gmdate( 'Y-m', strtotime( "first day of +{$i} months" ) ) ) )->get_status();
+		}
+		for ( $i = 0; $i < 108; $i++ ) {
+			$statuses[] = self::request( 'GET', '/availability', array( 'service' => $this->service, 'date' => $this->monday ) )->get_status();
+		}
+		$this->assertSame( array( 200 ), array_values( array_unique( $statuses ) ) );
 	}
 }

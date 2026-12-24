@@ -15,8 +15,9 @@ use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 
 /**
- * What a client can do through their manage-booking link. The link's token is the credential;
- * changes are allowed only while the booking holds a slot and before the cancellation cut-off.
+ * What a client can do with their own bookings, found by a manage-booking link (its token is the
+ * credential) or by the account that owns them. Either way, changes are allowed only while the
+ * booking holds a slot and before the cancellation cut-off.
  */
 final class ClientBookings {
 
@@ -43,6 +44,39 @@ final class ClientBookings {
 		}
 		$link_ends = self::utc( $row['end_utc'] )->add( new DateInterval( 'P' . self::LINK_DAYS_AFTER_SESSION . 'D' ) );
 		return $now > $link_ends ? null : $this->requests->current( $row, $now );
+	}
+
+	/**
+	 * A booking owned by an account (see BookingRepository::findOwned()), as it stands now.
+	 *
+	 * @param string|null $verified_email The account's email address, only when it has proved it owns it.
+	 * @return array<string, mixed>|null Null when it does not exist or is not theirs.
+	 */
+	public function findOwned( int $id, int $user_id, ?string $verified_email, DateTimeImmutable $now ): ?array {
+		$row = $this->repo->findOwned( $id, $user_id, $verified_email );
+		return null === $row ? null : $this->requests->current( $row, $now );
+	}
+
+	/**
+	 * One page of an account's bookings, as they stand now. Reads only: up to 50 lapsed requests
+	 * are shown as expired here and saved by the sweep.
+	 *
+	 * @param string $when 'all', 'upcoming' or 'past'; see BookingRepository::search().
+	 * @return array{rows: array<int, array<string, mixed>>, total: int}
+	 */
+	public function listOwned( int $user_id, ?string $verified_email, string $when, int $per_page, int $page, DateTimeImmutable $now ): array {
+		$found         = $this->repo->search(
+			array(
+				'owner'       => $user_id,
+				'owner_email' => $verified_email,
+				'when'        => $when,
+				'now'         => gmdate( 'Y-m-d H:i:s', $now->getTimestamp() ),
+			),
+			$per_page,
+			$page
+		);
+		$found['rows'] = array_map( static fn( array $row ): array => HoldExpiry::asOf( $row, $now ), $found['rows'] );
+		return $found;
 	}
 
 	/** @param array<string, mixed> $row */

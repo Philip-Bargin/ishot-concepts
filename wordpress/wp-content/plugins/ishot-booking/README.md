@@ -64,13 +64,16 @@ NODE_OPTIONS="--require /path/to/dns-lookup-shim.cjs" npm run wp:start
 
 | Route | Notes |
 |---|---|
-| `GET /services` | Bookable services: id, title, duration, from-price, deposit |
+| `GET /services` | Bookable services: id, title, duration, `price_from`, `deposit_amount`. A price or deposit the studio has not entered (empty or 0) is `null`, never 0 |
 | `GET /availability?service=&date=YYYY-MM-DD` | Free studio-local start times (`H:i`) for that day; `Cache-Control: no-store` |
+| `GET /availability/month?service=&month=YYYY-MM` | `{month, today, first_month, last_month, open: ["YYYY-MM-DD", …]}`: the days with at least one free start, by the same rules as the day route, and the months a calendar may show (today's month to the end of the booking window). A month outside them has no open days. `Cache-Control: no-store`; 400 for a bad month, 422 `ishot_unknown_service` |
 | `POST /bookings` | Body: `service`, `start` (`YYYY-MM-DDTHH:MM`, studio time), `name`, `email`, `phone`, `location`, `notes`, `consent: true`, `website` (honeypot, leave empty). Optional `Idempotency-Key` header. |
 
+The two availability routes share one limit: 120 requests per 10 minutes per address (filter `ishot_booking_read_rate_limit`), then 429 `ishot_rate_limited`.
+
 `POST /bookings` responses:
-- **201**: `{status, start, end, token}`. The token is the client's manage-booking secret. Only its SHA-256 hash is stored.
-- **200** `{replayed: true}`: a retry with the same Idempotency-Key. No new booking is created.
+- **201**: `{reference, status, start, end, token}`. `reference` is the booking number as the emails print it (`#123`). The token is the client's manage-booking secret. Only its SHA-256 hash is stored.
+- **200** `{reference, status, start, end, replayed: true}`: a retry with the same Idempotency-Key. No new booking is created. The status is the current one, so a request whose hold has lapsed reads `expired`.
 - **202**: the honeypot was filled. Nothing is stored.
 - **400**: invalid fields.
 - **409** `ishot_slot_taken`: `data.alternatives` lists up to 3 of the nearest free starts.
@@ -157,7 +160,8 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
   - Older shapes, `/manage/<token>` (the prototype's) and `/manage-booking/?token=<token>`, get a 302 to the fragment form with the same privacy headers.
   - `GET`/`PATCH /bookings/{token}` still answers. It's **deprecated** because the token sits in the path: responses carry `Deprecation: true` and a `Link` to `/manage`. Remove it once the Phase 3e page ships.
 
-- **`GET`:** shows the status, service, times, deposit, `change_deadline`, `can_cancel` and `can_reschedule`.
+- **`GET`:** shows the `reference` (`#123`), status, client name, service, times, location, deposit, `hold_expires_at`, `change_deadline`, `can_cancel` and `can_reschedule` (`Rest\ClientBookingPresenter`, shared with My bookings).
+  - `deposit` is `{amount, currency, status, instructions}`. `amount` is `null` when the studio entered none (or 0). `instructions` is the gateway's text only while the booking is `pending_deposit`, else `null`.
   - No email or phone is shown, so a forwarded link doesn't leak contact details.
   - Responses are sent with `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 - **`PATCH {action: "cancel"}`** or **`{action: "reschedule", start: "YYYY-MM-DDTHH:MM"}`:**
@@ -174,7 +178,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
 ## Hold expiry
 
 Unpaid `requested` and `pending_deposit` bookings hold their slot until `hold_expires_at` (`hold_hours` after the request, default 48). Lapsed holds become `expired` and their slots are freed in three ways:
-- **On demand.** A lapsed hold never blocks anyone, released or not. Availability leaves lapsed holds out when it reads; a booking request, a move (by client or staff) or a staff block first releases the lapsed holds on exactly the time it wants (503 `ishot_busy` if one cannot be released at that moment); a manage link shows its own lapsed request as expired.
+- **On demand.** A lapsed hold never blocks anyone, released or not. Availability leaves lapsed holds out when it reads; a booking request, a move (by client or staff) or a staff block first releases the lapsed holds on exactly the time it wants (503 `ishot_busy` if one cannot be released at that moment); a manage link, `/me/bookings/{id}` and a replayed `POST /bookings` show their own lapsed request as expired, and save it. The `/me/bookings` list shows lapsed requests as expired without saving anything (`HoldExpiry::asOf()`), because one page can hold 50.
 - **A little in public requests.** An availability or manage-link request expires at most 5 waiting holds and starts none after 0.5 s (filters `ishot_booking_request_sweep_limit`, 0 to turn it off, and `ishot_booking_request_sweep_seconds`). Only one request does this at a time (MySQL `GET_LOCK`); the others carry on.
 - **By a five-minute WP-Cron sweep** (`ishot_booking_expire_holds`), which works through the whole backlog for up to 20 s per run (filter `ishot_booking_sweep_seconds`) and continues on the next.
 
@@ -251,7 +255,7 @@ Every button posts to `admin-post.php` with a per-booking nonce and the version 
 
 ## Deposits and payment gateways
 
-Deposits are offline for now: Stripe does not serve Liberia. `ManualGateway` prints the studio's deposit instructions (Bookings → Emails) in the deposit emails. When staff press **Mark deposit received** they can add a payment reference, such as a mobile-money transaction ID. The booking records `deposit_gateway` (`manual`) and `deposit_reference`; the REST API returns both under `deposit`.
+Deposits are offline for now: Stripe does not serve Liberia. `ManualGateway` prints the studio's deposit instructions (Bookings → Emails) in the deposit emails and, while the deposit is due, on the client's booking pages. If the studio has entered none, the email says to reply to it and the web page says the studio will send the payment details by email (a gateway can tell the two apart by `channel => 'web'` in the snapshot). An amount left empty or entered as 0 is never shown to a client as zero: the API answers `null`, and client emails say "(amount to be confirmed by the studio)". When staff press **Mark deposit received** they can add a payment reference, such as a mobile-money transaction ID. The booking records `deposit_gateway` (`manual`) and `deposit_reference`; the REST API returns both under `deposit`.
 
 Adding a gateway later (PayPal, mobile money) needs no schema change. Implement `IShot\Booking\Payments\PaymentGateway` and return it from the `ishot_booking_payment_gateway` filter.
 
@@ -297,15 +301,24 @@ wp ishot import-prototype --seed=<prototype-content.json> --images=<dir> [--dry-
 - **Repeatable:** each item carries an import key, so a re-run never duplicates anything. Items unchanged since the last import are updated when the seed changes. Items edited in WordPress are kept and reported, unless you pass `--force`.
 - **Drafts by default:** new posts are drafts unless you pass `--publish`. A re-run never changes a post's status. An item with the same slug created by hand is adopted and treated as edited, so it is not overwritten.
 
-## My bookings (`GET /wp-json/ishot/v1/me/bookings`)
+## My bookings (`/wp-json/ishot/v1/me/bookings`)
 
 For signed-in client accounts (`read_own_ishot_bookings`).
 - **Signed out:** 401. **Any other role:** 403.
 - **Always scoped to the caller:** no parameter can name another user. The list holds:
   - bookings linked to the account;
   - unclaimed guest bookings under an email address the account has **verified**, meaning it set its password from the emailed link. Verification is tied to the address, so changing the account email withdraws access until the new address is verified.
-- **Parameters:** `page`, `per_page` (1-50, default 10), `when` = `all|upcoming|past`.
-- **Response:** totals in the `X-WP-Total` and `X-WP-TotalPages` headers, `Cache-Control: no-store, private`. No token hashes, idempotency keys or versions.
+- **`GET /me/bookings`:** `page`, `per_page` (1-50, default 10), `when` = `all|upcoming|past`.
+  - `upcoming`: not over yet (`end >= now`) and `requested`, `pending_deposit` or `confirmed`, soonest first. A session in progress is still upcoming.
+  - `past`: everything else, latest first: finished, cancelled, expired, and requests whose hold has lapsed.
+  - (The staff list keeps its own meaning: by start time, whatever the status.)
+- **`GET /me/bookings/{id}`, `PATCH /me/bookings/{id}`:** open, cancel or reschedule one booking.
+  - The same body, rules, cut-off, answers and notifications as `/manage`: both routes run the same code (`Rest\ClientChange`).
+  - Only the id in the URL counts. A booking that isn't the caller's, a staff block, an erased booking and an unknown id all give the same 404 `ishot_not_found`.
+  - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503) leaves the booking and its time as they were.
+  - Rate limit: 30 requests per 10 minutes per address, separate from the emailed link's (filter `ishot_booking_my_booking_rate_limit`).
+- **Signed in by cookie:** send `X-WP-Nonce`; without it WordPress treats the request as signed out (401).
+- **Response:** each booking has its `id` and the same fields as `GET /manage`. The list has totals in the `X-WP-Total` and `X-WP-TotalPages` headers, `Cache-Control: no-store, private`. No token hashes, idempotency keys or versions.
 
 ## Optional client account at booking time
 
@@ -325,14 +338,16 @@ Replaces Web3Forms, so no third-party form key is published.
   - `email`
   - `phone` (optional, ≤30)
   - `enquiry` (optional, ≤100)
-  - `message` (10-2000)
+  - `date` (optional, `YYYY-MM-DD`): the day the person would like
+  - `message` (10-2000, required; blank space at either end doesn't count)
   - `consent: true` (required)
   - honeypot `website`
-- **Responses:** **202** `{"status":"received"}`, also returned to bots, which have nothing stored. **400** on invalid input. **429** above 5 per 30 minutes per address (`ishot_booking_contact_rate_limit`).
+- **`Idempotency-Key` header** (optional, 8-64 `[A-Za-z0-9_-]`): makes "Try again" safe. A second request with the same key, even at the same moment, stores nothing and gets the same 202. The first message is kept: a **changed** message needs a new key, or it is not stored.
+- **Responses:** **202** `{"status":"received"}`, also returned to bots, which have nothing stored. **400** on invalid input. **503** `ishot_not_saved`: the database could not store it; send it again with the same key (`ishot_booking_enquiry_not_saved` fires with the exception). **429** above 5 per 30 minutes per address (`ishot_booking_contact_rate_limit`).
 - **Delivery:**
   - Stored first in `ishot_enquiries`, then emailed to the studio address with `Reply-To` set to the sender, so a mail outage delays an enquiry but never loses it.
   - Failed sends retry after 5, 15, 60 and 240 minutes, then the enquiry is marked `failed`.
-  - **Bookings → Enquiries** (managers) lists every enquiry and flags failures.
+  - **Bookings → Enquiries** (managers) lists every enquiry, with the preferred date, and flags failures.
   - Nothing is emailed to the address typed into the form, so it can't be used as a spam relay.
 - **Privacy:** enquiries appear in Export Personal Data, are deleted by Erase Personal Data, and are purged by the retention job after **Keep client details** months.
 

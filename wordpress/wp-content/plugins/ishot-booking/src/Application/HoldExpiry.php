@@ -142,7 +142,17 @@ final class HoldExpiry {
 		} catch ( CalendarBusy $e ) {
 			unset( $e ); // shown as expired below; a later run saves it
 		}
-		$row = $this->repo->find( (int) $row['id'] ) ?? $row;
+		return self::asOf( $this->repo->find( (int) $row['id'] ) ?? $row, $now );
+	}
+
+	/**
+	 * The same view without saving anything, for lists: a lapsed hold reads as expired and the
+	 * sweep saves it later. (current() is one transaction per lapsed booking.)
+	 *
+	 * @param array<string, mixed> $row
+	 * @return array<string, mixed>
+	 */
+	public static function asOf( array $row, DateTimeImmutable $now ): array {
 		return self::hasLapsed( $row, $now ) ? array( 'status' => BookingStatus::Expired->value ) + $row : $row;
 	}
 

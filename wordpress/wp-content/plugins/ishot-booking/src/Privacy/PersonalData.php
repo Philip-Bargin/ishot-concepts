@@ -3,6 +3,7 @@ namespace IShot\Booking\Privacy;
 
 use IShot\Booking\Admin\CsvExport;
 use IShot\Booking\Admin\View;
+use IShot\Booking\Catalog\Service;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\Schema;
@@ -102,6 +103,7 @@ final class PersonalData {
 							__( 'Email', 'ishot-booking' ) => (string) $e['email'],
 							__( 'Phone', 'ishot-booking' ) => (string) $e['phone'],
 							__( 'Enquiry', 'ishot-booking' ) => (string) $e['enquiry_type'],
+							__( 'Preferred date', 'ishot-booking' ) => Enquiries::preferredDate( $e ),
 							__( 'Message', 'ishot-booking' ) => (string) $e['message'],
 							__( 'Sent', 'ishot-booking' )  => View::when( $e['created_at'] ),
 						)
@@ -314,7 +316,7 @@ final class PersonalData {
 	 */
 	private function describe( array $row ): array {
 		$service = null === $row['service_id'] ? '' : html_entity_decode( get_the_title( (int) $row['service_id'] ), ENT_QUOTES, 'UTF-8' );
-		$deposit = null === $row['deposit_amount'] ? '' : Settings::all()['currency'] . ' ' . number_format( (float) $row['deposit_amount'], 2 ) . ' (' . $row['deposit_status'] . ')';
+		$deposit = null === Service::enteredAmount( $row['deposit_amount'] ) ? '' : Settings::all()['currency'] . ' ' . number_format( (float) $row['deposit_amount'], 2 ) . ' (' . $row['deposit_status'] . ')';
 		$fields  = array(
 			__( 'Booking number', 'ishot-booking' )     => (string) $row['id'],
 			__( 'Service', 'ishot-booking' )            => $service,

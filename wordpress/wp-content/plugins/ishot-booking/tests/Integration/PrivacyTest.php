@@ -182,4 +182,31 @@ final class PrivacyTest extends WP_UnitTestCase {
 		( new Anonymiser() )->anonymise( $id, 'test' );
 		$this->assertSame( 0, ( new Outbox() )->count() );
 	}
+
+	public function test_a_deposit_without_an_amount_is_not_exported_as_zero(): void {
+		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		( new StaffActions( $this->repo ) )->perform( $id, 'request_deposit', 1, 1, array( 'deposit_amount' => 0.0 ) );
+		$this->assertStringNotContainsString( '0.00', wp_json_encode( ( new PersonalData() )->export( 'ada@example.com' ) ) );
+	}
+
+	public function test_preferred_date_is_exported_and_erased(): void {
+		global $wpdb;
+		add_filter( 'pre_option_date_format', static fn() => 'j F Y' );
+		( new \IShot\Booking\Contact\Enquiries() )->store(
+			array(
+				'name'           => 'Ama',
+				'email'          => 'ama@example.com',
+				'phone'          => '',
+				'enquiry_type'   => '',
+				'message'        => 'Could we meet that week?',
+				'preferred_date' => '2027-03-14',
+			)
+		);
+
+		$export = ( new PersonalData() )->export( 'ama@example.com' );
+		$this->assertContains( array( 'name' => 'Preferred date', 'value' => '14 March 2027' ), $export['data'][0]['data'] );
+
+		( new PersonalData() )->erase( 'ama@example.com' );
+		$this->assertSame( '0', $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Schema::enquiries() ) ); // phpcs:ignore
+	}
 }

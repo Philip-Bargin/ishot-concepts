@@ -357,6 +357,11 @@ final class BookingRepository {
 		);
 	}
 
+	/** @return string[] Statuses that hold a slot. */
+	private static function liveStatuses(): array {
+		return array_values( array_map( static fn( BookingStatus $s ): string => $s->value, array_filter( BookingStatus::cases(), static fn( BookingStatus $s ): bool => $s->holdsSlot() ) ) );
+	}
+
 	/** One name per site: several sites can share a database server. */
 	public static function sweepLockName(): string {
 		return 'ishot_sweep_' . md5( DB_NAME . '.' . Schema::bookings() );
@@ -388,12 +393,7 @@ final class BookingRepository {
 	 * @return int Lock rows released.
 	 */
 	public function releaseOrphanLocks(): int {
-		$live = array();
-		foreach ( BookingStatus::cases() as $status ) {
-			if ( $status->holdsSlot() ) {
-				$live[] = $status->value;
-			}
-		}
+		$live         = self::liveStatuses();
 		$placeholders = implode( ', ', array_fill( 0, count( $live ), '%s' ) );
 		$ids          = $this->db->get_col(
 			$this->db->prepare(
@@ -426,10 +426,12 @@ final class BookingRepository {
 	}
 
 	/**
-	 * Client bookings (not staff blocks) for the admin list.
+	 * Client bookings (not staff blocks), for the admin list and for a client's own list.
 	 *
-	 * @param array{status?: string, when?: string, now?: string, q?: string} $filters
-	 *        when: 'upcoming' (start >= now, soonest first), 'past' (start < now, latest first), or all (latest first).
+	 * @param array{status?: string, when?: string, now?: string, q?: string, owner?: int, owner_email?: string|null} $filters
+	 *        when: 'upcoming' (soonest first), 'past' (latest first), or all (latest first).
+	 *        For staff they go by the start time alone. For an owner, upcoming means still going to
+	 *        happen: not over yet, live, and not a lapsed hold; past is everything else.
 	 * @return array{rows: array<int, array<string, mixed>>, total: int}
 	 */
 	public function search( array $filters, int $per_page, int $page ): array {
@@ -443,21 +445,23 @@ final class BookingRepository {
 		}
 		$when = $filters['when'] ?? 'all';
 		if ( 'upcoming' === $when || 'past' === $when ) {
-			$where[] = 'upcoming' === $when ? 'start_utc >= %s' : 'start_utc < %s';
-			$args[]  = $filters['now'] ?? gmdate( self::DATETIME );
-			$order   = 'upcoming' === $when ? 'start_utc ASC, id ASC' : $order;
+			$now   = $filters['now'] ?? gmdate( self::DATETIME );
+			$order = 'upcoming' === $when ? 'start_utc ASC, id ASC' : $order;
+			if ( isset( $filters['owner'] ) ) {
+				$live    = self::liveStatuses();
+				$ahead   = 'b.end_utc >= %s AND b.status IN (' . implode( ', ', array_fill( 0, count( $live ), '%s' ) ) . ') AND NOT (' . self::LAPSED . ')';
+				$where[] = 'upcoming' === $when ? "({$ahead})" : "NOT ({$ahead})";
+				array_push( $args, $now, ...$live );
+				$args[] = $now;
+			} else {
+				$where[] = 'upcoming' === $when ? 'start_utc >= %s' : 'start_utc < %s';
+				$args[]  = $now;
+			}
 		}
 		if ( isset( $filters['owner'] ) ) {
-			// A client's own bookings: linked to their account, or unclaimed guest bookings under
-			// an email address the account has verified. Anonymised rows are no longer anyone's.
-			$where[] = 'anonymised_at IS NULL';
-			if ( null !== ( $filters['owner_email'] ?? null ) ) {
-				$where[] = '(client_user_id = %d OR (client_user_id IS NULL AND client_email = %s))';
-				array_push( $args, (int) $filters['owner'], (string) $filters['owner_email'] );
-			} else {
-				$where[] = 'client_user_id = %d';
-				$args[]  = (int) $filters['owner'];
-			}
+			[ $owned, $owner ] = self::ownedBy( (int) $filters['owner'], $filters['owner_email'] ?? null );
+			$where[]           = $owned;
+			array_push( $args, ...$owner );
 		}
 		if ( isset( $filters['q'] ) && '' !== trim( $filters['q'] ) ) {
 			$like    = '%' . $this->db->esc_like( trim( $filters['q'] ) ) . '%';
@@ -466,7 +470,7 @@ final class BookingRepository {
 		}
 
 		$sql_where = implode( ' AND ', $where );
-		$table     = Schema::bookings();
+		$table     = Schema::bookings() . ' b';
 		$total     = (int) $this->db->get_var( $this->prepareMaybe( "SELECT COUNT(*) FROM {$table} WHERE {$sql_where}", $args ) );
 		$rows      = $this->db->get_results(
 			$this->db->prepare( "SELECT * FROM {$table} WHERE {$sql_where} ORDER BY {$order} LIMIT %d OFFSET %d", array_merge( $args, array( $per_page, max( 0, ( $page - 1 ) * $per_page ) ) ) ), // phpcs:ignore WordPress.DB.PreparedSQL
@@ -475,6 +479,28 @@ final class BookingRepository {
 		return array(
 			'rows'  => $rows,
 			'total' => $total,
+		);
+	}
+
+	/**
+	 * Which bookings are an account's own: those linked to it, and unclaimed guest bookings under
+	 * an email address the account has verified. Anonymised rows are no longer anyone's. The only
+	 * definition of ownership: the list and a single booking both use it.
+	 *
+	 * @return array{string, array<int, int|string>} SQL condition and its arguments.
+	 */
+	private static function ownedBy( int $user_id, ?string $verified_email ): array {
+		return null === $verified_email
+			? array( 'anonymised_at IS NULL AND client_user_id = %d', array( $user_id ) )
+			: array( 'anonymised_at IS NULL AND (client_user_id = %d OR (client_user_id IS NULL AND client_email = %s))', array( $user_id, $verified_email ) );
+	}
+
+	/** @return array<string, mixed>|null The client booking (never a staff block) with this id, if it is the account's own. */
+	public function findOwned( int $id, int $user_id, ?string $verified_email ): ?array {
+		[ $owned, $owner ] = self::ownedBy( $user_id, $verified_email );
+		return $this->db->get_row(
+			$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . " WHERE id = %d AND kind = 'booking' AND {$owned}", array_merge( array( $id ), $owner ) ), // phpcs:ignore WordPress.DB.PreparedSQL
+			ARRAY_A
 		);
 	}
 

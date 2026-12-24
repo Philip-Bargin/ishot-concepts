@@ -81,4 +81,31 @@ final class PaymentsTest extends WP_UnitTestCase {
 		$this->assertSame( 'a b', ( new ManualGateway() )->normaliseReference( "  a \n b " ) );
 		$this->assertSame( 100, mb_strlen( ( new ManualGateway() )->normaliseReference( str_repeat( 'x', 300 ) ) ) );
 	}
+
+	public function test_without_studio_instructions_the_web_page_does_not_say_reply_to_this_email(): void {
+		Settings::update( array( 'deposit_instructions' => '' ) );
+		$this->assertSame( 'Reply to this email and we will send you the payment details.', ( new ManualGateway() )->instructions( array() ) );
+		$this->assertSame( 'The studio will send you the payment details by email.', ( new ManualGateway() )->instructions( array( 'channel' => 'web' ) ) );
+
+		Settings::update( array( 'deposit_instructions' => 'Pay at the studio.' ) );
+		$this->assertSame( 'Pay at the studio.', ( new ManualGateway() )->instructions( array( 'channel' => 'web' ) ) );
+	}
+
+	/** @return array<string, array{array<string, float>}> */
+	public static function noAmount(): array {
+		return array(
+			'left empty'      => array( array() ),
+			'entered as zero' => array( array( 'deposit_amount' => 0.0 ) ),
+		);
+	}
+
+	/** @dataProvider noAmount */
+	public function test_a_deposit_without_an_amount_is_never_emailed_as_zero( array $args ): void {
+		$id = $this->bookingAt( '2026-12-14 10:00:00' );
+		( new StaffActions( $this->repo ) )->perform( $id, 'request_deposit', 1, 1, $args );
+
+		$text = $this->depositEmailText( $id );
+		$this->assertStringNotContainsString( '0.00', $text );
+		$this->assertStringContainsString( 'please pay a deposit of (amount to be confirmed by the studio).', $text );
+	}
 }

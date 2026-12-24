@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Rest;
 
+use WP_Error;
+
 /**
  * Fixed-window request counter per client address, kept in transients (or the object cache).
  * Uses REMOTE_ADDR only; behind a trusted proxy, supply the real address through the
@@ -13,6 +15,11 @@ final class RateLimiter {
 		private readonly int $limit,
 		private readonly int $window_seconds
 	) {}
+
+	/** The usual answer when hit() says no. */
+	public static function error(): WP_Error {
+		return new WP_Error( 'ishot_rate_limited', __( 'Too many requests. Please wait a few minutes and try again.', 'ishot-booking' ), array( 'status' => 429 ) );
+	}
 
 	/** Counts this request; false once the address has used up its allowance for the window. */
 	public function hit(): bool {

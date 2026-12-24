@@ -7,7 +7,7 @@ namespace IShot\Booking\Persistence;
  */
 final class Schema {
 
-	public const VERSION     = '5';
+	public const VERSION     = '6';
 	public const VERSION_KEY = 'ishot_booking_db_version';
 
 	public static function bookings(): string {
@@ -153,6 +153,8 @@ CREATE TABLE {$enquiry} (
   phone varchar(30) NOT NULL DEFAULT '',
   enquiry_type varchar(100) NOT NULL DEFAULT '',
   message text NOT NULL,
+  preferred_date date NULL,
+  idempotency_key varchar(64) NULL,
   consent_at datetime NOT NULL,
   status varchar(12) NOT NULL DEFAULT 'pending',
   attempts tinyint(3) unsigned NOT NULL DEFAULT 0,
@@ -162,6 +164,7 @@ CREATE TABLE {$enquiry} (
   last_error varchar(255) NOT NULL DEFAULT '',
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
+  UNIQUE KEY idempotency_key (idempotency_key),
   KEY due (status,next_attempt_at),
   KEY email (email(100)),
   KEY created_at (created_at)

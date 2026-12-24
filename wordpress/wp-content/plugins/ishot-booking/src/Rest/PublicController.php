@@ -7,6 +7,7 @@ use IShot\Booking\Application\BookingRequests;
 use IShot\Booking\Application\RequestOutcome;
 use IShot\Booking\Catalog\Service;
 use IShot\Booking\Catalog\ServiceCatalog;
+use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Settings;
@@ -50,6 +51,28 @@ final class PublicController {
 					'date'    => array(
 						'type'     => 'string',
 						'pattern'  => Format::DATE_PATTERN,
+						'required' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/availability/month',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'month' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'service' => array(
+						'type'     => 'integer',
+						'minimum'  => 1,
+						'required' => true,
+					),
+					'month'   => array(
+						'type'     => 'string',
+						'pattern'  => Format::MONTH_PATTERN,
 						'required' => true,
 					),
 				),
@@ -153,7 +176,38 @@ final class PublicController {
 		return new WP_REST_Response( array_map( static fn( Service $s ) => $s->toPublic(), ServiceCatalog::allBookable() ) );
 	}
 
+	/** One allowance for both availability reads: a person choosing a date uses them together. */
+	private static function readsLimited(): ?WP_Error {
+		$limiter = new RateLimiter( 'read', (int) apply_filters( 'ishot_booking_read_rate_limit', 120 ), 10 * MINUTE_IN_SECONDS );
+		return $limiter->hit() ? null : RateLimiter::error();
+	}
+
+	/** The days of a month that still have a free start, for the calendar. Advisory, like availability(). */
+	public function month( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = self::readsLimited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$service = ServiceCatalog::bookable( (int) $request['service'] );
+		if ( null === $service ) {
+			return self::unknownService();
+		}
+
+		$now      = self::now();
+		$month    = (string) $request['month'];
+		$requests = $this->requests();
+		$response = new WP_REST_Response(
+			array( 'month' => $month ) + $requests->bookingWindow( $now ) + array( 'open' => $requests->openDays( $service, $month, $now ) )
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
 	public function availability( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = self::readsLimited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
 		$service = ServiceCatalog::bookable( (int) $request['service'] );
 		if ( null === $service ) {
 			return self::unknownService();
@@ -176,7 +230,7 @@ final class PublicController {
 	public function create( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$limiter = new RateLimiter( 'book', (int) apply_filters( 'ishot_booking_rate_limit', 10 ), 10 * MINUTE_IN_SECONDS );
 		if ( ! $limiter->hit() ) {
-			return new WP_Error( 'ishot_rate_limited', __( 'Too many requests. Please wait a few minutes and try again.', 'ishot-booking' ), array( 'status' => 429 ) );
+			return RateLimiter::error();
 		}
 
 		if ( '' !== trim( (string) $request['website'] ) ) {
@@ -185,7 +239,7 @@ final class PublicController {
 		}
 
 		$key = $request->get_header( 'idempotency_key' );
-		if ( null !== $key && ! preg_match( '/^[A-Za-z0-9_-]{8,64}$/', $key ) ) {
+		if ( null !== $key && ! preg_match( Format::IDEMPOTENCY_KEY, $key ) ) {
 			return new WP_Error( 'rest_invalid_param', __( 'Invalid Idempotency-Key header.', 'ishot-booking' ), array( 'status' => 400 ) );
 		}
 
@@ -263,10 +317,12 @@ final class PublicController {
 	private function summary( int $booking_id ): array {
 		global $wpdb;
 		$row = ( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ) )->find( $booking_id );
+		$row = $this->requests()->current( $row, self::now() ); // a replayed request's hold may have lapsed
 		return array(
-			'status' => (string) $row['status'],
-			'start'  => Format::iso( $row['start_utc'] ),
-			'end'    => Format::iso( $row['end_utc'] ),
+			'reference' => Renderer::reference( $booking_id ),
+			'status'    => (string) $row['status'],
+			'start'     => Format::iso( $row['start_utc'] ),
+			'end'       => Format::iso( $row['end_utc'] ),
 		);
 	}
 }

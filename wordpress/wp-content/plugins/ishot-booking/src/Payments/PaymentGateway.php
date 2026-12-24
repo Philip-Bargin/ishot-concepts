@@ -8,6 +8,9 @@ namespace IShot\Booking\Payments;
  */
 interface PaymentGateway {
 
+	/** Value of the snapshot's `channel` when the instructions are for a web page rather than an email. */
+	public const WEB = 'web';
+
 	/** Stable id stored in ishot_bookings.deposit_gateway (max 20 chars). */
 	public function id(): string;
 
@@ -15,9 +18,10 @@ interface PaymentGateway {
 	public function label(): string;
 
 	/**
-	 * What the client is told to do to pay, printed in the deposit emails.
+	 * What the client is told to do to pay, printed in the deposit emails and, while
+	 * the deposit is due, on the client's booking pages.
 	 *
-	 * @param array<string, mixed> $snapshot The booking as the email describes it (Outbox::snapshot()).
+	 * @param array<string, mixed> $snapshot The booking as the email describes it (Outbox::snapshot()); on a web page also `channel` => self::WEB.
 	 */
 	public function instructions( array $snapshot ): string;
 
