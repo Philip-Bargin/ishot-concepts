@@ -1,6 +1,6 @@
 # Phase 3e: Booking Front End Implementation Plan
 
-> **Status: PROPOSED 2026-12-24. Not authorised.** No Phase 3e code may be written until the owner approves this plan.
+> **Status: APPROVED by the owner on 2026-12-24,** all 10 tasks, with Q-1 to Q-6 answered as recommended. Work stops after Task 10. Merging PR #1, staging, production and Stage 5 still need their own approval.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -50,7 +50,7 @@ Found by reading the code against the prototype. All are small additions to exis
 | G-8 | `/me/bookings` counts a session as past from its start time, and lists cancelled ones as upcoming | The prototype's two lists |
 | G-9 | `/me/bookings` and a replayed `POST /bookings` show a lapsed request as `requested` until the clean-up runs (found by the C2 review) | The status shown must be true |
 
-## Decisions needed before Task 1
+## Decisions (all approved by the owner, 2026-12-24)
 
 | # | Question | Recommendation |
 |---|---|---|
