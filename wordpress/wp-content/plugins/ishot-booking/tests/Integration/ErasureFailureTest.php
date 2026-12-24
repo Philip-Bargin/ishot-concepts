@@ -132,6 +132,58 @@ final class ErasureFailureTest extends TestCase {
 		$this->assertCount( 1, array_filter( $this->repo->events( $id ), static fn( $e ) => 'anonymised' === $e['action'] ), 'one audit entry, not one per attempt' );
 	}
 
+	/** @return array<string, array{string}> */
+	public static function killedStatements(): array {
+		return array(
+			'first delete' => array( 'DELETE FROM `wp_ishot_notifications`' ),
+			'audit entry'  => array( 'INSERT INTO `wp_ishot_booking_events`' ),
+			'commit'       => array( 'COMMIT' ),
+		);
+	}
+
+	/**
+	 * A real KILL, in its own process. WordPress ends an admin, REST or cron request that lost its
+	 * database, so there may be no answer at all; what matters is that it is never "done" and that
+	 * the server rolled everything back.
+	 *
+	 * @dataProvider killedStatements
+	 */
+	public function test_a_connection_the_server_kills_never_ends_in_done( string $marker ): void {
+		$this->pastBooking();
+		$before = self::stored();
+		$cmd    = implode( ' ', array_map( 'escapeshellarg', array( PHP_BINARY, dirname( __DIR__ ) . '/Concurrency/erase-killed.php', self::EMAIL, $marker ) ) );
+
+		$output = (string) shell_exec( $cmd . ' 2>&1' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_shell_exec -- test child process.
+
+		$this->assertMatchesRegularExpression( '/answered:error|database connection/i', $output, 'the connection was really lost' );
+		$this->assertStringNotContainsString( 'answered:done', $output );
+		$this->assertSame( $before, self::stored() );
+		$this->assertTrue( ( new PersonalData() )->erase( self::EMAIL )['done'] );
+		self::assertErased();
+	}
+
+	public function test_a_call_that_runs_out_of_time_asks_wordpress_to_call_again(): void {
+		$this->pastBooking( '2025-03-10 10:00:00' );
+		$none = static fn() => 0;
+		add_filter( 'ishot_booking_erasure_seconds', $none );
+		$first = ( new PersonalData() )->erase( self::EMAIL );
+		remove_filter( 'ishot_booking_erasure_seconds', $none );
+
+		$this->assertSame( array( false, false ), array( $first['items_removed'], $first['done'] ) );
+		$this->assertTrue( ( new PersonalData() )->erase( self::EMAIL, 2 )['done'] );
+		self::assertErased();
+	}
+
+	/** History text that cannot be decoded cannot be checked for personal data, so it goes. */
+	public function test_unreadable_history_is_dropped(): void {
+		global $wpdb;
+		$id = $this->pastBooking();
+		$wpdb->query( 'UPDATE ' . Schema::events() . " SET payload = '{\"note\":\"Ada is ill' WHERE to_status = 'cancelled'" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		( new PersonalData() )->erase( self::EMAIL );
+		self::assertErased();
+		$this->assertNotNull( $this->repo->find( $id )['anonymised_at'] );
+	}
+
 	public function test_a_deadlock_that_clears_is_retried_and_erases_everything(): void {
 		$this->pastBooking();
 		$this->db->deadlock_pattern = '/^\s*DELETE FROM `?\w*ishot_booking_links\b/i';

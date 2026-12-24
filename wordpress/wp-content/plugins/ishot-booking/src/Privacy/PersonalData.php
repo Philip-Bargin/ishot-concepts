@@ -152,7 +152,7 @@ final class PersonalData {
 
 			shuffle( $ids ); // bookings that stay locked must not use up the time of the same others on every run
 			$anonymiser = new Anonymiser( $this->db );
-			$give_up_at = microtime( true ) + self::SECONDS;
+			$give_up_at = microtime( true ) + (float) apply_filters( 'ishot_booking_erasure_seconds', self::SECONDS );
 			$done       = count( $ids ) < self::PAGE;
 			foreach ( $ids as $id ) {
 				if ( microtime( true ) >= $give_up_at ) {
