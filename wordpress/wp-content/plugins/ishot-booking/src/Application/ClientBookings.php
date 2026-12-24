@@ -10,6 +10,7 @@ use IShot\Booking\Domain\BookingPolicy;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 
@@ -35,13 +36,13 @@ final class ClientBookings {
 
 	/** @return array<string, mixed>|null The booking for a token, or null when unknown or long past. */
 	public function find( string $token, DateTimeImmutable $now ): ?array {
-		$this->requests->releaseLapsedHolds( $now );
+		$this->requests->tidyLapsedHolds( $now );
 		$row = $this->repo->findByTokenHash( hash( 'sha256', $token ) );
 		if ( null === $row || 'booking' !== $row['kind'] ) {
 			return null;
 		}
 		$link_ends = self::utc( $row['end_utc'] )->add( new DateInterval( 'P' . self::LINK_DAYS_AFTER_SESSION . 'D' ) );
-		return $now > $link_ends ? null : $row;
+		return $now > $link_ends ? null : $this->requests->current( $row, $now );
 	}
 
 	/** @param array<string, mixed> $row */
@@ -70,6 +71,7 @@ final class ClientBookings {
 	 * @param array<string, mixed> $row
 	 * @throws ChangeRefused
 	 * @throws StaleBooking
+	 * @throws CalendarBusy
 	 */
 	public function reschedule( array $row, DateTimeImmutable $local_start, DateTimeImmutable $now ): RequestOutcome {
 		$this->assertChangeable( $row, $now );
@@ -81,6 +83,9 @@ final class ClientBookings {
 			return RequestOutcome::rejected( $violation );
 		}
 
+		$before = self::utc( $row['start_utc'] )->getTimestamp() - self::utc( $row['block_start_utc'] )->getTimestamp();
+		$after  = self::utc( $row['block_end_utc'] )->getTimestamp() - self::utc( $row['end_utc'] )->getTimestamp();
+		$this->requests->releaseLapsedHoldsOn( new TimeRange( $session->start->modify( "-{$before} seconds" ), $session->end->modify( "+{$after} seconds" ) ), $now );
 		try {
 			$this->repo->reschedule( (int) $row['id'], $local_start, (int) $row['version'] );
 		} catch ( SlotConflict $e ) {

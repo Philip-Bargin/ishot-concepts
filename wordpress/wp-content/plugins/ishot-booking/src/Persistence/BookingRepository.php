@@ -33,10 +33,19 @@ final class BookingRepository {
 
 	public function __construct(
 		private readonly wpdb $db,
-		private readonly int $granularity_minutes
+		private readonly int $granularity_minutes,
+		bool $patient = true
 	) {
 		$this->outbox = new Outbox( $db );
-		$this->txn    = new Transaction( $db );
+		$this->txn    = $patient ? new Transaction( $db ) : new Transaction( $db, 1, 1 );
+	}
+
+	/**
+	 * The same repository for clean-up work, which must give way to clients and staff: a change is
+	 * tried once and waits at most 1 s for a row lock.
+	 */
+	public function impatient(): self {
+		return new self( $this->db, $this->granularity_minutes, false );
 	}
 
 	/**
@@ -299,22 +308,60 @@ final class BookingRepository {
 		return null === $id ? null : $this->find( $id );
 	}
 
+	/** Unpaid and past hold_expires_at: whether or not it has been released yet, such a booking no longer holds its time. */
+	private const LAPSED = "b.status IN ('requested', 'pending_deposit') AND b.hold_expires_at IS NOT NULL AND b.hold_expires_at <= %s";
+
 	/**
-	 * Unpaid requests whose hold has run out: requested or pending_deposit, hold_expires_at <= now.
+	 * Lapsed holds, longest lapsed first.
+	 *
+	 * @param array{hold_expires_at: string, id: string}|null $after Continue after this one (a row of the previous page).
+	 * @return array<int, array{id: string, version: string, hold_expires_at: string}>
+	 */
+	public function lapsedHolds( string $now_utc, int $limit = 200, ?array $after = null ): array {
+		$sql  = 'SELECT b.id, b.version, b.hold_expires_at FROM ' . Schema::bookings() . ' b WHERE ' . self::LAPSED;
+		$args = array( $now_utc );
+		if ( null !== $after ) {
+			$sql .= ' AND ( b.hold_expires_at > %s OR ( b.hold_expires_at = %s AND b.id > %d ) )';
+			array_push( $args, $after['hold_expires_at'], $after['hold_expires_at'], (int) $after['id'] );
+		}
+		$args[] = $limit;
+		return $this->db->get_results( $this->db->prepare( $sql . ' ORDER BY b.hold_expires_at, b.id LIMIT %d', $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/**
+	 * Lapsed holds whose slot units touch a buffered range: at most one per unit.
 	 *
 	 * @return array<int, array{id: string, version: string}>
 	 */
-	public function lapsedHolds( string $now_utc, int $limit = 200 ): array {
+	public function lapsedHoldsOn( TimeRange $blocked, string $now_utc, int $resource_id = 1 ): array {
+		$units = SlotUnits::cover( $blocked, $this->granularity_minutes );
+		$in    = implode( ', ', array_fill( 0, count( $units ), '%s' ) );
 		return $this->db->get_results(
 			$this->db->prepare(
-				'SELECT id, version FROM ' . Schema::bookings() . ' WHERE status IN (%s, %s) AND hold_expires_at IS NOT NULL AND hold_expires_at <= %s ORDER BY hold_expires_at LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-				BookingStatus::Requested->value,
-				BookingStatus::PendingDeposit->value,
-				$now_utc,
-				$limit
+				'SELECT DISTINCT b.id, b.version FROM ' . Schema::locks() . ' l JOIN ' . Schema::bookings() . " b ON b.id = l.booking_id WHERE l.resource_id = %d AND l.unit_start_utc IN ({$in}) AND " . self::LAPSED . ' ORDER BY b.id', // phpcs:ignore WordPress.DB.PreparedSQL
+				array_merge( array( $resource_id ), $units, array( $now_utc ) )
 			),
 			ARRAY_A
 		);
+	}
+
+	/** One name per site: several sites can share a database server. */
+	public static function sweepLockName(): string {
+		return 'ishot_sweep_' . md5( DB_NAME . '.' . Schema::bookings() );
+	}
+
+	/**
+	 * Lets one clean-up run at a time. The server frees the lock by itself if the process dies.
+	 *
+	 * @return bool|null True: ours. False: another run has it. Null: the server does not offer such locks.
+	 */
+	public function claimSweep( int $wait_seconds ): ?bool {
+		$got = $this->txn->quietly( fn() => $this->db->get_var( $this->db->prepare( 'SELECT GET_LOCK(%s, %d)', self::sweepLockName(), $wait_seconds ) ) );
+		return null === $got ? null : '1' === (string) $got;
+	}
+
+	public function endSweep(): void {
+		$this->txn->quietly( fn() => $this->db->query( $this->db->prepare( 'SELECT RELEASE_LOCK(%s)', self::sweepLockName() ) ) );
 	}
 
 	/**
@@ -338,7 +385,7 @@ final class BookingRepository {
 		$placeholders = implode( ', ', array_fill( 0, count( $live ), '%s' ) );
 		$ids          = $this->db->get_col(
 			$this->db->prepare(
-				'SELECT DISTINCT l.booking_id FROM ' . Schema::locks() . ' l LEFT JOIN ' . Schema::bookings() . " b ON b.id = l.booking_id WHERE b.id IS NULL OR b.status NOT IN ({$placeholders})", // phpcs:ignore WordPress.DB.PreparedSQL
+				'SELECT DISTINCT l.booking_id FROM ' . Schema::locks() . ' l LEFT JOIN ' . Schema::bookings() . " b ON b.id = l.booking_id WHERE b.id IS NULL OR b.status NOT IN ({$placeholders}) LIMIT 200", // phpcs:ignore WordPress.DB.PreparedSQL
 				$live
 			)
 		);
@@ -469,17 +516,18 @@ final class BookingRepository {
 	/**
 	 * Locked unit starts for a resource in [from, to), UTC.
 	 *
+	 * @param string|null $now_utc When given, units still locked by a hold that has lapsed by then
+	 *                             are left out: that time is free, released or not.
 	 * @return string[]
 	 */
-	public function lockedUnits( int $resource_id, string $from_utc, string $to_utc ): array {
-		return $this->db->get_col(
-			$this->db->prepare(
-				'SELECT unit_start_utc FROM ' . Schema::locks() . ' WHERE resource_id = %d AND unit_start_utc >= %s AND unit_start_utc < %s ORDER BY unit_start_utc', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-				$resource_id,
-				$from_utc,
-				$to_utc
-			)
-		);
+	public function lockedUnits( int $resource_id, string $from_utc, string $to_utc, ?string $now_utc = null ): array {
+		$sql  = 'SELECT l.unit_start_utc FROM ' . Schema::locks() . ' l WHERE l.resource_id = %d AND l.unit_start_utc >= %s AND l.unit_start_utc < %s';
+		$args = array( $resource_id, $from_utc, $to_utc );
+		if ( null !== $now_utc ) {
+			$sql   .= ' AND NOT EXISTS ( SELECT 1 FROM ' . Schema::bookings() . ' b WHERE b.id = l.booking_id AND ' . self::LAPSED . ' )';
+			$args[] = $now_utc;
+		}
+		return $this->db->get_col( $this->db->prepare( $sql . ' ORDER BY l.unit_start_utc', $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

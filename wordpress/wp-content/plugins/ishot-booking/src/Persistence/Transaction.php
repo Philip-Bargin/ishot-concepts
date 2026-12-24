@@ -16,7 +16,11 @@ use wpdb;
  * wpdb's silent reconnect is switched off for the duration: when the server drops the
  * connection mid-change, re-running the failed statement on a fresh session (autocommit, no
  * transaction) could commit half a change, e.g. a booking row without its slot locks. With no
- * retries the request fails instead and the server has already rolled the whole change back.
+ * retries the request fails instead and the server has already rolled the whole change back. (On
+ * front-end pages the statement returns false and run() throws; elsewhere WordPress ends the
+ * request with its "Error establishing a database connection" page.)
+ *
+ * Do not nest: a second START TRANSACTION on the same connection commits the first one.
  */
 final class Transaction {
 
@@ -35,7 +39,15 @@ final class Transaction {
 	 */
 	private ?\WeakReference $handle = null;
 
-	public function __construct( private readonly wpdb $db ) {}
+	/**
+	 * @param int      $max_attempts  Tries before a deadlock or lock wait is given up as CalendarBusy.
+	 * @param int|null $max_lock_wait Upper limit in seconds on the lock wait, whatever the filter says.
+	 */
+	public function __construct(
+		private readonly wpdb $db,
+		private readonly int $max_attempts = self::MAX_ATTEMPTS,
+		private readonly ?int $max_lock_wait = null
+	) {}
 
 	/**
 	 * Runs $work inside START TRANSACTION … COMMIT, rolling back on any exception.
@@ -62,11 +74,11 @@ final class Transaction {
 					return $result;
 				} catch ( TransientLockError $e ) {
 					$this->rollback();
-					if ( $attempt < self::MAX_ATTEMPTS ) {
+					if ( $attempt < $this->max_attempts ) {
 						usleep( wp_rand( 5000, 25000 ) * $attempt ); // jitter so the victims don't collide again
 						continue;
 					}
-					$e = new CalendarBusy( 'The booking could not be saved because the calendar is busy. Please try again.', 0, $e );
+					$e = new CalendarBusy( 'The change could not be saved because the calendar is busy. Please try again.', 0, $e );
 				} catch ( Throwable $e ) {
 					$this->rollback();
 				}
@@ -128,6 +140,9 @@ final class Transaction {
 	private function boundLockWait(): callable {
 		$noop  = static function (): void {};
 		$limit = (int) apply_filters( 'ishot_booking_lock_wait_timeout', self::LOCK_WAIT_SECONDS );
+		if ( null !== $this->max_lock_wait ) {
+			$limit = $limit < 1 ? $this->max_lock_wait : min( $limit, $this->max_lock_wait );
+		}
 		if ( $limit < 1 ) {
 			return $noop;
 		}
@@ -196,7 +211,7 @@ final class Transaction {
 		}
 		if ( null !== $this->handle && $this->handle->get() !== $this->db->dbh ) { // @phpstan-ignore property.protected
 			$this->handle = null;
-			throw new RuntimeException( 'The database connection was lost in the middle of a booking change; it was not saved.' );
+			throw new RuntimeException( 'The database connection was lost in the middle of a change; it was not saved.' );
 		}
 		return $result;
 	}

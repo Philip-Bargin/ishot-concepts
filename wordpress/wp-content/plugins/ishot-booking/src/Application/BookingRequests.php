@@ -10,6 +10,7 @@ use IShot\Booking\Domain\BookingPolicy;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\SlotConflict;
 
@@ -35,12 +36,25 @@ final class BookingRequests {
 		$this->expiry       = new HoldExpiry( $repo );
 	}
 
-	/** Releases lapsed holds once per request, so they never block a time even if cron is late. */
-	public function releaseLapsedHolds( DateTimeImmutable $now ): void {
+	/** Helps the scheduled sweep along, once per request and only a little (see HoldExpiry). Answers do not depend on it. */
+	public function tidyLapsedHolds( DateTimeImmutable $now ): void {
 		if ( ! $this->swept ) {
-			$this->expiry->run( $now );
+			$this->expiry->runInRequest( $now );
 			$this->swept = true;
 		}
+	}
+
+	/** @throws CalendarBusy See HoldExpiry::releaseOn(). */
+	public function releaseLapsedHoldsOn( TimeRange $blocked, DateTimeImmutable $now ): void {
+		$this->expiry->releaseOn( $blocked, $now );
+	}
+
+	/**
+	 * @param array<string, mixed> $row
+	 * @return array<string, mixed> The booking with its own lapsed hold taken into account.
+	 */
+	public function current( array $row, DateTimeImmutable $now ): array {
+		return $this->expiry->current( $row, $now );
 	}
 
 	private function timezone(): DateTimeZone {
@@ -51,7 +65,6 @@ final class BookingRequests {
 	 * @param array{name: string, email: string, phone: string, location: string, notes: string} $client
 	 */
 	public function submit( Service $service, DateTimeImmutable $local_start, array $client, ?string $idempotency_key, DateTimeImmutable $now ): RequestOutcome {
-		$this->releaseLapsedHolds( $now );
 		$session   = new TimeRange( $local_start, $local_start->add( new DateInterval( "PT{$service->duration_min}M" ) ) );
 		$violation = $this->policy->check( $session, $now );
 		if ( null !== $violation ) {
@@ -61,24 +74,25 @@ final class BookingRequests {
 		$token = bin2hex( random_bytes( 32 ) );
 		$hash  = hash( 'sha256', $token );
 
+		$booking = new NewBooking(
+			session: $session,
+			buffer_before_min: $service->buffer_before_min,
+			buffer_after_min: $service->buffer_after_min,
+			status: BookingStatus::Requested,
+			client_name: $client['name'],
+			client_email: $client['email'],
+			idempotency_key: $idempotency_key,
+			service_id: $service->id,
+			client_phone: $client['phone'],
+			location: $client['location'],
+			notes: $client['notes'],
+			hold_expires_at: $now->add( new DateInterval( "PT{$this->hold_hours}H" ) ),
+			public_token_hash: $hash
+		);
+
+		$this->releaseLapsedHoldsOn( $booking->blockedRange(), $now );
 		try {
-			$id = $this->repo->create(
-				new NewBooking(
-					session: $session,
-					buffer_before_min: $service->buffer_before_min,
-					buffer_after_min: $service->buffer_after_min,
-					status: BookingStatus::Requested,
-					client_name: $client['name'],
-					client_email: $client['email'],
-					idempotency_key: $idempotency_key,
-					service_id: $service->id,
-					client_phone: $client['phone'],
-					location: $client['location'],
-					notes: $client['notes'],
-					hold_expires_at: $now->add( new DateInterval( "PT{$this->hold_hours}H" ) ),
-					public_token_hash: $hash
-				)
-			);
+			$id = $this->repo->create( $booking );
 		} catch ( SlotConflict $e ) {
 			return RequestOutcome::conflict( $this->alternatives( $service, $local_start, $now ) );
 		}
@@ -93,13 +107,13 @@ final class BookingRequests {
 
 	/** @return string[] Free local start times 'H:i' on a studio date. */
 	public function startTimes( Service $service, string $local_date, DateTimeImmutable $now ): array {
-		$this->releaseLapsedHolds( $now );
+		$this->tidyLapsedHolds( $now );
 		return $this->availability->startTimes(
 			$local_date,
 			$service->duration_min,
 			$service->buffer_before_min,
 			$service->buffer_after_min,
-			$this->lockedAround( $local_date ),
+			$this->lockedAround( $local_date, $now ),
 			$now
 		);
 	}
@@ -130,12 +144,12 @@ final class BookingRequests {
 		return $nearest;
 	}
 
-	/** @return string[] Locked units that could touch a session on this local date (buffers may spill over). */
-	private function lockedAround( string $local_date ): array {
+	/** @return string[] Units held at $now that could touch a session on this local date (buffers may spill over). */
+	private function lockedAround( string $local_date, DateTimeImmutable $now ): array {
 		$utc  = new DateTimeZone( 'UTC' );
 		$day  = new DateTimeImmutable( "{$local_date} 00:00", $this->timezone() );
 		$from = $day->modify( '-1 day' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
 		$to   = $day->modify( '+2 days' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
-		return $this->repo->lockedUnits( 1, $from, $to );
+		return $this->repo->lockedUnits( 1, $from, $to, $now->setTimezone( $utc )->format( 'Y-m-d H:i:s' ) );
 	}
 }

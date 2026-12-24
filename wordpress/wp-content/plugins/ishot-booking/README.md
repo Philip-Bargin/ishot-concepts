@@ -101,7 +101,7 @@ NODE_OPTIONS="--require /path/to/dns-lookup-shim.cjs" npm run wp:start
 - **Hold expiry** skips a hold it cannot expire right now and carries on with the rest: a busy hold, one
   that staff or the client changed at the same moment, and one that fails for any other reason. Only that
   last kind fires `ishot_booking_hold_expiry_failed` (booking id, exception; id 0 when the safety net
-  below fails). Every skipped hold is tried again on the next request or five-minute sweep.
+  below fails). Every skipped hold is tried again by a later request or sweep.
 - **Safety net.** The five-minute sweep also frees lock rows whose booking is gone or no longer holds a
   slot (`BookingRepository::releaseOrphanLocks()`), so a time can never stay unbookable for good.
 - **Lost connections.** While a change runs, wpdb's automatic reconnect is switched off. If the database
@@ -173,9 +173,14 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
 
 ## Hold expiry
 
-Unpaid `requested` and `pending_deposit` bookings hold their slot until `hold_expires_at` (`hold_hours` after the request, default 48). Lapsed holds become `expired` and their slots are freed in two ways:
-- **Lazily**, before every availability read, booking request and manage-link request. A lapsed hold never blocks anyone, even if cron is late.
-- **By a five-minute WP-Cron sweep** (`ishot_booking_expire_holds`). On production, set `DISABLE_WP_CRON` and run `wp cron event run --due-now` from a system cron every minute.
+Unpaid `requested` and `pending_deposit` bookings hold their slot until `hold_expires_at` (`hold_hours` after the request, default 48). Lapsed holds become `expired` and their slots are freed in three ways:
+- **On demand.** A lapsed hold never blocks anyone, released or not. Availability leaves lapsed holds out when it reads; a booking request or a client's move first releases the lapsed holds on exactly the time it wants (503 `ishot_busy` if one is being changed at that moment); a manage link shows its own lapsed request as expired.
+- **A little in public requests.** An availability or manage-link request expires at most 5 waiting holds and starts none after 0.5 s (filters `ishot_booking_request_sweep_limit`, 0 to turn it off, and `ishot_booking_request_sweep_seconds`). Only one request does this at a time (MySQL `GET_LOCK`); the others carry on.
+- **By a five-minute WP-Cron sweep** (`ishot_booking_expire_holds`), which works through the whole backlog for up to 20 s per run (filter `ishot_booking_sweep_seconds`) and continues on the next.
+
+Clean-up gives way to clients and staff: it tries each hold once and waits at most 1 s for its row. Each hold is one all-or-nothing change, so an interrupted run leaves nothing half-done, and the next run carries on.
+
+**Production scheduler (required):** set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a system cron every minute. Availability is right without it, but the "request lapsed" emails and the statuses staff see depend on it. To check: `wp cron event list` must show `ishot_booking_expire_holds` with a next run less than five minutes away, and `ishot_booking_hold_expiry_failed` should not fire.
 
 Confirming a booking clears its hold.
 
@@ -255,7 +260,7 @@ Adding a gateway later (PayPal, mobile money) needs no schema change. Implement 
 - **Export / erase:** the plugin registers with Tools → Export Personal Data and Erase Personal Data. A client's bookings match by the email they booked with, or by their WordPress account.
 - **What erasure does:** past or cancelled bookings are anonymised. That clears the name, email, phone, location, notes, account link, payment reference and public token. It also deletes the booking's queued and sent email snapshots and every manage link, and strips note and reason text from the audit log. Date, service, status and deposit amount are kept for the studio's accounts. An `anonymised` audit event records it.
 - **What erasure keeps:** upcoming live bookings (requested, awaiting deposit, confirmed). The erasure screen says which ones and why; cancel them first, or erase again after the session.
-- **When erasure fails:** each booking is erased in one all-or-nothing transaction (`Persistence\Transaction`: every statement and the COMMIT checked, deadlocks and lock waits retried 3 times). If one still fails, that booking is unchanged, the eraser goes on with the others (for up to 15 s per call) and returns a `WP_Error` (`ishot_erasure_failed`; its data lists `removed`, `enquiries`, `retained`, `failed` and whether bookings are `unfinished`). WordPress then shows a general error and keeps the request open; an admin notice names the bookings until they are erased. Run the request again to finish. It must not answer with `items_retained` instead: WordPress completes a request as soon as the last eraser says `done`. Each failure fires `ishot_booking_erasure_failed` (booking id, or 0 for a query about the client; exception).
+- **When erasure fails:** each booking is erased in one all-or-nothing transaction (`Persistence\Transaction`: every statement and the COMMIT checked, deadlocks and lock waits retried 3 times). If one still fails, that booking is unchanged, the eraser goes on with the others in the same batch (100 bookings, or 15 s: filter `ishot_booking_erasure_seconds`) and returns a `WP_Error` (`ishot_erasure_failed`; its data lists `removed`, `enquiries`, `retained`, `failed` and whether bookings are `unfinished`). WordPress then shows a general error and keeps the request open; an admin notice names the bookings until they are erased. Run the request again to finish. If the database connection itself is lost, WordPress ends the request with its own database error: again nothing half-erased, and the request stays open. It must not answer with `items_retained` instead: WordPress completes a request as soon as the last eraser says `done`. Each failure fires `ishot_booking_erasure_failed` (booking id, or 0 for a query about the client; exception).
 - **Retention:** a daily Action Scheduler job (`ishot_booking_retention`) anonymises bookings whose session ended more than **Keep client details** months ago (Bookings → Settings; default 24; 0 turns it off). A booking it cannot anonymise fires the same action and is tried again the next day.
 - **Policy text:** suggested wording is added to Settings → Privacy → Policy guide.
 
