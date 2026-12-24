@@ -11,6 +11,7 @@ use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Persistence\SlotConflict;
+use IShot\Booking\Persistence\Transaction;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -381,17 +382,18 @@ final class DeadlockRetryTest extends TestCase {
 
 	/** The connection guard is on for core wpdb and off for drop-ins that route queries across servers. */
 	public function test_the_connection_guard_is_off_for_multi_server_drop_ins(): void {
-		$guard = new \ReflectionMethod( BookingRepository::class, 'guardsConnection' );
+		global $wpdb;
+		$guard = new \ReflectionMethod( Transaction::class, 'guardsConnection' );
 		$guard->setAccessible( true );
 		$multi = ( new \ReflectionClass( MultiServerWpdb::class ) )->newInstanceWithoutConstructor();
 
-		$this->assertTrue( $guard->invoke( $this->repo ), 'core wpdb' );
-		$this->assertFalse( $guard->invoke( new BookingRepository( $multi, 30 ) ), 'HyperDB / LudicrousDB style ($dbhs)' );
+		$this->assertTrue( $guard->invoke( new Transaction( $wpdb ) ), 'core wpdb' );
+		$this->assertFalse( $guard->invoke( new Transaction( $multi ) ), 'HyperDB / LudicrousDB style ($dbhs)' );
 
 		$off = static fn() => false;
 		add_filter( 'ishot_booking_connection_guard', $off );
 		try {
-			$this->assertFalse( $guard->invoke( $this->repo ), 'the filter decides' );
+			$this->assertFalse( $guard->invoke( new Transaction( $wpdb ) ), 'the filter decides' );
 		} finally {
 			remove_filter( 'ishot_booking_connection_guard', $off );
 		}

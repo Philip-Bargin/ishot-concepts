@@ -29,23 +29,14 @@ final class BookingRepository {
 	/** Emails queued by the transaction in progress; delivery is kicked only after it commits. */
 	private int $queued = 0;
 
-	/**
-	 * The connection handle the open transaction started on. wpdb silently reconnects (and re-runs
-	 * the statement) when the server goes away; the new session has no transaction, so anything
-	 * after that must not be reported as saved.
-	 *
-	 * @var \WeakReference<object>|null
-	 */
-	private ?\WeakReference $txn_handle = null;
-
-	/** Seconds a statement may wait for a row lock inside a booking change (filter: ishot_booking_lock_wait_timeout). */
-	private const LOCK_WAIT_SECONDS = 5;
+	private readonly Transaction $txn;
 
 	public function __construct(
 		private readonly wpdb $db,
 		private readonly int $granularity_minutes
 	) {
 		$this->outbox = new Outbox( $db );
+		$this->txn    = new Transaction( $db );
 	}
 
 	/**
@@ -67,7 +58,7 @@ final class BookingRepository {
 
 		return $this->inTransaction(
 			function () use ( $booking, $blocked, $units, $now ): int {
-				$inserted = $this->quietly(
+				$inserted = $this->txn->quietly(
 					fn() => $this->db->insert(
 						Schema::bookings(),
 						array(
@@ -98,7 +89,7 @@ final class BookingRepository {
 					if ( null !== $booking->idempotency_key && $this->isDuplicateKeyError() ) {
 						throw new IdempotentReplay();
 					}
-					$this->throwIfTransient();
+					$this->txn->throwIfTransient();
 					throw new RuntimeException( 'Could not save the booking: ' . $this->db->last_error );
 				}
 				$id = (int) $this->db->insert_id;
@@ -162,7 +153,7 @@ final class BookingRepository {
 					throw new InvalidArgumentException( "A {$from->value} booking cannot become {$to->value}." );
 				}
 
-				$this->write(
+				$this->txn->write(
 					fn() => $this->db->update(
 						Schema::bookings(),
 						array_merge(
@@ -178,7 +169,7 @@ final class BookingRepository {
 					'update the booking'
 				);
 				if ( ! $to->holdsSlot() ) {
-					$this->write( fn() => $this->db->delete( Schema::locks(), array( 'booking_id' => $id ) ), 'release the time slot' );
+					$this->txn->write( fn() => $this->db->delete( Schema::locks(), array( 'booking_id' => $id ) ), 'release the time slot' );
 				}
 				$this->log( $id, 'status_changed', $from->value, $to->value, $actor_user_id, $payload );
 			}
@@ -217,10 +208,10 @@ final class BookingRepository {
 				$blocked = new TimeRange( $start->modify( "-{$before} seconds" ), $end->modify( "+{$after} seconds" ) );
 
 				$claim = array( (int) $row['resource_id'], SlotUnits::cover( $blocked, $this->granularity_minutes ) );
-				$this->write( fn() => $this->db->delete( Schema::locks(), array( 'booking_id' => $id ) ), 'release the old time' );
+				$this->txn->write( fn() => $this->db->delete( Schema::locks(), array( 'booking_id' => $id ) ), 'release the old time' );
 				$this->lockUnits( $claim[0], $claim[1], $id );
 
-				$this->write(
+				$this->txn->write(
 					fn() => $this->db->update(
 						Schema::bookings(),
 						array(
@@ -262,14 +253,14 @@ final class BookingRepository {
 	 * @return array<string, mixed>
 	 */
 	private function lockForUpdate( int $id, int $expected_version ): array {
-		$row = $this->quietly(
+		$row = $this->txn->quietly(
 			fn() => $this->db->get_row(
 				$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d FOR UPDATE', $id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				ARRAY_A
 			)
 		);
 		if ( null === $row ) {
-			$this->throwIfTransient(); // a lost row lock is "busy", not a missing booking
+			$this->txn->throwIfTransient(); // a lost row lock is "busy", not a missing booking
 			throw new InvalidArgumentException( "Booking {$id} does not exist." );
 		}
 		if ( (int) $row['version'] !== $expected_version ) {
@@ -363,9 +354,9 @@ final class BookingRepository {
 						'DELETE FROM ' . Schema::locks() . ' WHERE booking_id = %d AND NOT EXISTS ( SELECT 1 FROM ' . Schema::bookings() . " WHERE id = %d AND status IN ({$placeholders}) )", // phpcs:ignore WordPress.DB.PreparedSQL
 						array_merge( array( (int) $booking_id, (int) $booking_id ), $live )
 					);
-					$deleted = $this->quietly( fn() => $this->db->query( $sql ) );
+					$deleted = $this->txn->quietly( fn() => $this->db->query( $sql ) );
 					if ( false === $deleted ) {
-						$this->throwIfTransient();
+						$this->txn->throwIfTransient();
 						throw new RuntimeException( 'Could not release a stale time slot: ' . $this->db->last_error );
 					}
 					$released += (int) $deleted;
@@ -526,18 +517,18 @@ final class BookingRepository {
 		}
 		$sql = $this->db->prepare( 'INSERT INTO ' . Schema::locks() . " (resource_id, unit_start_utc, booking_id) VALUES {$placeholders}", $values ); // phpcs:ignore WordPress.DB.PreparedSQL
 
-		if ( false === $this->quietly( fn() => $this->db->query( $sql ) ) ) {
+		if ( false === $this->txn->quietly( fn() => $this->db->query( $sql ) ) ) {
 			if ( $this->isDuplicateKeyError() ) {
 				throw new SlotConflict( 'That time has just been booked by someone else.' );
 			}
-			$this->throwIfTransient();
+			$this->txn->throwIfTransient();
 			throw new RuntimeException( 'Could not lock the time slot: ' . $this->db->last_error );
 		}
 	}
 
 	/** Appends to the audit log and queues the emails the event calls for, in the caller's transaction. */
 	private function log( int $booking_id, string $action, ?string $from, ?string $to, ?int $actor_user_id = null, array $payload = array() ): void {
-		$this->write(
+		$this->txn->write(
 			fn() => $this->db->insert(
 				Schema::events(),
 				array(
@@ -562,165 +553,28 @@ final class BookingRepository {
 		return null === $id ? null : (int) $id;
 	}
 
-	/** Attempts per transaction when InnoDB picks it as a deadlock victim. */
-	private const MAX_ATTEMPTS = 3;
-
 	/**
-	 * Runs $work inside START TRANSACTION … COMMIT, rolling back on any exception.
-	 * $on_error may turn a rolled-back exception into a return value.
-	 *
-	 * Concurrent inserts into the unique slot-lock index can deadlock; InnoDB then rolls one
-	 * transaction back and asks for it to be restarted. $work is re-run from the top (it reads
-	 * everything it needs inside the transaction), so the retry sees the winner's committed
-	 * locks and ends in a clean SlotConflict instead of a 500. If every attempt loses, $on_error
-	 * gets a CalendarBusy (create() and reschedule() then re-check the units: see throwIfHeldByOthers()).
-	 *
-	 * Every statement in $work goes through write()/quietly() with its result checked: after a
-	 * deadlock InnoDB has already rolled the whole transaction back, so a statement that ran on
-	 * regardless would commit on its own. COMMIT is checked too, and lock waits are bounded
-	 * (LOCK_WAIT_SECONDS per statement).
-	 *
-	 * wpdb's silent reconnect is switched off for the duration: when the server drops the
-	 * connection mid-change, re-running the failed statement on a fresh session (autocommit, no
-	 * transaction) could commit half a change, e.g. a booking row without its slot locks. With no
-	 * retries the request fails instead and the server has already rolled the whole change back.
+	 * Runs $work as one checked transaction (see Transaction), then kicks the delivery of any
+	 * emails it queued. If every attempt loses, $on_error gets a CalendarBusy (create() and
+	 * reschedule() then re-check the units: see throwIfHeldByOthers()).
 	 */
 	private function inTransaction( callable $work, ?callable $on_error = null ): mixed {
-		$restore_lock_wait = $this->boundLockWait();
-		$reconnect_retries = $this->db->reconnect_retries; // @phpstan-ignore property.protected (wpdb exposes it through __get/__set)
-		try {
-			for ( $attempt = 1; ; $attempt++ ) {
-				$this->queued = 0;
-				try {
-					$this->begin();
-					$result = $work();
-					$this->commit();
-				} catch ( TransientLockError $e ) {
-					$this->rollback();
-					if ( $attempt < self::MAX_ATTEMPTS ) {
-						usleep( wp_rand( 5000, 25000 ) * $attempt ); // jitter so the victims don't collide again
-						continue;
-					}
-					$e = new CalendarBusy( 'The booking could not be saved because the calendar is busy. Please try again.', 0, $e );
-					if ( null === $on_error ) {
-						throw $e;
-					}
-					return $on_error( $e );
-				} catch ( Throwable $e ) {
-					$this->rollback();
-					if ( null === $on_error ) {
-						throw $e;
-					}
-					return $on_error( $e );
+		$this->queued = 0;
+		$result       = $this->txn->run(
+			function () use ( $work ): mixed {
+				$this->queued = 0; // a retry starts over
+				return $work();
+			},
+			function ( Throwable $e ) use ( $on_error ): mixed {
+				$this->queued = 0; // rolled back: nothing to deliver
+				if ( null === $on_error ) {
+					throw $e;
 				}
-				if ( $this->queued > 0 ) { // incremented inside $work via log()
-					do_action( Outbox::QUEUED_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- the constant is 'ishot_booking_notifications_queued'.
-				}
-				return $result;
+				return $on_error( $e );
 			}
-		} finally {
-			$this->db->reconnect_retries = $reconnect_retries; // @phpstan-ignore property.protected
-			$restore_lock_wait();
-		}
-	}
-
-	private function begin(): void {
-		$this->txn_handle = null;
-		$started          = $this->quietly( fn() => $this->db->query( 'START TRANSACTION' ) );
-		if ( false === $started ) {
-			$this->throwIfTransient();
-			throw new RuntimeException( 'Could not start a database transaction: ' . $this->db->last_error );
-		}
-		// Only now: START TRANSACTION itself may still reconnect a connection that timed out while idle.
-		$this->db->reconnect_retries = 0; // @phpstan-ignore property.protected (restored by inTransaction())
-		$handle                      = $this->db->dbh; // @phpstan-ignore property.protected (wpdb exposes it through __get)
-		$this->txn_handle            = $this->guardsConnection() && is_object( $handle ) ? \WeakReference::create( $handle ) : null;
-	}
-
-	/**
-	 * Whether quietly() may treat a change of connection handle inside a transaction as a lost
-	 * connection. Not for drop-ins that route each query to one of several servers (HyperDB,
-	 * LudicrousDB: they keep their handles in $dbhs and swap $dbh per query); on those sites every
-	 * booking query must go to the primary (see README). Filter: ishot_booking_connection_guard.
-	 */
-	private function guardsConnection(): bool {
-		return (bool) apply_filters( 'ishot_booking_connection_guard', ! property_exists( $this->db, 'dbhs' ), $this->db );
-	}
-
-	private function commit(): void {
-		$committed        = $this->quietly( fn() => $this->db->query( 'COMMIT' ) ); // also checks the connection
-		$this->txn_handle = null;
-		if ( false === $committed ) {
-			$this->throwIfTransient(); // e.g. a cluster certification failure surfaces at COMMIT
-			throw new RuntimeException( 'Could not save the change: ' . $this->db->last_error );
-		}
-	}
-
-	private function rollback(): void {
-		$this->txn_handle = null;
-		$this->quietly( fn() => $this->db->query( 'ROLLBACK' ) );
-	}
-
-	/**
-	 * Lowers this session's InnoDB lock wait for the duration of one booking change. The server
-	 * default (50 s) across MAX_ATTEMPTS would outlast PHP and proxy timeouts and turn the 503
-	 * "busy" answer into a 500/504. Returns the callback that puts the previous value back.
-	 *
-	 * @return callable(): void
-	 */
-	private function boundLockWait(): callable {
-		$noop  = static function (): void {};
-		$limit = (int) apply_filters( 'ishot_booking_lock_wait_timeout', self::LOCK_WAIT_SECONDS );
-		if ( $limit < 1 ) {
-			return $noop;
-		}
-		$previous = $this->quietly( fn() => $this->db->get_var( 'SELECT @@SESSION.innodb_lock_wait_timeout' ) );
-		if ( ! is_numeric( $previous ) || (int) $previous <= $limit ) {
-			return $noop; // not InnoDB, or already short enough
-		}
-		$this->quietly( fn() => $this->db->query( $this->db->prepare( 'SET SESSION innodb_lock_wait_timeout = %d', $limit ) ) );
-		return function () use ( $previous ): void {
-			$this->quietly( fn() => $this->db->query( $this->db->prepare( 'SET SESSION innodb_lock_wait_timeout = %d', (int) $previous ) ) );
-		};
-	}
-
-	/**
-	 * Runs one write of a transaction and fails the whole transaction if it did not apply
-	 * (wpdb returns false on error; an unchecked failure would let the rest commit without it).
-	 *
-	 * @param callable(): (int|bool|null) $statement
-	 * @throws TransientLockError On a deadlock or lock wait timeout (the transaction is retried).
-	 * @throws RuntimeException   On any other failure.
-	 */
-	private function write( callable $statement, string $what ): void {
-		if ( false === $this->quietly( $statement ) ) {
-			$this->throwIfTransient();
-			throw new RuntimeException( "Could not {$what}: " . $this->db->last_error );
-		}
-	}
-
-	/** @throws TransientLockError When the last query was a deadlock victim or timed out waiting for a lock. */
-	private function throwIfTransient(): void {
-		if ( DbError::isTransient( $this->db ) ) {
-			throw new TransientLockError( $this->db->last_error );
-		}
-	}
-
-	/**
-	 * Runs a query with wpdb error output suppressed; failures are handled by the caller.
-	 * Inside a transaction it also refuses a result that came from a different connection than the
-	 * one the transaction began on: wpdb reconnected, and the server has rolled the transaction back.
-	 */
-	private function quietly( callable $query ): mixed {
-		$previous = $this->db->suppress_errors( true );
-		try {
-			$result = $query();
-		} finally {
-			$this->db->suppress_errors( $previous );
-		}
-		if ( null !== $this->txn_handle && $this->txn_handle->get() !== $this->db->dbh ) { // @phpstan-ignore property.protected
-			$this->txn_handle = null;
-			throw new RuntimeException( 'The database connection was lost in the middle of a booking change; it was not saved.' );
+		);
+		if ( $this->queued > 0 ) { // incremented inside $work via log()
+			do_action( Outbox::QUEUED_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- the constant is 'ishot_booking_notifications_queued'.
 		}
 		return $result;
 	}
