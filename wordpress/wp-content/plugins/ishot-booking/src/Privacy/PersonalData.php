@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Privacy;
 
+use IShot\Booking\Admin\CsvExport;
 use IShot\Booking\Admin\View;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
@@ -141,6 +142,7 @@ final class PersonalData {
 			$now   = gmdate( 'Y-m-d H:i:s' );
 			$actor = get_current_user_id();
 			try {
+				CsvExport::forgetSearches();
 				// Enquiries hold nothing the studio must keep: delete them outright.
 				$enquiries = ( new Enquiries( $this->db ) )->deleteForEmail( $email );
 				$user_id   = $this->userId( $email );

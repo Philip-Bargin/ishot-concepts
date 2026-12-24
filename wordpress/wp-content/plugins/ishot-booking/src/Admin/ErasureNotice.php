@@ -18,13 +18,16 @@ final class ErasureNotice {
 	private const KEEP = 50;
 
 	public static function register(): void {
-		add_action( 'ishot_booking_erasure_failed', array( self::class, 'record' ) );
+		add_action( 'ishot_booking_erasure_failed', array( self::class, 'record' ), 10, 2 );
 		add_action( 'admin_notices', array( self::class, 'show' ) );
 	}
 
 	/** @param int $booking_id 0 when the failure was not about one booking. */
-	public static function record( int $booking_id ): void {
-		error_log( "iShot Booking: personal data could not be erased (booking {$booking_id}). It is unchanged; run the erasure again." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational; also survives a database that is down.
+	public static function record( int $booking_id, ?\Throwable $why = null ): void {
+		$where = 0 === $booking_id ? 'before or after the bookings; some data may already be gone' : "booking {$booking_id}; it is unchanged";
+		// The kind of error only: a database message can quote the client's data.
+		$cause = null === $why ? 'unknown' : implode( ' < ', array_map( 'get_class', array_filter( array( $why, $why->getPrevious() ) ) ) );
+		error_log( "iShot Booking: personal data could not be erased ({$where}). Cause: {$cause}. Run the erasure again." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational; also survives a database that is down.
 		$failures = array( $booking_id => time() ) + self::failures();
 		update_option( self::OPTION, array_slice( $failures, 0, self::KEEP, true ), false );
 	}

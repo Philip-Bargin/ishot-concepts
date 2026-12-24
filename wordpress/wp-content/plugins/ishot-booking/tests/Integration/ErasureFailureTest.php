@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Tests\Integration;
 
+use IShot\Booking\Admin\CsvExport;
 use IShot\Booking\Admin\ErasureNotice;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
@@ -172,6 +173,28 @@ final class ErasureFailureTest extends TestCase {
 		$this->assertSame( array( false, false ), array( $first['items_removed'], $first['done'] ) );
 		$this->assertTrue( ( new PersonalData() )->erase( self::EMAIL, 2 )['done'] );
 		self::assertErased();
+	}
+
+	/** Earlier versions kept what staff had searched for, often a name or email. */
+	public function test_erasure_also_drops_old_search_texts_from_the_export_log(): void {
+		$old = array(
+			array(
+				'user'    => 1,
+				'rows'    => 1,
+				'filters' => array( 'q' => self::EMAIL ),
+			),
+		);
+		update_option( CsvExport::LOG_OPTION, $old );
+		$this->assertTrue( ( new PersonalData() )->erase( self::EMAIL )['done'] );
+		$this->assertStringNotContainsString( self::EMAIL, (string) wp_json_encode( get_option( CsvExport::LOG_OPTION ) ) );
+
+		update_option( CsvExport::LOG_OPTION, $old );
+		$refuse = static fn( $new_value, $old_value ) => $old_value;
+		add_filter( 'pre_update_option_' . CsvExport::LOG_OPTION, $refuse, 10, 2 );
+		$result = ( new PersonalData() )->erase( self::EMAIL );
+		remove_filter( 'pre_update_option_' . CsvExport::LOG_OPTION, $refuse );
+		delete_option( CsvExport::LOG_OPTION );
+		$this->assertInstanceOf( WP_Error::class, $result );
 	}
 
 	/** History text that cannot be decoded cannot be checked for personal data, so it goes. */

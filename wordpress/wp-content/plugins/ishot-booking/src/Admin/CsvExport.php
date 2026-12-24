@@ -101,14 +101,34 @@ final class CsvExport {
 				'filters' => $filters,
 			)
 		);
+		update_option( self::LOG_OPTION, array_slice( self::withoutSearches( $log ), 0, self::LOG_KEEP ), false );
+	}
+
+	/**
+	 * Drops the search texts that versions before 2026-12 kept, for a privacy erasure.
+	 *
+	 * @throws \RuntimeException They could not be removed.
+	 */
+	public static function forgetSearches(): void {
+		$log   = get_option( self::LOG_OPTION, array() );
+		$clean = self::withoutSearches( $log );
+		if ( $clean !== $log && ! update_option( self::LOG_OPTION, $clean, false ) ) {
+			throw new \RuntimeException( 'The export log could not be cleaned.' );
+		}
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $log
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function withoutSearches( array $log ): array {
 		foreach ( $log as &$entry ) {
 			if ( isset( $entry['filters']['q'] ) ) {
 				$entry['filters']['searched'] = '' !== $entry['filters']['q'];
 				unset( $entry['filters']['q'] );
 			}
 		}
-		unset( $entry );
-		update_option( self::LOG_OPTION, array_slice( $log, 0, self::LOG_KEEP ), false );
+		return $log;
 	}
 
 	/** admin-post handler: streams the file. */
