@@ -4,6 +4,8 @@ Owner checkpoint for Stage 4 of `docs/superpowers/plans/2026-11-21-wordpress-pha
 
 **Nothing is merged or deployed.** The live client-review site, `main` and PR #1 are unchanged. Phase 3e, the merge and any deployment each need the owner's approval.
 
+> **2026-12-24: conditionally accepted by the owner** as a completed development milestone, not approved for production release. The conditions, and a stricter classification of the Firefox and WebKit failures than §5 below, are in `docs/outstanding-acceptance.md` §6. C1 and C2 have since been fixed: `docs/c1-c2-report.md`.
+
 ## 1. Result
 
 The WordPress pages meet the acceptance criteria (plan §9), with three open points:
