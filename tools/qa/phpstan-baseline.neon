@@ -343,12 +343,6 @@ parameters:
 			path: ../../wordpress/wp-content/plugins/ishot-booking/src/Privacy/PersonalData.php
 
 		-
-			message: '#^Method IShot\\Booking\\Privacy\\PersonalData\:\:isUpcoming\(\) has parameter \$row with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: ../../wordpress/wp-content/plugins/ishot-booking/src/Privacy/PersonalData.php
-
-		-
 			message: '#^Method IShot\\Booking\\Settings\:\:update\(\) has parameter \$values with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1

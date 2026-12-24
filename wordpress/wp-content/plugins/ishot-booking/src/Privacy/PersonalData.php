@@ -5,7 +5,10 @@ use IShot\Booking\Admin\View;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Persistence\Transaction;
 use IShot\Booking\Settings;
+use RuntimeException;
+use WP_Error;
 use wpdb;
 
 /**
@@ -22,11 +25,16 @@ final class PersonalData {
 	/** One request handles at most this many bookings; WordPress calls again for the next page. */
 	private const PAGE = 100;
 
+	/** One erasure request starts no more bookings after this long; WordPress calls again for the rest. */
+	private const SECONDS = 15;
+
 	private readonly wpdb $db;
+	private readonly Transaction $txn;
 
 	public function __construct( ?wpdb $db = null ) {
 		global $wpdb;
-		$this->db = $db ?? $wpdb;
+		$this->db  = $db ?? $wpdb;
+		$this->txn = new Transaction( $this->db );
 	}
 
 	public static function register(): void {
@@ -107,63 +115,175 @@ final class PersonalData {
 	}
 
 	/**
-	 * Anonymising removes rows from the match, so every call looks at the first page of
-	 * still-identifiable bookings rather than paging by offset.
+	 * Erases what may be erased and says exactly what happened to the rest.
 	 *
-	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
+	 * - Removed: past, cancelled and expired bookings are anonymised, enquiries are deleted. Each
+	 *   booking is one all-or-nothing change.
+	 * - Retained: live bookings whose session is still ahead, each with the reason.
+	 * - Failed: a WP_Error naming the bookings. WordPress marks the request completed as soon as the
+	 *   last eraser says `done`, even with items_retained, so an error is the only answer that keeps
+	 *   the request open. Whatever failed is unchanged, and erasing again picks up from there.
+	 *
+	 * Anonymising removes rows from the match, so every call takes the first page of what is left
+	 * rather than paging by offset.
+	 *
+	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}|WP_Error
 	 */
-	public function erase( string $email, int $page = 1 ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WordPress eraser callback signature; every call restarts from the first identifiable booking.
-		$anonymiser = new Anonymiser( $this->db );
-		$now        = gmdate( 'Y-m-d H:i:s' );
-		$actor      = get_current_user_id();
-		$removed    = false;
-		$retained   = false;
-		$messages   = array();
+	public function erase( string $email, int $page = 1 ): array|WP_Error { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WordPress eraser callback signature; every call restarts from the first erasable booking.
+		$email   = sanitize_email( $email );
+		$removed = 0;
+		$kept    = array();
+		$failed  = array();
+		$done    = true;
 
-		// Enquiries hold nothing the studio must keep: delete them outright.
-		$removed = ( new Enquiries( $this->db ) )->deleteForEmail( sanitize_email( $email ) ) > 0;
-
-		$rows = $this->bookingsFor( $email, 1, true );
-		foreach ( $rows as $row ) {
-			if ( self::isUpcoming( $row, $now ) ) {
-				$retained   = true;
-				$messages[] = sprintf(
-					/* translators: 1: booking number, 2: session date and time */
-					__( 'Booking #%1$d on %2$s was kept because the session has not happened yet. Cancel it first, or erase again after the session.', 'ishot-booking' ),
-					(int) $row['id'],
-					View::when( $row['start_utc'] )
-				);
-				continue;
+		if ( '' !== $email ) {
+			$now   = gmdate( 'Y-m-d H:i:s' );
+			$actor = get_current_user_id();
+			try {
+				// Enquiries hold nothing the studio must keep: delete them outright.
+				$enquiries = ( new Enquiries( $this->db ) )->deleteForEmail( $email );
+				$user_id   = $this->userId( $email );
+				$ids       = $this->erasable( $email, $user_id, $now );
+			} catch ( RuntimeException $e ) {
+				do_action( 'ishot_booking_erasure_failed', 0, $e );
+				return self::failure( 0, array(), array() );
 			}
-			$removed = $anonymiser->anonymise( (int) $row['id'], 'erasure_request', $actor > 0 ? $actor : null ) || $removed;
+
+			$anonymiser = new Anonymiser( $this->db );
+			$give_up_at = microtime( true ) + self::SECONDS;
+			foreach ( $ids as $id ) {
+				if ( microtime( true ) >= $give_up_at ) {
+					$done = false; // a slow database: the rest goes to the next call
+					break;
+				}
+				try {
+					$removed += (int) $anonymiser->anonymise( $id, 'erasure_request', $actor > 0 ? $actor : null );
+				} catch ( RuntimeException $e ) {
+					$failed[] = $id;
+					do_action( 'ishot_booking_erasure_failed', $id, $e );
+				}
+			}
+
+			try {
+				$done = $done && count( $ids ) < self::PAGE;
+				$kept = $done || array() !== $failed ? $this->upcoming( $email, $user_id, $now ) : array(); // explained once, on the last call
+			} catch ( RuntimeException $e ) {
+				do_action( 'ishot_booking_erasure_failed', 0, $e );
+				return self::failure( $removed, array(), $failed );
+			}
+			if ( array() !== $failed ) {
+				return self::failure( $removed, array_column( $kept, 'id' ), $failed );
+			}
+			$removed += $enquiries;
 		}
 
 		return array(
-			'items_removed'  => $removed,
-			'items_retained' => $retained,
-			'messages'       => $messages,
-			// A full page that was all retained would otherwise be fetched forever.
-			'done'           => count( $rows ) < self::PAGE || ! $removed,
+			'items_removed'  => $removed > 0,
+			'items_retained' => array() !== $kept,
+			'messages'       => array_map(
+				static fn( array $row ): string => sprintf(
+					/* translators: 1: booking number, 2: session date and time */
+					__( 'Booking #%1$d on %2$s was kept because the session has not happened yet. Cancel it first, or erase again after the session.', 'ishot-booking' ),
+					$row['id'],
+					View::when( $row['start_utc'] )
+				),
+				$kept
+			),
+			'done'           => $done,
 		);
 	}
 
-	/** A live booking whose session is still ahead: erasing it would leave the studio blind. */
-	private static function isUpcoming( array $row, string $now_utc ): bool {
-		return BookingStatus::from( $row['status'] )->holdsSlot() && $row['end_utc'] > $now_utc;
+	/**
+	 * @param int[] $retained Upcoming bookings kept on purpose.
+	 * @param int[] $failed   Bookings that could not be erased (empty: the failure came before or after them).
+	 */
+	private static function failure( int $removed, array $retained, array $failed ): WP_Error {
+		$message = array() === $failed
+			? __( 'The studio bookings could not be erased completely because of a database problem.', 'ishot-booking' )
+			: sprintf(
+				/* translators: %s: comma-separated booking numbers, e.g. #12, #15 */
+				__( 'These studio bookings could not be erased because of a database problem, and are unchanged: %s.', 'ishot-booking' ),
+				implode( ', ', array_map( static fn( int $id ): string => "#{$id}", $failed ) )
+			);
+		return new WP_Error(
+			'ishot_erasure_failed',
+			$message . ' ' . __( 'The request stays open. Please run the erasure again.', 'ishot-booking' ),
+			array(
+				'removed'  => $removed,
+				'retained' => $retained,
+				'failed'   => $failed,
+			)
+		);
+	}
+
+	/** The account with this address, or 0. Checked, unlike get_user_by(), which reads a failed query as "no account". */
+	private function userId( string $email ): int {
+		return (int) $this->checked(
+			fn() => $this->db->get_var( $this->db->prepare( "SELECT ID FROM {$this->db->users} WHERE user_email = %s LIMIT 1", $email ) ),
+			'look up the account'
+		);
+	}
+
+	/** @return int[] The client's next page of bookings to anonymise. */
+	private function erasable( string $email, int $user_id, string $now_utc ): array {
+		$ids = $this->checked(
+			fn() => $this->db->get_col( $this->clientQuery( 'id', 'NOT', $email, $user_id, $now_utc ) . $this->db->prepare( ' LIMIT %d', self::PAGE ) ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			'find the bookings'
+		);
+		return array_map( 'intval', $ids );
+	}
+
+	/** @return array<int, array{id: int, start_utc: string}> Live bookings still ahead: erasing one would leave the studio blind. */
+	private function upcoming( string $email, int $user_id, string $now_utc ): array {
+		$rows = $this->checked(
+			fn() => $this->db->get_results( $this->clientQuery( 'id, start_utc', '', $email, $user_id, $now_utc ), ARRAY_A ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			'find the upcoming bookings'
+		);
+		return array_map(
+			static fn( array $row ): array => array(
+				'id'        => (int) $row['id'],
+				'start_utc' => (string) $row['start_utc'],
+			),
+			$rows
+		);
+	}
+
+	/** The client's identifiable bookings that are ('') or are not ('NOT') live with the session still ahead. */
+	private function clientQuery( string $columns, string $not, string $email, int $user_id, string $now_utc ): string {
+		$live = array();
+		foreach ( BookingStatus::cases() as $status ) {
+			if ( $status->holdsSlot() ) {
+				$live[] = $status->value;
+			}
+		}
+		$in = implode( ', ', array_fill( 0, count( $live ), '%s' ) );
+		return $this->db->prepare(
+			"SELECT {$columns} FROM " . Schema::bookings() . " WHERE kind = 'booking' AND anonymised_at IS NULL AND ( client_email = %s OR ( %d > 0 AND client_user_id = %d ) ) AND {$not} ( status IN ({$in}) AND end_utc > %s ) ORDER BY id", // phpcs:ignore WordPress.DB.PreparedSQL
+			array_merge( array( $email, $user_id, $user_id ), $live, array( $now_utc ) )
+		);
+	}
+
+	/**
+	 * A read that throws when it failed. Its transaction's checked COMMIT also catches a dropped
+	 * connection, which wpdb otherwise reports as an empty result without any error text.
+	 *
+	 * @throws RuntimeException
+	 */
+	private function checked( callable $query, string $what ): mixed {
+		return $this->txn->run( fn() => $this->txn->read( $query, $what ) );
 	}
 
 	/** @return array<int, array<string, mixed>> */
-	private function bookingsFor( string $email, int $page, bool $only_identifiable = false ): array {
+	private function bookingsFor( string $email, int $page ): array {
 		$email = sanitize_email( $email );
 		if ( '' === $email ) {
 			return array();
 		}
 		$user    = get_user_by( 'email', $email );
 		$user_id = false === $user ? 0 : (int) $user->ID;
-		$where   = $only_identifiable ? ' AND anonymised_at IS NULL' : '';
 		return $this->db->get_results(
 			$this->db->prepare(
-				'SELECT * FROM ' . Schema::bookings() . " WHERE kind = 'booking' AND ( client_email = %s OR ( %d > 0 AND client_user_id = %d ) ){$where} ORDER BY id LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared
+				'SELECT * FROM ' . Schema::bookings() . " WHERE kind = 'booking' AND ( client_email = %s OR ( %d > 0 AND client_user_id = %d ) ) ORDER BY id LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				$email,
 				$user_id,
 				$user_id,

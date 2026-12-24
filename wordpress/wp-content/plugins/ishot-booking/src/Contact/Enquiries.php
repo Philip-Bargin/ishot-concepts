@@ -7,7 +7,9 @@ use IShot\Booking\Notifications\Mailer;
 use IShot\Booking\Notifications\Message;
 use IShot\Booking\Notifications\Queue;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Persistence\Transaction;
 use IShot\Booking\Settings;
+use RuntimeException;
 use wpdb;
 
 /**
@@ -153,11 +155,24 @@ final class Enquiries {
 		return $this->db->get_results( $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' ORDER BY id DESC LIMIT %d', $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
+	/** @throws RuntimeException When the database could not delete them (none were deleted). */
 	public function deleteForEmail( string $email ): int {
-		return (int) $this->db->delete( Schema::enquiries(), array( 'email' => $email ) );
+		return $this->deleteWhere( $this->db->prepare( 'email = %s', $email ) );
 	}
 
+	/** @throws RuntimeException When the database could not delete them (none were deleted). */
 	public function deleteOlderThan( string $cutoff_utc ): int {
-		return (int) $this->db->query( $this->db->prepare( 'DELETE FROM ' . Schema::enquiries() . ' WHERE created_at < %s', $cutoff_utc ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return $this->deleteWhere( $this->db->prepare( 'created_at < %s', $cutoff_utc ) );
+	}
+
+	/** wpdb answers false for a failed DELETE: that must never read as "0 enquiries". */
+	private function deleteWhere( string $prepared_condition ): int {
+		$txn = new Transaction( $this->db );
+		return $txn->run(
+			function () use ( $txn, $prepared_condition ): int {
+				$txn->write( fn() => $this->db->query( 'DELETE FROM ' . Schema::enquiries() . " WHERE {$prepared_condition}" ), 'delete the enquiries' ); // phpcs:ignore WordPress.DB.PreparedSQL
+				return (int) $this->db->rows_affected;
+			}
+		);
 	}
 }

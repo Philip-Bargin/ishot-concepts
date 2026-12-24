@@ -7,6 +7,8 @@ use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Notifications\Queue;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Settings;
+use RuntimeException;
+use wpdb;
 
 /**
  * Daily Action Scheduler job: anonymises client bookings whose session ended more than
@@ -16,6 +18,13 @@ final class Retention {
 
 	public const HOOK   = 'ishot_booking_retention';
 	private const BATCH = 200;
+
+	private readonly wpdb $db;
+
+	public function __construct( ?wpdb $db = null ) {
+		global $wpdb;
+		$this->db = $db ?? $wpdb;
+	}
 
 	public static function ensureScheduled(): void {
 		if ( function_exists( 'as_has_scheduled_action' ) && ! as_has_scheduled_action( self::HOOK, array(), Queue::GROUP ) ) {
@@ -33,25 +42,37 @@ final class Retention {
 		( new self() )->purge( new DateTimeImmutable( 'now' ) );
 	}
 
-	/** @return int How many bookings were anonymised. */
+	/**
+	 * A booking (or the enquiries) that cannot be cleared is left unchanged, reported through
+	 * `ishot_booking_erasure_failed`, and tried again on the next daily run.
+	 *
+	 * @return int How many bookings were anonymised.
+	 */
 	public function purge( DateTimeImmutable $now ): int {
-		global $wpdb;
 		$months = Settings::int( 'retention_months' );
 		if ( $months <= 0 ) {
 			return 0;
 		}
 		$cutoff = $now->setTimezone( new DateTimeZone( 'UTC' ) )->modify( "-{$months} months" )->format( 'Y-m-d H:i:s' );
-		( new Enquiries() )->deleteOlderThan( $cutoff );
-		$ids = $wpdb->get_col(
-			$wpdb->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' ORDER BY id LIMIT %d", $cutoff, self::BATCH ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		try {
+			( new Enquiries( $this->db ) )->deleteOlderThan( $cutoff );
+		} catch ( RuntimeException $e ) {
+			do_action( 'ishot_booking_erasure_failed', 0, $e );
+		}
+		$ids = $this->db->get_col(
+			$this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' ORDER BY id LIMIT %d", $cutoff, self::BATCH ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		);
 
-		$anonymiser = new Anonymiser();
+		$anonymiser = new Anonymiser( $this->db );
 		$done       = 0;
 		foreach ( $ids as $id ) {
-			$done += (int) $anonymiser->anonymise( (int) $id, 'retention' );
+			try {
+				$done += (int) $anonymiser->anonymise( (int) $id, 'retention' );
+			} catch ( RuntimeException $e ) {
+				do_action( 'ishot_booking_erasure_failed', (int) $id, $e );
+			}
 		}
-		if ( self::BATCH === count( $ids ) && function_exists( 'as_enqueue_async_action' ) ) {
+		if ( $done > 0 && self::BATCH === count( $ids ) && function_exists( 'as_enqueue_async_action' ) ) {
 			as_enqueue_async_action( self::HOOK, array(), Queue::GROUP, true ); // more to do: continue soon
 		}
 		return $done;

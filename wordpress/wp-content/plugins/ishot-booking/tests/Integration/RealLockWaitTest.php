@@ -7,8 +7,10 @@ use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ManageLinks;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\Schema;
+use IShot\Booking\Privacy\PersonalData;
 use mysqli;
 use PHPUnit\Framework\TestCase;
 
@@ -118,5 +120,36 @@ final class RealLockWaitTest extends TestCase {
 		$this->repo->transition( $id, BookingStatus::Cancelled, 1 );
 		$this->assertSame( 'cancelled', $this->repo->find( $id )['status'] );
 		$this->assertSame( array(), $this->repo->lockedUnits( 1, '2026-12-14 00:00:00', '2026-12-15 00:00:00' ) );
+	}
+
+	/** C1: another session holds the booking's manage link, so the erasure's DELETE genuinely times out. */
+	public function test_an_erasure_that_times_out_keeps_everything_and_is_an_error(): void {
+		global $wpdb;
+		$id = $this->booking();
+		$this->repo->transition( $id, BookingStatus::Cancelled, 1 );
+		( new ManageLinks() )->issue( $id );
+		$this->other->query( 'START TRANSACTION' );
+		$held = $this->other->query( 'SELECT * FROM ' . Schema::links() . ' WHERE booking_id = ' . $id . ' FOR UPDATE' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 1, $held->num_rows );
+
+		$one = static fn() => 1;
+		add_filter( 'ishot_booking_lock_wait_timeout', $one );
+		$wpdb->query( 'SET SESSION innodb_lock_wait_timeout = 5' ); // bounds the run on code that ignores the filter
+		$shown = $wpdb->suppress_errors( true );
+		try {
+			$result = ( new PersonalData() )->erase( 'ada@example.com' );
+		} finally {
+			remove_filter( 'ishot_booking_lock_wait_timeout', $one );
+			$wpdb->suppress_errors( $shown );
+		}
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$row = $this->repo->find( $id );
+		$this->assertSame( array( 'ada@example.com', null ), array( $row['client_email'], $row['anonymised_at'] ), 'the booking update was rolled back with the rest' );
+
+		$this->other->query( 'ROLLBACK' );
+		$retry = ( new PersonalData() )->erase( 'ada@example.com' );
+		$this->assertTrue( $retry['done'] );
+		$this->assertNotNull( $this->repo->find( $id )['anonymised_at'] );
 	}
 }

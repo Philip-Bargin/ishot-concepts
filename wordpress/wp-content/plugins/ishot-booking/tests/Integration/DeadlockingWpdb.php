@@ -91,6 +91,15 @@ final class DeadlockingWpdb extends wpdb {
 	public ?string $reconnect_pattern = null;
 
 	/**
+	 * From the first statement matching this regex on, the connection is gone: the server rolls the
+	 * open transaction back and every statement returns false with no error text, which is what wpdb
+	 * does once its reconnect is switched off (or fails).
+	 */
+	public ?string $drop_pattern = null;
+
+	private bool $dropped = false;
+
+	/**
 	 * Runs once, straight after the $nth statement matching the regex: stands in for another
 	 * request committing at exactly that point.
 	 *
@@ -101,6 +110,14 @@ final class DeadlockingWpdb extends wpdb {
 	private int $after_query_seen = 0;
 
 	public function query( $query ) {
+		if ( ! $this->dropped && null !== $this->drop_pattern && is_string( $query ) && 1 === preg_match( $this->drop_pattern, $query ) ) {
+			parent::query( 'ROLLBACK' );
+			$this->dropped = true;
+		}
+		if ( $this->dropped ) {
+			$this->flush();
+			return false;
+		}
 		if ( ! $this->allow_lock_inserts && is_string( $query ) && 1 === preg_match( '/^\s*INSERT INTO `?' . preg_quote( Schema::locks(), '/' ) . '\b/i', $query ) ) {
 			++$this->refused;
 			$this->last_error = self::DEADLOCK;
