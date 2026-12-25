@@ -123,6 +123,7 @@ async function pickTime(page, day = 0) {
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test('main path: from the emailed link, a guest reschedules and then cancels', async ({ page, baseURL }) => {
+  test.setTimeout(120_000); // About ten calls of wp-cli, 3 s each, and now and then one takes 10 s more in Docker itself.
   const saved = await book(baseURL, made.path);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

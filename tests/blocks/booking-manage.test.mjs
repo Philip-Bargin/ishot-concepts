@@ -311,6 +311,43 @@ for (const [name, answer, kept] of [
   });
 }
 
+for (const [name, answer] of [
+  ['stale', no('stale', 'ishot_stale')],
+  ['conflict', no('conflict', 'ishot_slot_taken')],
+  ['refused', no('refused', 'ishot_too_soon', { message: 'Too soon.' })],
+  ['closed', no('refused', 'ishot_not_changeable', { message: 'Closed.' })],
+  ['busy', no('busy', 'ishot_busy', { retryAfter: 0 })],
+  ['limited', no('limited', 'ishot_rate_limited')],
+  ['forbidden', no('forbidden', 'rest_forbidden')],
+]) {
+  test(`a lost cancel the person gave up is never sent by "Try again" of a later move (${name})`, async () => {
+    const { panel, log } = await opened({ changes: [no('unknown'), answer, ok({ ...BOOKING, start: '2026-12-16T09:00:00+00:00' })], loads: [no('unknown'), ok(BOOKING), no('unknown'), ok(BOOKING)] });
+    panel.ask('cancel');
+    await panel.apply(CANCEL);
+    await panel.keep();
+    panel.ask('reschedule');
+    await panel.apply(OTHER);
+    await panel.retry();
+    assert.deepEqual(log, [CANCEL, 'load', 'load', OTHER, 'load', 'load', OTHER]);
+  });
+}
+
+test('a late answer about the first link leaves "Try again" of the second one alone', async () => {
+  let answerFirst;
+  const loads = [ok(BOOKING), new Promise((resolve) => { answerFirst = resolve; }), ok(BOOKING), ok(BOOKING)];
+  const sent = [];
+  const panel = managePanel({ load: async () => loads.shift(), change: async (body) => { sent.push(body); return no('unknown'); } });
+  await panel.open();
+  await panel.apply(CANCEL);
+  const late = panel.retry();
+  await panel.open(); // The second link.
+  await panel.apply(MOVE);
+  answerFirst(no('unknown'));
+  await late;
+  await panel.retry();
+  assert.deepEqual(sent, [CANCEL, MOVE, MOVE]);
+});
+
 test('a timed-out cancel that commits before it is sent again is a success', async () => {
   const { panel, state } = await opened({ changes: [no('unknown'), no('stale', 'ishot_stale')], loads: [ok(BOOKING), ok(CANCELLED)] });
   panel.ask('cancel');

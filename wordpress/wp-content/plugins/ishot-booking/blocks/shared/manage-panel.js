@@ -122,25 +122,25 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 		}
 	}
 
-	/** It is not known what became of a change. */
-	function doubt( lost, seconds ) {
+	/** It is not known what became of a change. `next` is what the person wants now: another change perhaps, or none. */
+	function doubt( lost, next, seconds ) {
 		unsure = lost;
-		again = () => apply( lost.body );
+		again = next;
 		wait( seconds );
 		state.notice = { kind: lost.isSaved ? 'unconfirmed' : 'unknown', retry: true };
 	}
 
 	/**
 	 * Looks what became of a lost change, and shows it. True only when it was not saved and the booking is as it was: then
-	 * another one can be sent, and its answer can say that the booking is unchanged.
+	 * another one can be sent, and its answer can say that the booking is unchanged. If it cannot be seen, "Try again" does `next`.
 	 */
-	async function isUndone( lost, isMine ) {
+	async function isUndone( lost, next, isMine ) {
 		const outcome = await load();
 		if ( ! isMine() ) {
 			return false;
 		}
 		if ( ! take( outcome ) ) {
-			doubt( lost, 'limited' === outcome.kind ? LIMITED_WAIT : outcome.retryAfter ?? 0 );
+			doubt( lost, next, 'limited' === outcome.kind ? LIMITED_WAIT : outcome.retryAfter ?? 0 );
 			return false;
 		}
 		if ( ! state.booking ) {
@@ -162,11 +162,9 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 
 	async function send( body, isMine ) {
 		const lost = unsure;
+		const next = () => apply( body );
 		if ( lost ) {
-			if ( ! ( await isUndone( lost, isMine ) ) ) {
-				if ( unsure && ! unsure.isSaved ) {
-					again = () => apply( body );
-				}
+			if ( ! ( await isUndone( lost, next, isMine ) ) ) {
 				return;
 			}
 			if ( ! ( 'cancel' === body.action ? state.booking.can_cancel : state.booking.can_reschedule ) ) {
@@ -182,7 +180,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 		}
 		const { kind, code, message, alternatives, retryAfter } = outcome;
 		// The lost change may have been slow, and saved only after that look.
-		if ( lost && ! [ 'ok', 'gone', 'unknown' ].includes( kind ) && ! ( await isUndone( lost, isMine ) ) ) {
+		if ( lost && ! [ 'ok', 'gone', 'unknown' ].includes( kind ) && ! ( await isUndone( lost, next, isMine ) ) ) {
 			return;
 		}
 		const isMove = 'reschedule' === body.action;
@@ -191,7 +189,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 				if ( take( outcome ) && isDone( body ) ) {
 					succeed( body );
 				} else {
-					doubt( { body, before }, 0 );
+					doubt( { body, before }, next, 0 );
 				}
 				return;
 			case 'gone':
@@ -217,7 +215,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 					state.timeGone++;
 					state.notice = { kind: 'refused', title: message };
 				} else {
-					doubt( { body, before }, 0 );
+					doubt( { body, before }, next, 0 );
 				}
 				return;
 			case 'limited':
@@ -226,7 +224,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 				return;
 			case 'busy':
 				wait( retryAfter ?? BUSY_WAIT );
-				again = () => apply( body );
+				again = next;
 				state.notice = { kind, retry: true };
 				return;
 			case 'reload':
@@ -238,13 +236,13 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 				return;
 		}
 		if ( 'ishot_unconfirmed' !== code ) {
-			doubt( { body, before }, retryAfter ?? 0 );
+			doubt( { body, before }, next, retryAfter ?? 0 );
 			return;
 		}
 		// It was saved, and only the answer to show is missing: look when the server says, never send it again.
 		await new Promise( ( resolve ) => setTimeout( resolve, Math.min( retryAfter ?? BUSY_WAIT, MAX_WAIT ) * 1000 ) );
 		if ( isMine() ) {
-			await isUndone( { body, before, isSaved: true }, isMine );
+			await isUndone( { body, before, isSaved: true }, next, isMine );
 		}
 	}
 
@@ -278,11 +276,10 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 			return;
 		}
 		await run( async ( isMine ) => {
-			if ( await isUndone( unsure, isMine ) ) {
+			if ( await isUndone( unsure, keep, isMine ) ) {
 				Object.assign( state, { mode: 'view', notice: null } );
-			} else if ( unsure && isMine() ) {
+			} else if ( isMine() ) {
 				state.mode = 'view';
-				again = keep;
 			}
 		} );
 	}
