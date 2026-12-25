@@ -466,3 +466,25 @@ test('the tab stop is the chosen day when it is in the month shown', async () =>
   picker.showMonth(-1);
   assert.equal(picker.state.cursor, '2026-12-18');
 });
+
+test('ask: free times come from another place than the service; restart() begins again for a booking that has moved', async () => {
+  const queries = [];
+  const answers = { '/availability/month': DECEMBER, '/availability': { times: ['09:00', '10:00'] } };
+  const ask = async (path, query, options) => (queries.push([path, query, Boolean(options?.signal)]), { kind: 'ok', data: answers[path], message: '' });
+  const picker = slotPicker({ month: '2026-12', exclude: '2026-12-14T10:00:00+00:00', ask });
+  picker.open();
+  await tick();
+  picker.chooseDate('2026-12-14');
+  await tick();
+  assert.deepEqual(queries, [['/availability/month', 'month=2026-12', false], ['/availability', 'date=2026-12-14', true]]);
+  assert.equal(asked.length, 0, 'the service is not asked about');
+  assert.deepEqual(picker.state.times, ['09:00']);
+  picker.chooseTime('09:00');
+  picker.restart('2026-12-14T09:00:00+00:00');
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.open, picker.own], ['', '', [], { date: '2026-12-14', time: '09:00' }]);
+  picker.open();
+  await tick();
+  picker.chooseDate('2026-12-14');
+  await tick();
+  assert.deepEqual(picker.state.times, ['10:00']);
+});

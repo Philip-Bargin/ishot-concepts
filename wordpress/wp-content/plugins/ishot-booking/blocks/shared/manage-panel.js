@@ -1,0 +1,624 @@
+/**
+ * One booking of a client: see, move or cancel it (src/pages/ManageBooking.jsx). Two parts:
+ *
+ *   managePanel()        what is asked and what the answers mean, without a page
+ *   attachManagePanel()  the same, behind the markup of Frontend\ManagePanel
+ *
+ * How the booking is reached is the caller's: an emailed link, or the client's account. Whether it can be changed, until when
+ * and to which times are the API's answers: no booking rule here. What each answer guarantees is in
+ * docs/phase-3e-integration.md.
+ */
+import { getContext, store } from '@wordpress/interactivity';
+import { dateLong, dateShort, duration, money, range, time as clock } from './settings.js';
+import { announce, moveFocus } from './focus.js';
+import { attachSlotPicker } from './slot-picker.js';
+
+/** The statuses in which the studio holds the time for the client. */
+const HELD = [ 'requested', 'pending_deposit', 'confirmed' ];
+/** The refusals that are about the booking, not about the new time. */
+const CLOSED = [ 'ishot_not_changeable', 'ishot_past_cutoff' ];
+const LIMITED_WAIT = 30;
+const BUSY_WAIT = 2;
+/** A proxy may name any time; the server itself says 2. */
+const MAX_WAIT = 30;
+
+/** Each has its texts in Frontend\ManagePanel::notices(), in this order. The first two are good news. */
+export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone', 'refused', 'closed', 'updated', 'limited', 'busy', 'unknown', 'unconfirmed', 'reload' ];
+
+/**
+ * @typedef {Object} Change `{ action: 'cancel' }` or `{ action: 'reschedule', start: 'YYYY-MM-DDTHH:MM' }`, as the API takes it.
+ *
+ * @typedef {Object} PanelState
+ * @property {'loading'|'ready'|'gone'|'none'|'failed'} status `gone`: no such booking, or no longer. `none`: load() had nothing
+ *                                    to ask for. `failed`: it may be there.
+ * @property {boolean}     limited    Failed because of too many requests.
+ * @property {Object|null} booking    The API's last answer, when ready.
+ * @property {'view'|'reschedule'|'cancel'} mode
+ * @property {{kind: string, title?: string, alternatives?: string[], retry?: boolean}|null} notice What became of the last
+ *                                    change: `kind` is one of NOTICES, `title` the server's own sentence.
+ * @property {boolean}     busy       A request is on its way: presses do nothing.
+ * @property {boolean}     waiting    The server asked to wait: neither do they then.
+ * @property {number}      timeGone   Grows whenever the chosen time turned out not to be free.
+ */
+
+/**
+ * @param {Object} options
+ * @param {function(): Promise<Object>} options.load         Asks for the booking: an Outcome of request(), or `{ kind: 'none' }`.
+ * @param {function(Change): Promise<Object>} options.change Sends a change: an Outcome of request().
+ * @param {function(PanelState): void} [options.onChange]    After every change of the state.
+ */
+export function managePanel( { load, change, onChange = () => {} } ) {
+	const state = { status: 'loading', limited: false, booking: null, mode: 'view', notice: null, busy: false, waiting: false, timeGone: 0 };
+	/** The change whose answer was lost: it may be saved. Before anything else is sent, the booking is looked at. */
+	let unsure = null;
+	/** What "Try again" does. */
+	let again = null;
+	let waitTimer;
+	/** Counts open(): what an earlier booking still answers is ignored. */
+	let turn = 0;
+
+	const set = ( changes ) => {
+		Object.assign( state, changes );
+		onChange( state );
+	};
+
+	function wait( seconds ) {
+		clearTimeout( waitTimer );
+		state.waiting = seconds > 0;
+		if ( state.waiting ) {
+			waitTimer = setTimeout( () => set( { waiting: false } ), Math.min( seconds, MAX_WAIT ) * 1000 );
+		}
+	}
+
+	/** Whether the booking is as the change wanted it. */
+	const isDone = ( { action, start } ) => {
+		const { booking } = state;
+		return 'cancel' === action ? 'cancelled' === booking.status : HELD.includes( booking.status ) && booking.start.slice( 0, 16 ) === start;
+	};
+
+	/**
+	 * Takes the booking from an answer.
+	 *
+	 * @return {boolean} Whether there is one in it, or the certainty that there is none. If not, nothing has changed.
+	 */
+	function take( { kind, data } ) {
+		if ( 'ok' === kind && data?.reference ) {
+			Object.assign( state, { status: 'ready', booking: data } );
+			return true;
+		}
+		if ( 'gone' === kind || 'none' === kind ) {
+			Object.assign( state, { status: kind, booking: null, mode: 'view', notice: null } );
+			unsure = null;
+			return true;
+		}
+		return false;
+	}
+
+	function fail( { kind, retryAfter } ) {
+		const limited = 'limited' === kind;
+		wait( limited ? LIMITED_WAIT : retryAfter ?? 0 );
+		Object.assign( state, { status: 'failed', limited, booking: null, mode: 'view', notice: null } );
+		unsure = null;
+	}
+
+	/** The change is saved. */
+	function succeed( { action } ) {
+		unsure = null;
+		Object.assign( state, { mode: 'view', notice: { kind: 'cancel' === action ? 'cancelled' : 'rescheduled' } } );
+	}
+
+	/** Shows the booking as it is now, and why nothing was changed. */
+	async function showCurrent( notice, isMine ) {
+		const outcome = await load();
+		if ( ! isMine() ) {
+			return;
+		}
+		if ( ! take( outcome ) ) {
+			fail( outcome );
+		} else if ( state.booking ) {
+			Object.assign( state, { mode: 'view', notice } );
+		}
+	}
+
+	/** The answer was lost, or could not be read. */
+	function doubt( body, kind, seconds ) {
+		unsure = body;
+		again = () => apply( body );
+		wait( seconds );
+		state.notice = { kind, retry: true };
+	}
+
+	async function send( body, isMine ) {
+		if ( unsure ) {
+			const lost = unsure;
+			const outcome = await load();
+			if ( ! isMine() ) {
+				return;
+			}
+			if ( ! take( outcome ) ) {
+				doubt( lost, 'unknown', outcome.retryAfter ?? 0 );
+				again = () => apply( body );
+				return;
+			}
+			if ( ! state.booking ) {
+				return;
+			}
+			unsure = null;
+			if ( isDone( body ) ) {
+				succeed( body );
+				return;
+			}
+			if ( ! ( 'cancel' === body.action ? state.booking.can_cancel : state.booking.can_reschedule ) ) {
+				Object.assign( state, { mode: 'view', notice: { kind: 'updated' } } );
+				return;
+			}
+		}
+
+		const outcome = await change( body );
+		if ( ! isMine() ) {
+			return;
+		}
+		const { kind, code, message, alternatives, retryAfter } = outcome;
+		const isMove = 'reschedule' === body.action;
+		switch ( kind ) {
+			case 'ok':
+				if ( take( outcome ) && isDone( body ) ) {
+					succeed( body );
+				} else {
+					doubt( body, 'unknown', 0 );
+				}
+				return;
+			case 'gone':
+				take( outcome );
+				return;
+			case 'conflict':
+				state.timeGone++;
+				state.notice = { kind: alternatives.length ? 'conflict' : 'conflictNone', alternatives };
+				return;
+			case 'stale':
+				await showCurrent( { kind: 'updated' }, isMine );
+				return;
+			case 'refused':
+				if ( isMove && ! CLOSED.includes( code ) ) {
+					state.timeGone++;
+					state.notice = { kind, title: message };
+				} else {
+					await showCurrent( { kind: 'closed', title: message }, isMine );
+				}
+				return;
+			case 'invalid':
+				if ( isMove ) {
+					state.timeGone++;
+					state.notice = { kind: 'refused', title: message };
+				} else {
+					doubt( body, 'unknown', 0 );
+				}
+				return;
+			case 'limited':
+				wait( LIMITED_WAIT );
+				state.notice = { kind };
+				return;
+			case 'busy':
+				wait( retryAfter ?? BUSY_WAIT );
+				again = () => apply( body );
+				state.notice = { kind, retry: true };
+				return;
+			case 'reload':
+			case 'signin':
+			case 'forbidden':
+				state.notice = { kind: 'reload' };
+				return;
+		}
+		doubt( body, 'unknown', retryAfter ?? 0 );
+		if ( 'ishot_unconfirmed' === code ) {
+			// It was saved, and only the answer to show is missing: look, never send it again.
+			state.notice.kind = 'unconfirmed';
+			const current = await load();
+			if ( isMine() && take( current ) && state.booking && isDone( body ) ) {
+				wait( 0 );
+				succeed( body );
+			}
+		}
+	}
+
+	/** Runs one thing at a time. */
+	async function run( work ) {
+		if ( state.busy || state.waiting ) {
+			return;
+		}
+		const mine = turn;
+		set( { busy: true } );
+		await work( () => mine === turn );
+		if ( mine === turn ) {
+			set( { busy: false } );
+		}
+	}
+
+	const apply = ( body ) => run( ( isMine ) => send( body, isMine ) );
+
+	/** Leaves the question. After a lost answer the booking is looked at again: it may have changed after all. */
+	async function keep() {
+		if ( ! unsure ) {
+			if ( ! state.busy ) {
+				set( { mode: 'view', notice: null } );
+			}
+			return;
+		}
+		await run( async ( isMine ) => {
+			const lost = unsure;
+			const outcome = await load();
+			if ( ! isMine() ) {
+				return;
+			}
+			if ( ! take( outcome ) ) {
+				doubt( lost, 'unknown', outcome.retryAfter ?? 0 );
+				state.mode = 'view';
+				again = keep; // Not the change: the person has just decided against it.
+			} else if ( state.booking && isDone( lost ) ) {
+				succeed( lost );
+			} else if ( state.booking ) {
+				unsure = null;
+				Object.assign( state, { mode: 'view', notice: null } );
+			}
+		} );
+	}
+
+	return {
+		/** @type {PanelState} Read only. */
+		state,
+
+		/** Loads the booking load() stands for now. Forgets the one before it. */
+		async open() {
+			const mine = ++turn;
+			unsure = null;
+			wait( 0 );
+			set( { status: 'loading', limited: false, booking: null, mode: 'view', notice: null, busy: true } );
+			const outcome = await load();
+			if ( mine !== turn ) {
+				return;
+			}
+			if ( ! take( outcome ) ) {
+				fail( outcome );
+			}
+			set( { busy: false } );
+		},
+
+		/** @param {'reschedule'|'cancel'} mode Opens that question. Nothing is sent yet. */
+		ask( mode ) {
+			const { booking, busy } = state;
+			if ( ! busy && booking && ( 'cancel' === mode ? booking.can_cancel : booking.can_reschedule ) ) {
+				set( { mode, notice: null } );
+			}
+		},
+
+		keep,
+
+		/** Sends the change. Never by itself: only when the person presses. */
+		apply,
+
+		/** "Try again" of the notice. */
+		retry: () => again?.(),
+
+		/** The person went on: the notice has been read. */
+		dismiss() {
+			if ( state.notice ) {
+				set( { notice: null } );
+			}
+		},
+	};
+}
+
+/** '%1$s' or '%s' in a translated text. */
+const fill = ( text, ...values ) => text.replace( /%(?:(\d)\$)?s/g, ( all, number = 1 ) => values[ number - 1 ] );
+const when = ( iso ) => `${ dateLong( iso ) }, ${ clock( iso ) }`;
+
+let root;
+let panel;
+let picker;
+/** The booking's start the picker was last begun with. */
+let pickedFor = '';
+/** The state last seen by arrive(), and what had the focus before it changed. */
+let shown = null;
+let focused = null;
+/** The booking is loaded because the person asked again: Safari gives a pressed button no focus to follow. */
+let reloading = false;
+
+/** After a double press the second one is not meant for what has just appeared in its place. */
+const isRepeated = ( { detail } ) => detail > 1;
+const isGood = ( notice ) => [ 'cancelled', 'rescheduled' ].includes( notice?.kind );
+
+const { state } = store( 'ishot/manage-panel', {
+	state: {
+		get isReady() {
+			return 'ready' === state.panel.status;
+		},
+		get isLoading() {
+			return 'loading' === state.panel.status;
+		},
+		get isFailed() {
+			return 'failed' === state.panel.status;
+		},
+		get headTitle() {
+			return state.isReady ? '' : state.texts.heads[ state.panel.status ][ 0 ];
+		},
+		get headLead() {
+			const { status, limited } = state.panel;
+			return state.isReady ? '' : state.texts.heads[ limited ? 'limited' : status ][ 1 ];
+		},
+		/** Of one status badge. */
+		get isStatus() {
+			return getContext().status === state.panel.booking?.status;
+		},
+		get reference() {
+			return state.isReady ? fill( state.texts.reference, state.panel.booking.reference ) : '';
+		},
+		get inView() {
+			return state.isReady && 'view' === state.panel.mode;
+		},
+		get isMoving() {
+			return 'reschedule' === state.panel.mode;
+		},
+		get isCancelling() {
+			return 'cancel' === state.panel.mode;
+		},
+
+		get hasSuccess() {
+			return isGood( state.panel.notice );
+		},
+		get hasProblem() {
+			return Boolean( state.panel.notice ) && ! state.hasSuccess;
+		},
+		get successText() {
+			return state.hasSuccess ? fill( state.texts.notices[ state.panel.notice.kind ][ 0 ], when( state.panel.booking.start ) ) : '';
+		},
+		get problemTitle() {
+			const { notice } = state.panel;
+			return state.hasProblem ? notice.title || state.texts.notices[ notice.kind ][ 0 ] : '';
+		},
+		get problemText() {
+			return state.hasProblem ? state.texts.notices[ state.panel.notice.kind ][ 1 ] : '';
+		},
+		get alternatives() {
+			return state.panel.notice?.alternatives ?? [];
+		},
+		get hasAlternatives() {
+			return state.alternatives.length > 0;
+		},
+		get alternative() {
+			const { start } = getContext();
+			return `${ dateShort( start ) }, ${ clock( start ) }`;
+		},
+		get canRetry() {
+			return Boolean( state.panel.notice?.retry );
+		},
+
+		get isRequested() {
+			return 'requested' === state.panel.booking?.status;
+		},
+		get needsDeposit() {
+			return 'pending_deposit' === state.panel.booking?.status;
+		},
+		get heldUntil() {
+			const until = state.panel.booking?.hold_expires_at;
+			return until ? fill( state.texts.until, when( until ) ) : '';
+		},
+		get amount() {
+			if ( ! state.needsDeposit ) {
+				return '';
+			}
+			const { amount, currency } = state.panel.booking.deposit;
+			const text = money( amount, currency );
+			return text ? fill( state.texts.amount, text ) : state.texts.noAmount;
+		},
+		get quote() {
+			return state.needsDeposit ? fill( state.texts.quote, state.panel.booking.reference ) : '';
+		},
+		/** One per line: text, never HTML. */
+		get instructions() {
+			const text = ( state.needsDeposit && state.panel.booking.deposit.instructions ) || '';
+			return text ? text.split( /\r\n|\r|\n/ ).map( ( line, id ) => ( { id, text: line || '\u00a0' } ) ) : [];
+		},
+
+		/** Why there is nothing to do any more; '' for a booking that is held, or done as planned. */
+		get ended() {
+			return state.texts.ended[ state.panel.booking?.status ] ?? '';
+		},
+		get hasExpired() {
+			return 'expired' === state.panel.booking?.status;
+		},
+		get bookAgain() {
+			const { id } = state.panel.booking?.service ?? {};
+			const url = new URL( state.bookUrl );
+			if ( id ) {
+				url.searchParams.set( 'service', id );
+			}
+			return url.href;
+		},
+		get hasProgress() {
+			return state.inView && ! state.ended;
+		},
+		/** Of one step of the progress. */
+		get stepDone() {
+			const { status, deposit } = state.panel.booking ?? {};
+			const confirmed = [ 'confirmed', 'completed' ].includes( status );
+			return {
+				requested: Boolean( status ),
+				deposit: 'received' === deposit?.status || ( confirmed && 'none' === deposit?.status ),
+				confirmed,
+				session: 'completed' === status,
+			}[ getContext().step ];
+		},
+		get stepLabel() {
+			const { step } = getContext();
+			return state.texts.steps[ 'deposit' === step && state.stepDone && 'none' === state.panel.booking.deposit.status ? 'noDeposit' : step ];
+		},
+		get stepNote() {
+			return state.texts[ state.stepDone ? 'done' : 'toCome' ];
+		},
+
+		get isHeld() {
+			return state.inView && HELD.includes( state.panel.booking.status );
+		},
+		get cannotMove() {
+			return state.panel.booking?.can_reschedule ? null : 'true';
+		},
+		get cannotCancel() {
+			return state.panel.booking?.can_cancel ? null : 'true';
+		},
+		get isClosed() {
+			return Boolean( state.cannotMove && state.cannotCancel );
+		},
+		get deadline() {
+			const until = state.panel.booking?.change_deadline;
+			return until ? fill( state.isClosed ? state.texts.closed : state.texts.open, when( until ) ) : '';
+		},
+
+		get question() {
+			if ( ! state.isCancelling ) {
+				return '';
+			}
+			const { start } = state.panel.booking;
+			return fill( state.texts.question, state.service, dateLong( start ), clock( start ) );
+		},
+		get cannotConfirm() {
+			return ! state.panel.busy && ( state.panel.waiting || ! state.chosen ) ? 'true' : null;
+		},
+		get mustWait() {
+			return state.panel.waiting ? 'true' : null;
+		},
+		get locked() {
+			return state.panel.busy ? 'true' : null;
+		},
+
+		get service() {
+			return state.panel.booking?.service.title || state.texts.session;
+		},
+		get date() {
+			return dateShort( state.panel.booking?.start );
+		},
+		get time() {
+			return range( state.panel.booking?.start, state.panel.booking?.end );
+		},
+		get duration() {
+			const { start, end } = state.panel.booking ?? {};
+			return duration( ( Date.parse( end ) - Date.parse( start ) ) / 60000 );
+		},
+		get location() {
+			return state.panel.booking?.location ?? '';
+		},
+	},
+	actions: {
+		reload() {
+			if ( ! state.panel.busy && ! state.panel.waiting ) {
+				reloading = true;
+				panel.open();
+			}
+		},
+		move( event ) {
+			if ( ! isRepeated( event ) ) {
+				panel.ask( 'reschedule' );
+			}
+		},
+		cancel( event ) {
+			if ( ! isRepeated( event ) ) {
+				panel.ask( 'cancel' );
+			}
+		},
+		keep( event ) {
+			if ( ! isRepeated( event ) ) {
+				panel.keep();
+			}
+		},
+		confirmMove( event ) {
+			if ( state.chosen && ! isRepeated( event ) ) {
+				panel.apply( { action: 'reschedule', start: state.chosen } );
+			}
+		},
+		confirmCancel( event ) {
+			if ( ! isRepeated( event ) ) {
+				panel.apply( { action: 'cancel' } );
+			}
+		},
+		retry( event ) {
+			if ( ! isRepeated( event ) ) {
+				panel.retry();
+			}
+		},
+		takeAlternative() {
+			picker.setStart( getContext().start ); // Its onChange dismisses the notice.
+			picker.open();
+		},
+	},
+	callbacks: {
+		/** After the page shows another state: the focus goes to what is new, or to what took the place of what had it. */
+		arrive() {
+			const now = state.panel;
+			if ( ! root || now === shown ) {
+				return;
+			}
+			const before = shown;
+			shown = now;
+			const find = ( id ) => root.querySelector( `#${ id }` );
+			const heading = { reschedule: 'm-move', cancel: 'm-cancel' }[ now.mode ];
+			if ( 'reschedule' === now.mode && ( before.mode !== now.mode || before.timeGone !== now.timeGone ) ) {
+				picker.open();
+			}
+			const titles = [ find( 'manage-title' ), find( 'manage-head' ) ];
+			if ( now.notice && now.notice !== before.notice ) {
+				moveFocus( find( isGood( now.notice ) ? 'm-success' : 'm-problem' ), ...titles );
+			} else if ( now.mode !== before.mode ) {
+				moveFocus( find( heading ?? { reschedule: 'm-to-move', cancel: 'm-to-cancel' }[ before.mode ] ), ...titles );
+			} else if ( ( focused && ! focused.checkVisibility() ) || ( reloading && 'loading' !== now.status ) ) {
+				moveFocus( heading && find( heading ), ...titles );
+			}
+			reloading &&= 'loading' === now.status;
+			if ( now.busy && ! before.busy && now.booking ) {
+				announce( state.texts.saving );
+			} else if ( now.status !== before.status && 'loading' !== now.status ) {
+				announce( state.isReady ? state.texts.loaded : state.headTitle );
+			}
+		},
+	},
+} );
+
+/**
+ * Puts a panel behind its printed markup. Then open().
+ *
+ * @param {HTMLElement} element Has the markup of Frontend\ManagePanel in it.
+ * @param {Object}   options
+ * @param {Function} options.load   See managePanel().
+ * @param {Function} options.change See managePanel().
+ * @param {Function} options.times  Asks where the booking can move to: `ask` of slotPicker().
+ * @return {ReturnType<typeof managePanel>} The panel.
+ */
+export function attachManagePanel( element, { load, change, times } ) {
+	root = element;
+	panel = managePanel( { load, change, onChange: draw } );
+	picker = attachSlotPicker( root.querySelector( '#resched' ), {
+		ask: times,
+		onChange( date, time, lost ) {
+			state.chosen = date && time ? `${ date }T${ time }` : '';
+			state.lost = state.texts.lost[ lost ] ?? '';
+			announce( state.lost );
+			if ( time ) {
+				panel.dismiss();
+			}
+		},
+	} );
+	state.started = true;
+	return panel;
+}
+
+function draw( next ) {
+	const start = next.booking?.start ?? '';
+	if ( start !== pickedFor ) {
+		pickedFor = start;
+		picker.restart( start );
+	} else if ( next.timeGone !== state.panel.timeGone ) {
+		picker.refresh();
+	}
+	const { activeElement } = document;
+	focused = root.contains( activeElement ) ? activeElement : null;
+	shown ??= state.panel;
+	state.panel = { ...next };
+}

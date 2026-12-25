@@ -4,7 +4,6 @@ namespace IShot\Booking\Frontend;
 use IShot\Booking\Catalog\Service;
 use IShot\Booking\Catalog\ServiceCatalog;
 use IShot\Booking\Settings;
-use IShot\Booking\Studio;
 
 /**
  * The booking flow below the page's title (src/pages/Book.jsx), all steps at once: blocks/booking-flow/view.js shows
@@ -27,7 +26,7 @@ final class BookingFlow {
 			return Blocks::shell(
 				self::STORE,
 				'<section class="fo-section" aria-label="' . esc_attr__( 'Booking', 'ishot-booking' ) . '"><div class="fo-container fo-container--content">'
-				. self::contact( __( 'No service can be booked online right now. Contact us to book a session:', 'ishot-booking' ) ) . '</div></section>'
+				. FormMarkup::contact( __( 'No service can be booked online right now. Contact us to book a session:', 'ishot-booking' ) ) . '</div></section>'
 			);
 		}
 
@@ -35,7 +34,7 @@ final class BookingFlow {
 		$chosen = array_values( array_filter( $services, static fn( array $service ): bool => $service['id'] === $wanted ) )[0] ?? null;
 		wp_interactivity_state( self::STORE, self::state( $services, $chosen, '' !== $requested && null === $chosen ) );
 		// Printed twice: a script that is blocked or broken is not seen by <noscript>. The theme shows one at a time.
-		$no_script = self::contact( __( 'Online booking needs JavaScript. To book without it, contact us:', 'ishot-booking' ) );
+		$no_script = FormMarkup::contact( __( 'Online booking needs JavaScript. To book without it, contact us:', 'ishot-booking' ) );
 
 		return Blocks::shell(
 			self::STORE,
@@ -244,25 +243,6 @@ final class BookingFlow {
 			'reload'          => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'This request was not sent. Your details are still here: copy what you need, then reload the page.', 'ishot-booking' ) ),
 			'lapsed'          => array( __( 'Your earlier request no longer holds a time.', 'ishot-booking' ), __( 'Your details are kept. Choose a time and send your request again.', 'ishot-booking' ) ),
 		);
-	}
-
-	/** A lead and the ways to reach the studio: those it has confirmed, else the contact page. */
-	private static function contact( string $lead ): string {
-		$studio = Studio::details();
-		$links  = array();
-		if ( null !== $studio['phone_href'] ) {
-			$links[] = esc_html__( 'Phone:', 'ishot-booking' ) . ' <a href="' . esc_url( $studio['phone_href'], array( 'tel' ) ) . '">' . esc_html( $studio['phone'] ) . '</a>';
-		}
-		if ( null !== $studio['whatsapp_url'] ) {
-			$links[] = '<a href="' . esc_url( $studio['whatsapp_url'] ) . '">' . esc_html__( 'WhatsApp', 'ishot-booking' ) . '</a>';
-		}
-		if ( '' !== $studio['email'] ) {
-			$links[] = esc_html__( 'Email:', 'ishot-booking' ) . ' <a href="' . esc_url( 'mailto:' . $studio['email'] ) . '">' . esc_html( $studio['email'] ) . '</a>';
-		}
-		if ( array() === $links ) {
-			$links[] = '<a href="' . esc_url( home_url( '/contact/' ) ) . '">' . esc_html__( 'Contact', 'ishot-booking' ) . '</a>';
-		}
-		return FormMarkup::alert( 'info', '<div><p>' . esc_html( $lead ) . '</p><ul><li>' . implode( '</li><li>', $links ) . '</li></ul></div>', '', false, 'ish-measure' );
 	}
 
 	/** One step's content, shown while `state.{$when}`. */

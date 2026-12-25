@@ -169,8 +169,8 @@ final class PublicController {
 		return new WP_REST_Response( array_map( static fn( Service $s ) => $s->toPublic(), ServiceCatalog::allBookable() ) );
 	}
 
-	/** One allowance for both availability reads: a person choosing a date uses them together. */
-	private static function readsLimited(): ?WP_Error {
+	/** One allowance for every availability read: a person choosing a date uses days and times together. */
+	public static function readsLimited(): ?WP_Error {
 		$limiter = new RateLimiter( 'read', (int) apply_filters( 'ishot_booking_read_rate_limit', 120 ), 10 * MINUTE_IN_SECONDS );
 		return $limiter->hit() ? null : RateLimiter::error();
 	}

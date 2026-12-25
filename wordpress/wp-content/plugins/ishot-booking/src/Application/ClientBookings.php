@@ -138,6 +138,31 @@ final class ClientBookings {
 		return RequestOutcome::changed( (int) $row['id'] );
 	}
 
+	/**
+	 * The free start times the booking can move to on a studio date, by its own length and buffers: what reschedule()
+	 * would accept now. Advisory, like every availability.
+	 *
+	 * @param array<string, mixed> $row
+	 * @return string[] 'H:i'.
+	 * @throws ChangeRefused
+	 */
+	public function startTimes( array $row, string $local_date, DateTimeImmutable $now ): array {
+		$this->assertChangeable( $row, $now );
+		return $this->requests->startTimes( $this->serviceFor( $row ), $local_date, $now, $row );
+	}
+
+	/**
+	 * The days of a studio month with such a time, and the months there are.
+	 *
+	 * @param array<string, mixed> $row
+	 * @return array{today: string, first_month: string, last_month: string, open: string[]}
+	 * @throws ChangeRefused
+	 */
+	public function openDays( array $row, string $month, DateTimeImmutable $now ): array {
+		$this->assertChangeable( $row, $now );
+		return $this->requests->bookingWindow( $now ) + array( 'open' => $this->requests->openDays( $this->serviceFor( $row ), $month, $now, $row ) );
+	}
+
 	/** @param array<string, mixed> $row */
 	private function assertChangeable( array $row, DateTimeImmutable $now ): void {
 		if ( ! BookingStatus::from( $row['status'] )->holdsSlot() ) {

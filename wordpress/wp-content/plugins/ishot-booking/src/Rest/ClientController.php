@@ -51,6 +51,22 @@ final class ClientController {
 			)
 		);
 
+		foreach ( array(
+			'/manage/availability'       => ClientChange::dayArgs(),
+			'/manage/availability/month' => ClientChange::monthArgs(),
+		) as $route => $args ) {
+			register_rest_route(
+				PublicController::NAMESPACE,
+				$route,
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'times' ),
+					'permission_callback' => '__return_true',
+					'args'                => $args,
+				)
+			);
+		}
+
 		// Deprecated: the token in the path ends up in access logs. Kept for links and clients
 		// made during testing; responses point to /manage.
 		register_rest_route(
@@ -138,6 +154,18 @@ final class ClientController {
 		$response->header( 'Cache-Control', 'no-store' );
 		$response->header( 'X-Robots-Tag', 'noindex' );
 		return $response;
+	}
+
+	/** Where the booking can move to; see ClientChange::times(). */
+	public function times( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = PublicController::readsLimited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$now      = new DateTimeImmutable( 'now' );
+		$bookings = ClientBookings::fromSettings();
+		$row      = $bookings->find( self::token( $request ), $now );
+		return null === $row ? self::notFound() : ClientChange::times( $bookings, $row, $request, $now );
 	}
 
 	private function doShow( string $token ): WP_REST_Response|WP_Error {

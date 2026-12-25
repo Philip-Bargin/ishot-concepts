@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Frontend;
 
+use IShot\Booking\Studio;
+
 /**
  * Field markup shared by the booking and contact forms: the prototype's Field and ErrorSummary
  * (src/components/ui.jsx), alerts, consent check and honeypot. Each error line is
@@ -109,6 +111,34 @@ final class FormMarkup {
 		list( $classes, $role, $icon ) = self::ALERTS[ $type ];
 		return '<div' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . ' class="' . $classes . ( '' === $css ? '' : ' ' . esc_attr( $css ) ) . '"'
 			. ( '' === $role ? '' : ' role="' . $role . '"' ) . ( $hidden ? ' hidden' : '' ) . '>' . $icon . $content . '</div>';
+	}
+
+	/**
+	 * A lead and the ways to reach the studio.
+	 *
+	 * @param string $lead Plain text.
+	 */
+	public static function contact( string $lead ): string {
+		return self::alert( 'info', '<div><p>' . esc_html( $lead ) . '</p>' . self::studioLinks() . '</div>', '', false, 'ish-measure' );
+	}
+
+	/** The ways to reach the studio: those it has confirmed, else the contact page. */
+	public static function studioLinks(): string {
+		$studio = Studio::details();
+		$links  = array();
+		if ( null !== $studio['phone_href'] ) {
+			$links[] = esc_html__( 'Phone:', 'ishot-booking' ) . ' <a href="' . esc_url( $studio['phone_href'], array( 'tel' ) ) . '">' . esc_html( $studio['phone'] ) . '</a>';
+		}
+		if ( null !== $studio['whatsapp_url'] ) {
+			$links[] = '<a href="' . esc_url( $studio['whatsapp_url'] ) . '">' . esc_html__( 'WhatsApp', 'ishot-booking' ) . '</a>';
+		}
+		if ( '' !== $studio['email'] ) {
+			$links[] = esc_html__( 'Email:', 'ishot-booking' ) . ' <a href="' . esc_url( 'mailto:' . $studio['email'] ) . '">' . esc_html( $studio['email'] ) . '</a>';
+		}
+		if ( array() === $links ) {
+			$links[] = '<a href="' . esc_url( home_url( '/contact/' ) ) . '">' . esc_html__( 'Contact', 'ishot-booking' ) . '</a>';
+		}
+		return '<ul><li>' . implode( '</li><li>', $links ) . '</li></ul>';
 	}
 
 	/** The `website` field people never see: the API stores nothing when it is filled in. */

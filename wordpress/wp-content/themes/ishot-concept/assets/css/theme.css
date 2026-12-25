@@ -241,6 +241,10 @@ body { margin: 0; }
 .ish-book noscript > .fo-alert { margin-bottom: var(--space-4); }
 .ish-book__wait { margin-top: var(--space-4); }
 
+/* Manage booking's progress (ishot-booking, Frontend\ManagePanel) prints both icons of a step, each in a span: without the
+   line's height around it, the icon stands as in the prototype. */
+.ish-timeline li > span:not([hidden]) > svg { display: block; }
+
 /* Without JavaScript the message at the top of the flow is enough, and the services are shown also where the address
    names one: its page begins with the dates, which need the script. */
 @media (scripting: none) {

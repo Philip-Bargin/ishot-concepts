@@ -77,9 +77,14 @@ function target( from, key, open ) {
  * @param {string} options.month       Required: the month to begin with, 'YYYY-MM', in studio time. attachSlotPicker()
  *                                     takes it from the markup.
  * @param {function(SlotState): void} [options.onChange] After every change of the state.
+ * @param {function(string, string, Object=): Promise<Object>} [options.ask] Asks for free times in another way than by
+ *                                     service: with '/availability/month' or '/availability', the query and request()'s
+ *                                     options. For a booking that is to move: its own length counts, not the service's.
  */
-export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () => {} } ) {
-	const own = { date: ( exclude ?? '' ).slice( 0, 10 ), time: clock( exclude ) };
+export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () => {}, ask } ) {
+	const ownStart = ( iso ) => ( { date: ( iso ?? '' ).slice( 0, 10 ), time: clock( iso ) } );
+	const own = ownStart( exclude );
+	const read = ask ?? ( ( path, query, options ) => request( `${ path }?service=${ serviceId }&${ query }`, options ) );
 	const state = {
 		month, first: '', last: '', open: [], cursor: '', monthStatus: 'idle', monthMessage: '', monthSlow: false, monthRetry: false,
 		date: '', times: [], time: '', lost: '', status: 'idle', message: '', slow: false, retry: false,
@@ -119,7 +124,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			return kept;
 		}
 		const entry = { at: Date.now() };
-		entry.answer = request( `/availability/month?service=${ serviceId }&month=${ name }` ).then( ( { kind, data, message } ) => {
+		entry.answer = read( '/availability/month', `month=${ name }` ).then( ( { kind, data, message } ) => {
 			if ( 'ok' === kind && Array.isArray( data.open ) ) {
 				entry.data = data;
 			} else if ( months.get( name ) === entry ) {
@@ -206,7 +211,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		timesAt = Date.now();
 		set( { status: 'loading', times: [], slow: false, retry: again } );
 		const timer = setTimeout( () => turn === timesTurn && set( { slow: true } ), SLOW_AFTER );
-		const { kind, data, message } = await request( `/availability?service=${ serviceId }&date=${ state.date }`, { signal: timesRequest.signal } );
+		const { kind, data, message } = await read( '/availability', `date=${ state.date }`, { signal: timesRequest.signal } );
 		if ( turn === timesTurn && 'ok' === kind && state.time && Array.isArray( data.times ) && ! data.times.includes( state.time ) ) {
 			// Is the time gone, or the whole day? The days, when they are asked for as well, know: only one is said.
 			await months.get( monthOf( state.date ) )?.answer;
@@ -269,6 +274,14 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 
 		/** After a clash: what was loaded is out of date. Clears the time, keeps the date. Then open(). */
 		refresh: reset,
+
+		/** Another booking, or the same one after it has moved: begins again, with nothing chosen. Then open(). */
+		restart( iso ) {
+			Object.assign( own, ownStart( iso ) );
+			opening = true;
+			months.clear();
+			set( { ...noDays(), ...noTimes(), month, cursor: '', date: '', time: '' } );
+		},
 
 		/** Takes one of the API's `alternatives` as the choice. Then open(), when the picker is in view. */
 		setStart( iso ) {
@@ -353,13 +366,14 @@ function button( css, attributes, ...content ) {
  * @param {Object} [options]
  * @param {number} [options.serviceId]
  * @param {string} [options.exclude]   See slotPicker().
+ * @param {Function} [options.ask]     See slotPicker().
  * @param {function(string, string, string): void} [options.onChange] With the chosen date and time whenever one changes; '' for
  *                                     none. The third is SlotState.lost: tell the person what the picker cleared itself.
  *                                     It runs from native listeners and after requests, outside the Interactivity API's
  *                                     scope: wrap it in withScope() if it uses getContext() or getElement().
  * @return {ReturnType<typeof slotPicker>} The picker.
  */
-export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {} } = {} ) {
+export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = () => {} } = {} ) {
 	const texts = JSON.parse( root.dataset.texts );
 	const [ calendar, monthLine, monthAlert, times, timesLine, timesAlert ] = root.children;
 	const [ previous, title, next ] = calendar.firstElementChild.children;
@@ -373,7 +387,7 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 	let offered = '';
 	const heard = {};
 
-	const picker = slotPicker( { serviceId, exclude, month: root.dataset.month, onChange: draw } );
+	const picker = slotPicker( { serviceId, exclude, ask, month: root.dataset.month, onChange: draw } );
 	const { own } = picker;
 
 	/** Says a text once for each new situation, unless the visitor is elsewhere on the page. */
@@ -456,7 +470,7 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		const ready = 'ready' === status;
 		const heading = ready ? texts.times.replace( '%s', () => dateShort( date ) ) : '';
 		if ( ready ) {
-			const key = [ date, ...state.times ].join();
+			const key = [ date, own.date, own.time, ...state.times ].join();
 			if ( offered !== key ) {
 				offered = key;
 				label.textContent = heading;

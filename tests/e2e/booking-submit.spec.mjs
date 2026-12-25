@@ -167,7 +167,9 @@ test('main path: a real booking, its calendar file, email and link', async ({ pa
 
   await page.getByRole('button', { name: 'Change or cancel' }).click();
   await page.waitForURL((url) => url.pathname === '/manage-booking/');
-  expect(page.url().endsWith(`/manage-booking/#token=${saved.token}`)).toBe(true);
+  await expect(page.locator('main h1:visible')).toHaveText('Your booking'); // The link was good, and Task 6's page has taken it out of the address.
+  await expect(page.locator('main')).toContainText(`Reference ${saved.reference}`);
+  expect(page.url().endsWith('/manage-booking/')).toBe(true);
   expect(seen.filter((s) => s.includes(saved.token) && !s.includes('#token='))).toEqual([]);
 });
 

@@ -125,19 +125,24 @@ final class BookingRequests {
 		return $stored->is_new ? RequestOutcome::created( $stored->id, $token ) : RequestOutcome::replayed( $stored->id );
 	}
 
-	/** @return string[] Free local start times 'H:i' on a studio date. */
-	public function startTimes( Service $service, string $local_date, DateTimeImmutable $now ): array {
+	/**
+	 * @param array<string, mixed>|null $moving The booking that is to move, if any: the time it holds now is free for it, but
+	 *                                          its current start is no new one.
+	 * @return string[] Free local start times 'H:i' on a studio date.
+	 */
+	public function startTimes( Service $service, string $local_date, DateTimeImmutable $now, ?array $moving = null ): array {
 		$this->tidyLapsedHolds( $now );
 		$day = new DateTimeImmutable( "{$local_date} 00:00", $this->timezone() );
-		return $this->freeStarts( $service, $local_date, $this->lockedAround( $day, $day, $now ), $now );
+		return $this->freeStarts( $service, $local_date, $this->lockedAround( $day, $day, $now, $moving ), $now, $moving );
 	}
 
 	/**
-	 * @param string[] $locked_units
+	 * @param string[]                  $locked_units
+	 * @param array<string, mixed>|null $moving
 	 * @return string[]
 	 */
-	private function freeStarts( Service $service, string $local_date, array $locked_units, DateTimeImmutable $now ): array {
-		return $this->availability->startTimes(
+	private function freeStarts( Service $service, string $local_date, array $locked_units, DateTimeImmutable $now, ?array $moving ): array {
+		$starts = $this->availability->startTimes(
 			$local_date,
 			$service->duration_min,
 			$service->buffer_before_min,
@@ -145,16 +150,22 @@ final class BookingRequests {
 			$locked_units,
 			$now
 		);
+		if ( null === $moving ) {
+			return $starts;
+		}
+		$own = ( new DateTimeImmutable( $moving['start_utc'], new DateTimeZone( 'UTC' ) ) )->setTimezone( $this->timezone() );
+		return $own->format( 'Y-m-d' ) === $local_date ? array_values( array_diff( $starts, array( $own->format( 'H:i' ) ) ) ) : $starts;
 	}
 
 	/**
 	 * The days of a studio month with at least one free start: the same answer as asking
 	 * startTimes() day by day, with one read of the locks for the whole month.
 	 *
-	 * @param string $month 'Y-m'.
+	 * @param string                    $month  'Y-m'.
+	 * @param array<string, mixed>|null $moving See startTimes().
 	 * @return string[] 'Y-m-d', in order.
 	 */
-	public function openDays( Service $service, string $month, DateTimeImmutable $now ): array {
+	public function openDays( Service $service, string $month, DateTimeImmutable $now, ?array $moving = null ): array {
 		$window = $this->bookingWindow( $now );
 		if ( $month < $window['first_month'] || $month > $window['last_month'] ) {
 			return array();
@@ -162,12 +173,12 @@ final class BookingRequests {
 		$this->tidyLapsedHolds( $now );
 		$first  = new DateTimeImmutable( "{$month}-01 00:00", $this->timezone() );
 		$last   = $first->modify( 'last day of this month' );
-		$locked = $this->lockedAround( $first, $last, $now );
+		$locked = $this->lockedAround( $first, $last, $now, $moving );
 		$open   = array();
 		// By day number, not by adding days to a moment: in some zones the clock skips a midnight.
 		foreach ( range( 1, (int) $last->format( 'j' ) ) as $number ) {
 			$date = sprintf( '%s-%02d', $month, $number );
-			if ( array() !== $this->freeStarts( $service, $date, $locked, $now ) ) {
+			if ( array() !== $this->freeStarts( $service, $date, $locked, $now, $moving ) ) {
 				$open[] = $date;
 			}
 		}
@@ -210,11 +221,14 @@ final class BookingRequests {
 		return $nearest;
 	}
 
-	/** @return string[] Units held at $now that could touch a session on these local days, first and last included (buffers may spill over). */
-	private function lockedAround( DateTimeImmutable $first_day, DateTimeImmutable $last_day, DateTimeImmutable $now ): array {
+	/**
+	 * @param array<string, mixed>|null $moving See startTimes().
+	 * @return string[] Units held at $now that could touch a session on these local days, first and last included (buffers may spill over).
+	 */
+	private function lockedAround( DateTimeImmutable $first_day, DateTimeImmutable $last_day, DateTimeImmutable $now, ?array $moving ): array {
 		$utc  = new DateTimeZone( 'UTC' );
 		$from = $first_day->modify( '-1 day' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
 		$to   = $last_day->modify( '+2 days' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
-		return $this->repo->lockedUnits( 1, $from, $to, $now->setTimezone( $utc )->format( 'Y-m-d H:i:s' ) );
+		return $this->repo->lockedUnits( 1, $from, $to, $now->setTimezone( $utc )->format( 'Y-m-d H:i:s' ), null === $moving ? null : (int) $moving['id'] );
 	}
 }

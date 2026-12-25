@@ -182,6 +182,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
   - a cancel or reschedule that **was saved**, but could not be read back: **503** `ishot_unconfirmed` with `Retry-After: 2`. Load the booking again to see it; never 404, which is only for a booking that was not found before the change
   - cancelled or finished bookings: **422** `ishot_not_changeable`
 - **Link lifetime:** the link stops working 30 days after the session.
+- **Free times to move to:** `GET /manage/availability?date=YYYY-MM-DD` and `GET /manage/availability/month?month=YYYY-MM`, by the booking's own length and buffers (`ClientBookings::startTimes()`, `openDays()`). They share the reading allowance of `/availability` (`ishot_booking_read_rate_limit`).
 - **Rate limit:** 30 requests per 10 minutes per address. Change it with the `ishot_booking_manage_rate_limit` filter.
 
 ## Hold expiry
@@ -227,7 +228,7 @@ Every button posts to `admin-post.php` with a per-booking nonce and the version 
   - My bookings API, contact form (enquiries), optional client accounts, bulk actions, CSV export
   - manage-link standard (`#token=` + header route, CSP on the manage page)
   - verified end to end on the dev site: Mailpit delivery and retries, WordPress's set-password flow, client access in a real browser, bulk/CSV permissions in a real browser
-- Next (Phase 3e, theme): booking flow, My bookings, manage-booking and contact pages. See `docs/phase-3e-integration.md`. Emailed manage links 404 until the manage-booking page exists.
+- Next (Phase 3e, theme): booking flow, My bookings, manage-booking and contact pages. See `docs/phase-3e-integration.md`.
 - Dependencies: `docs/dependency-remediation.md` (stages 2-5 pending).
 
 ## Notifications

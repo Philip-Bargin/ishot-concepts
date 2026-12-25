@@ -570,12 +570,16 @@ final class BookingRepository {
 	 *                             are left out: that time is free, released or not.
 	 * @return string[]
 	 */
-	public function lockedUnits( int $resource_id, string $from_utc, string $to_utc, ?string $now_utc = null ): array {
+	public function lockedUnits( int $resource_id, string $from_utc, string $to_utc, ?string $now_utc = null, ?int $except_booking = null ): array {
 		$sql  = 'SELECT l.unit_start_utc FROM ' . Schema::locks() . ' l WHERE l.resource_id = %d AND l.unit_start_utc >= %s AND l.unit_start_utc < %s';
 		$args = array( $resource_id, $from_utc, $to_utc );
 		if ( null !== $now_utc ) {
 			$sql   .= ' AND NOT EXISTS ( SELECT 1 FROM ' . Schema::bookings() . ' b WHERE b.id = l.booking_id AND ' . self::LAPSED . ' )';
 			$args[] = $now_utc;
+		}
+		if ( null !== $except_booking ) {
+			$sql   .= ' AND l.booking_id <> %d'; // a booking's own units never conflict with its move
+			$args[] = $except_booking;
 		}
 		return $this->db->get_col( $this->db->prepare( $sql . ' ORDER BY l.unit_start_utc', $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}

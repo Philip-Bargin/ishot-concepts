@@ -63,6 +63,7 @@ The backend for all of it is built and tested; this is the contract the front en
 **Already enforced by the server:**
 - `Referrer-Policy: no-referrer`, `Cache-Control: no-store, private` and `X-Robots-Tag: noindex` on the page.
 - **Calendar file:** `GET /manage/calendar.ics` with the token in the same header answers `text/calendar`, not JSON; download it through a Blob URL. It has the UID of the emails' invitation and is tentative until the booking is confirmed. A booking that holds no time answers 422 `ishot_not_changeable`. It counts against the limit of `/manage`.
+- **Where it can move to:** `GET /manage/availability/month?month=YYYY-MM` and `GET /manage/availability?date=YYYY-MM-DD`, with the token in the same header. The answers have the shape of `/availability/month` and `/availability` and share their allowance, but follow the booking's own length and buffers, so they stay right when its service was edited or withdrawn. The time the booking holds now counts as free, except its current start. Do not use the service's own `/availability` to reschedule. 422 `ishot_not_changeable` or `ishot_past_cutoff` when the booking cannot be changed.
 - Old links (`/manage/<token>` and `/manage-booking/?token=`) redirect to the fragment form.
 - Rate limiting, and links expire 30 days after the session.
 

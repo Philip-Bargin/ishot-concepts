@@ -1,6 +1,6 @@
-// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`: two booking pages are still shells: the
-// prototype's title block and the sample notice, no booking UI yet (Phase 3e; /book/ has its flow since Task 4: booking-flow.spec.mjs). /manage-booking/ carries the booking's
-// secret token in its fragment, so the theme must leave it alone and the page must load nothing from another origin.
+// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`: the account page is still a shell: the
+// prototype's title block and the sample notice, no booking UI yet (Phase 3e). /book/ has its flow since Task 4 (booking-flow.spec.mjs), /manage-booking/ since Task 6
+// (booking-manage.spec.mjs); here only that using the theme's own parts of it loads nothing from another origin.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-shells.spec.mjs --workers=1
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
@@ -12,7 +12,6 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 for (const [slug, eyebrow, title] of [
   ['account', 'Your account', 'My bookings'],
-  ['manage-booking', 'Manage booking', 'Manage booking'],
 ]) {
   test(`/${slug}/ is its title block with the sample notice and no booking UI`, async ({ page }, testInfo) => {
     const errors = [];
@@ -31,7 +30,7 @@ for (const [slug, eyebrow, title] of [
   });
 }
 
-test('/manage-booking/ keeps the token in the fragment, sends its privacy headers and loads nothing from elsewhere', async ({ page, baseURL }) => {
+test('/manage-booking/ sends its privacy headers and loads nothing from elsewhere', async ({ page, baseURL }) => {
   const hash = `#token=${'0a1b2c3d'.repeat(8)}`;
   const errors = [];
   const urls = [];
@@ -53,9 +52,10 @@ test('/manage-booking/ keeps the token in the fragment, sends its privacy header
   await page.keyboard.press('Escape');
   await page.locator('footer').last().scrollIntoViewIfNeeded();
   await page.waitForLoadState('networkidle');
-  expect(new URL(page.url()).hash).toBe(hash);
   expect(await page.evaluate(() => window.cspViolations)).toEqual([]);
-  expect(errors).toEqual([]);
+  // The browser's own line about the answer to a link nobody was sent.
+  expect(errors).toEqual(['Failed to load resource: the server responded with a status of 404 (Not Found)']);
+  await expect(page.locator('main h1:visible')).toHaveText("This link isn't valid");
   const origin = new URL(baseURL).origin;
   expect(urls.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([]);
   expect(urls.filter((u) => u.includes('0a1b2c3d')), 'the token is in no request').toEqual([]);

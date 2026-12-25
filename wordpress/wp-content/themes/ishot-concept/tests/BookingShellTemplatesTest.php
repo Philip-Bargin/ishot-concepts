@@ -42,7 +42,6 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 	public static function shells(): array {
 		return array(
 			'account'        => array( 'account', 'My bookings', 'fo-container ish-stack', array( 'p|Your account', 'h1|My bookings', 'div|' . self::NOTICE ) ),
-			'manage-booking' => array( 'manage-booking', 'Manage booking', 'fo-container fo-container--content ish-stack ish-stack--lg', array( 'div|' . self::NOTICE, 'p|Manage booking', 'h1|Manage booking' ) ),
 		);
 	}
 
@@ -94,11 +93,23 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'ishot/notice', $content );
 	}
 
-	public function test_book_and_manage_booking_are_labelled_by_their_titles(): void {
-		foreach ( array( 'book' => 'book-title', 'manage-booking' => 'manage-title' ) as $slug => $id ) {
-			$xpath = $this->request( $slug, 'Any' );
-			$this->assertSame( 1, $xpath->query( '//main/section[@aria-labelledby="' . $id . '"]//h1[@id="' . $id . '" and contains(@class,"fo-h1")]' )->length, $slug );
+	/** Phase 3e Task 6: the block prints the page's title too, which depends on the link. */
+	public function test_the_manage_page_is_its_block_alone(): void {
+		foreach ( array( 'placeholder', 'approved' ) as $status ) {
+			$xpath = $this->request( 'manage-booking', 'Manage booking', $status );
+			$this->assertSame( 1, $xpath->query( '//main/*' )->length );
+			$this->assertSame( 1, $xpath->query( '//main/*[@data-wp-interactive="ishot/manage-booking"]' )->length );
+			$this->assertSame( 0, $xpath->query( '//main//*[contains(., "' . self::NOTICE . '")]' )->length );
+			$this->assertSame( 1, $xpath->query( '//main//section[@aria-labelledby="manage-title"]//h1[@id="manage-title"]' )->length );
+			$this->assertSame( 1, $xpath->query( '//h1[not(ancestor::*[@hidden])]' )->length );
+			wp_delete_post( get_queried_object_id(), true );
 		}
+		$content = (string) file_get_contents( get_theme_file_path( 'templates/page-manage-booking.html' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertValidBlockMarkup( $content, 'manage-booking' );
+	}
+
+	public function test_the_book_page_is_labelled_by_its_title(): void {
+		$this->assertSame( 1, $this->request( 'book', 'Any' )->query( '//main/section[@aria-labelledby="book-title"]//h1[@id="book-title" and contains(@class,"fo-h1")]' )->length );
 	}
 
 	/** @dataProvider shells */
@@ -154,11 +165,11 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 
 	/** Review 3.6 r0, m-4: text the owner typed into one of these pages is not dropped; an empty page adds nothing. */
 	public function test_the_shell_prints_the_page_text_when_there_is_any(): void {
-		foreach ( array( 'book' => self::BOOK ) + self::shells() as $slug => $shell ) {
+		foreach ( array( 'book' => self::BOOK, 'manage-booking' => array( 'manage-booking', 'Manage booking' ) ) + self::shells() as $slug => $shell ) {
 			$id = self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => $slug, 'post_title' => $shell[1], 'post_content' => '<!-- wp:paragraph --><p>Owner text.</p><!-- /wp:paragraph -->' ) );
 			$this->go_to( get_permalink( $id ) );
 			get_page_template();
-			$this->assertSame( array( 'Owner text.' ), self::texts( self::xpath( (string) get_the_block_template_html() ), '//main/section[1]/following-sibling::*[not(@data-wp-interactive)]//p' ), $slug );
+			$this->assertSame( array( 'Owner text.' ), self::texts( self::xpath( (string) get_the_block_template_html() ), '//main/*[not(@data-wp-interactive) and not(contains(@class,"ish-title"))]//p' ), $slug );
 			wp_delete_post( $id, true );
 		}
 	}

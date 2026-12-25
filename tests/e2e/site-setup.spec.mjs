@@ -13,9 +13,9 @@ test('/manage-booking/ answers 200 with the ManageUrl privacy headers', async ({
   expect(headers['x-robots-tag']).toContain('noindex');
 });
 
-test('/manage-booking/ is the setup page: its title and the sample notice, no booking UI yet', async ({ page }) => {
+test('/manage-booking/ is the setup page, with its block and no sample notice', async ({ page }) => {
   await page.goto('/manage-booking/');
-  await expect(page.locator('main#main h1')).toHaveText('Manage booking');
-  await expect(page.locator('main#main .fo-alert')).toContainText('Sample content.');
+  await expect(page.locator('main#main h1:visible')).toHaveText('Open the link in your email again');
+  await expect(page.locator('main#main')).not.toContainText('Sample content.');
   await expect(page).toHaveTitle('Manage booking · iShot Concept');
 });
