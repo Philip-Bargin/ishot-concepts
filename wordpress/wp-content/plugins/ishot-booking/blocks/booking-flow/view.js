@@ -334,6 +334,8 @@ const { state } = store( 'ishot/booking-flow', {
 	callbacks: {
 		start() {
 			root = getElement().ref;
+			// Back can bring a sent booking back with its token: on a shared computer, to somebody else.
+			window.addEventListener( 'pageshow', ( { persisted } ) => persisted && token && window.location.reload() );
 			errors = formErrors( root, () => detailErrors( { details: typed() }, state.texts.messages ) );
 			picker = attachSlotPicker( root.querySelector( '#slots' ), {
 				serviceId: state.flow.service,

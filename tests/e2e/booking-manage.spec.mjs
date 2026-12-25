@@ -39,14 +39,13 @@ test.afterAll(async ({ baseURL }) => {
   await clearMail();
 });
 
-/** A guest's real request for the last free time of the last open day of next month: { token, reference, start, ... }. */
-async function book(baseURL, service, back = 0) {
+/** A guest's real request for the first free time of the last open day there is: { token, reference, start, ... }. */
+async function book(baseURL, service) {
   const api = `${baseURL}/wp-json/ishot/v1`;
   const get = async (path) => (await fetch(api + path)).json();
   const first = await get(`/availability/month?service=${service}&month=${new Date().toISOString().slice(0, 7)}`);
   const { open } = await get(`/availability/month?service=${service}&month=${first.last_month}`);
-  const days = open.length > back ? open : first.open;
-  const date = days.at(-1 - back);
+  const date = (open.length ? open : first.open).at(-1);
   const { times } = await get(`/availability?service=${service}&date=${date}`);
   const response = await fetch(`${api}/bookings`, {
     method: 'POST',
@@ -150,7 +149,10 @@ test('main path: from the emailed link, a guest reschedules and then cancels', a
   const before = await time.textContent();
   await press(page, 'Reschedule');
   await expect(page.locator('#m-move')).toBeFocused();
-  await page.locator('#resched .ish-cal__day:enabled').first().click();
+  // Not the first open day: late in the day all its times are past the cut-off, and the booking could not be cancelled after.
+  await expect(page.locator('#resched .ish-cal__day:enabled').first()).toBeVisible();
+  await page.locator('#resched').getByRole('button', { name: 'Next month' }).click();
+  await page.locator('#resched .ish-cal__day:enabled').last().click();
   await page.locator('#resched .fo-slot:enabled').last().click();
   const chosen = await page.locator('#resched .fo-slot[aria-pressed="true"]').textContent();
   await press(page, 'Confirm new time');
@@ -197,8 +199,11 @@ test('the token is taken out of the address at once and is nowhere else; Back an
   await expect(page.locator('#resched .ish-cal__day:enabled').first()).toBeVisible();
   await page.goto('/contact/');
   await page.goBack();
-  await expect(title(page)).toHaveText(/Open the link in your email again|Your booking/);
+  await expect(title(page)).toHaveText('Open the link in your email again');
   expect(page.url()).toBe(`${baseURL}/manage-booking/`);
+  await page.reload();
+  await expect(title(page)).toHaveText('Open the link in your email again');
+  await page.goto('/manage-booking/#main'); // "Skip to content", then a reload.
   await page.reload();
   await expect(title(page)).toHaveText('Open the link in your email again');
   expect(seen.filter((s) => s.includes(token))).toEqual([]);
@@ -307,6 +312,7 @@ test('reschedule: taken by somebody else, then one of the nearest times', async 
   const sent = await opened(page, { patches: [wpError(409, 'ishot_slot_taken', { alternatives: ['2026-12-15T11:00:00+00:00'] }), json(moved)] });
   await press(page, 'Reschedule');
   await expect(page.getByRole('button', { name: 'Confirm new time' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('button', { name: 'Confirm new time' })).toHaveAccessibleDescription('Choose a new time first.');
   await pickTime(page);
   await press(page, 'Confirm new time');
   await expect(problem(page)).toBeFocused();
@@ -341,12 +347,45 @@ test('stale, too many requests and busy', async ({ page }) => {
   await expect(problem(page)).toContainText('This booking was just updated.');
   await expect(page.locator('#m-cancel')).toBeHidden();
   await press(page, 'Cancel booking');
+  await expect(page.getByRole('button', { name: 'Yes, cancel booking' })).toHaveAccessibleDescription('');
   await press(page, 'Yes, cancel booking');
   await expect(problem(page)).toContainText('Nothing was changed.');
   await expect(page.getByRole('button', { name: 'Try again' })).not.toHaveAttribute('aria-disabled');
   await press(page, 'Try again');
   await expect(problem(page)).toContainText('Too many requests.');
-  await expect(page.getByRole('button', { name: 'Yes, cancel booking' })).toHaveAttribute('aria-disabled', 'true');
+  await press(page, 'Keep my booking'); // It does not wait, and the reason for the wait stays.
+  await press(page, 'Cancel booking');
+  const yes = page.getByRole('button', { name: 'Yes, cancel booking' });
+  await expect(yes).toHaveAttribute('aria-disabled', 'true');
+  await expect(yes).toHaveAccessibleDescription('Please wait a moment, then try again.');
+  await expect(page.locator('#m-confirmCancel-why')).toBeVisible();
+});
+
+test('a lost move that was saved, then another time: the first is shown, and the dates can be used again', async ({ page }) => {
+  const moved = { ...BOOKING, start: '2026-12-14T11:00:00+00:00', end: '2026-12-14T12:30:00+00:00' };
+  const sent = await opened(page, { gets: [json(BOOKING), json(moved)], patches: [(route) => route.abort()] });
+  await press(page, 'Reschedule');
+  await pickTime(page);
+  await press(page, 'Confirm new time');
+  await expect(problem(page)).toContainText('It may not have been saved.');
+  await page.locator('#resched .fo-slot:enabled').last().click();
+  await press(page, 'Confirm new time');
+  await expect(success(page)).toContainText('Rescheduled to Monday 14 December 2026, 11:00.');
+  expect(sent).toHaveLength(1);
+  await press(page, 'Reschedule');
+  await expect(page.locator('#resched .ish-cal__day:enabled').first()).toBeVisible();
+});
+
+test('"Keep my booking" works at once after a lost answer that asked to wait', async ({ page }) => {
+  await opened(page, { patches: [{ status: 503, contentType: 'text/html', headers: { 'Retry-After': '30' }, body: 'Down' }] });
+  await press(page, 'Cancel booking');
+  await press(page, 'Yes, cancel booking');
+  await expect(problem(page)).toBeFocused();
+  await press(page, 'Keep my booking');
+  await expect(page.locator('#m-cancel')).toBeHidden();
+  await expect(page.locator('#m-to-cancel')).toBeFocused();
+  await expect(problem(page)).toContainText('It may not have been saved.');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveAccessibleDescription('Please wait a moment, then try again.');
 });
 
 test('the booking cannot be loaded: Try again, with the focus kept on the page', async ({ page }) => {
@@ -401,7 +440,10 @@ test('without JavaScript, or with a broken script, the studio can be reached', a
   await blocked.close();
 });
 
+const LONG = { ...DUE, service: { id: 5, title: 'Familienfotografieversicherungsgesellschaftsangebote' }, location: 'https://maps.example/place/a-very-long-address-without-any-space-in-it/0123456789', deposit: { ...DUE.deposit, instructions: `Pay here: https://pay.example/${'a1b2c3d4'.repeat(16)}` } };
 const SCREENS = {
+  'long texts': { gets: [json(LONG)] },
+  'long texts, cancel': { gets: [json(LONG)], act: (page) => press(page, 'Cancel booking') },
   requested: { gets: [json(REQUESTED)] },
   deposit: { gets: [json(DUE)] },
   confirmed: {},

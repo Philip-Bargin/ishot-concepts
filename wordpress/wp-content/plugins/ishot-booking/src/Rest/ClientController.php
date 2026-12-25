@@ -7,6 +7,7 @@ use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Frontend\ManageUrl;
 use WP_Error;
+use WP_HTTP_Response;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -113,6 +114,17 @@ final class ClientController {
 
 	private static function notFound(): WP_Error {
 		return new WP_Error( 'ishot_not_found', __( 'We could not find that booking. The link may have expired.', 'ishot-booking' ), array( 'status' => 404 ) );
+	}
+
+	/**
+	 * No cache may keep an answer about a booking, refusals included: everybody's link asks at the same address, and the token
+	 * is only in a header.
+	 */
+	public static function neverStored( WP_HTTP_Response $response, WP_REST_Server $server, WP_REST_Request $request ): WP_HTTP_Response {
+		if ( 1 === preg_match( '#^/' . PublicController::NAMESPACE . '/(?:manage|bookings|me)(?:/|$)#', $request->get_route() ) ) {
+			$response->header( 'Cache-Control', 'no-store, private' );
+		}
+		return $response;
 	}
 
 	/** @param array<string, mixed>|null $row Null: unknown, or no longer reachable. */

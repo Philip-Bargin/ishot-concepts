@@ -79,6 +79,7 @@ final class Plugin {
 				( new CalendarFeed() )->register();
 			}
 		);
+		add_filter( 'rest_post_dispatch', array( ClientController::class, 'neverStored' ), 10, 3 );
 		add_filter( 'rest_pre_serve_request', array( CalendarFeed::class, 'serveRaw' ), 10, 3 );
 
 		if ( is_admin() ) {

@@ -9,12 +9,15 @@ import { takeToken } from './token.js';
 
 const { location, history } = window;
 
-/** Whether the address had a link's token, good or not. Without one, after a reload say, no link is called invalid. */
+/** Whether the address has a link's token, good or not. Other hashes are the page's own, such as "Skip to content". */
+const hasLink = () => /token/i.test( location.hash );
+
+/** Without a link, after a reload say, none is called invalid. */
 let hadLink;
 let token;
 
 function readLink() {
-	hadLink = '' !== location.hash;
+	hadLink = hasLink();
 	token = takeToken( location, history );
 }
 readLink();
@@ -30,13 +33,15 @@ store( 'ishot/manage-booking', {
 				times: ( path, query, options ) => send( `/manage${ path }?${ query }`, options ),
 			} );
 			panel.open();
-			// Another link opened in the same tab changes only the hash. Others are the page's own, such as "Skip to content".
+			// Another link opened in the same tab changes only the hash.
 			window.addEventListener( 'hashchange', () => {
-				if ( /token/i.test( location.hash ) ) {
+				if ( hasLink() ) {
 					readLink();
 					panel.open();
 				}
 			} );
+			// Back can bring the page back with its memory: on a shared computer, to somebody else.
+			window.addEventListener( 'pageshow', ( { persisted } ) => persisted && location.reload() );
 		},
 	},
 } );

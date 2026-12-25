@@ -235,7 +235,10 @@ body { margin: 0; }
 .fo-badge[hidden] { display: none; }
 
 /* An email address or a link is one long word: without this it would widen the summary, and the page on small screens. */
-.fo-summary dd { min-width: 0; overflow-wrap: anywhere; }
+.fo-summary dd,
+.fo-alert > :not(svg),
+.ish-book .body { min-width: 0; overflow-wrap: anywhere; }
+.ish-book > * { min-width: 0; }
 
 /* The message on how to book without the script: above the services in <noscript>, below them until the script starts. */
 .ish-book noscript > .fo-alert { margin-bottom: var(--space-4); }

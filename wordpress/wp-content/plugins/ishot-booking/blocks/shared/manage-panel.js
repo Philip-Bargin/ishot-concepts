@@ -23,7 +23,7 @@ const BUSY_WAIT = 2;
 const MAX_WAIT = 30;
 
 /** Each has its texts in Frontend\ManagePanel::notices(), in this order. The first two are good news. */
-export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone', 'refused', 'closed', 'updated', 'limited', 'busy', 'unknown', 'unconfirmed', 'reload' ];
+export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone', 'refused', 'closed', 'updated', 'check', 'limited', 'busy', 'unknown', 'unconfirmed', 'forbidden', 'reload' ];
 
 /**
  * @typedef {Object} Change `{ action: 'cancel' }` or `{ action: 'reschedule', start: 'YYYY-MM-DDTHH:MM' }`, as the API takes it.
@@ -49,7 +49,10 @@ export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone',
  */
 export function managePanel( { load, change, onChange = () => {} } ) {
 	const state = { status: 'loading', limited: false, booking: null, mode: 'view', notice: null, busy: false, waiting: false, timeGone: 0 };
-	/** The change whose answer was lost: it may be saved. Before anything else is sent, the booking is looked at. */
+	/**
+	 * The change whose answer was lost: `{ body, before, isSaved }`, with the booking as it was before. It may be saved, or is
+	 * (`isSaved`: the server said so). Before anything else is sent, the booking is looked at.
+	 */
 	let unsure = null;
 	/** What "Try again" does. */
 	let again = null;
@@ -103,7 +106,6 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 
 	/** The change is saved. */
 	function succeed( { action } ) {
-		unsure = null;
 		Object.assign( state, { mode: 'view', notice: { kind: 'cancel' === action ? 'cancelled' : 'rescheduled' } } );
 	}
 
@@ -120,52 +122,76 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 		}
 	}
 
-	/** The answer was lost, or could not be read. */
-	function doubt( body, kind, seconds ) {
-		unsure = body;
-		again = () => apply( body );
+	/** It is not known what became of a change. */
+	function doubt( lost, seconds ) {
+		unsure = lost;
+		again = () => apply( lost.body );
 		wait( seconds );
-		state.notice = { kind, retry: true };
+		state.notice = { kind: lost.isSaved ? 'unconfirmed' : 'unknown', retry: true };
+	}
+
+	/**
+	 * Looks what became of a lost change, and shows it. True only when it was not saved and the booking is as it was: then
+	 * another one can be sent, and its answer can say that the booking is unchanged.
+	 */
+	async function isUndone( lost, isMine ) {
+		const outcome = await load();
+		if ( ! isMine() ) {
+			return false;
+		}
+		if ( ! take( outcome ) ) {
+			doubt( lost, 'limited' === outcome.kind ? LIMITED_WAIT : outcome.retryAfter ?? 0 );
+			return false;
+		}
+		if ( ! state.booking ) {
+			return false;
+		}
+		unsure = null;
+		if ( isDone( lost.body ) ) {
+			succeed( lost.body );
+			return false;
+		}
+		const { status, start } = state.booking;
+		if ( lost.isSaved || status !== lost.before.status || start !== lost.before.start ) {
+			// Changed since, by the studio or in another tab. Nothing is sent over that, and nobody can say who did what.
+			Object.assign( state, { mode: 'view', notice: { kind: 'check' } } );
+			return false;
+		}
+		return true;
 	}
 
 	async function send( body, isMine ) {
-		if ( unsure ) {
-			const lost = unsure;
-			const outcome = await load();
-			if ( ! isMine() ) {
-				return;
-			}
-			if ( ! take( outcome ) ) {
-				doubt( lost, 'unknown', outcome.retryAfter ?? 0 );
-				again = () => apply( body );
-				return;
-			}
-			if ( ! state.booking ) {
-				return;
-			}
-			unsure = null;
-			if ( isDone( body ) ) {
-				succeed( body );
+		const lost = unsure;
+		if ( lost ) {
+			if ( ! ( await isUndone( lost, isMine ) ) ) {
+				if ( unsure && ! unsure.isSaved ) {
+					again = () => apply( body );
+				}
 				return;
 			}
 			if ( ! ( 'cancel' === body.action ? state.booking.can_cancel : state.booking.can_reschedule ) ) {
-				Object.assign( state, { mode: 'view', notice: { kind: 'updated' } } );
+				Object.assign( state, { mode: 'view', notice: { kind: 'check' } } );
 				return;
 			}
 		}
 
+		const before = state.booking;
 		const outcome = await change( body );
 		if ( ! isMine() ) {
 			return;
 		}
 		const { kind, code, message, alternatives, retryAfter } = outcome;
+		// The lost change may have been slow, and saved only after that look.
+		if ( lost && ! [ 'ok', 'gone', 'unknown' ].includes( kind ) && ! ( await isUndone( lost, isMine ) ) ) {
+			return;
+		}
 		const isMove = 'reschedule' === body.action;
 		switch ( kind ) {
 			case 'ok':
 				if ( take( outcome ) && isDone( body ) ) {
 					succeed( body );
 				} else {
-					doubt( body, 'unknown', 0 );
+					doubt( { body, before }, 0 );
 				}
 				return;
 			case 'gone':
@@ -191,7 +217,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 					state.timeGone++;
 					state.notice = { kind: 'refused', title: message };
 				} else {
-					doubt( body, 'unknown', 0 );
+					doubt( { body, before }, 0 );
 				}
 				return;
 			case 'limited':
@@ -204,20 +230,21 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 				state.notice = { kind, retry: true };
 				return;
 			case 'reload':
+				state.notice = { kind };
+				return;
 			case 'signin':
 			case 'forbidden':
-				state.notice = { kind: 'reload' };
+				state.notice = { kind: 'forbidden' };
 				return;
 		}
-		doubt( body, 'unknown', retryAfter ?? 0 );
-		if ( 'ishot_unconfirmed' === code ) {
-			// It was saved, and only the answer to show is missing: look, never send it again.
-			state.notice.kind = 'unconfirmed';
-			const current = await load();
-			if ( isMine() && take( current ) && state.booking && isDone( body ) ) {
-				wait( 0 );
-				succeed( body );
-			}
+		if ( 'ishot_unconfirmed' !== code ) {
+			doubt( { body, before }, retryAfter ?? 0 );
+			return;
+		}
+		// It was saved, and only the answer to show is missing: look when the server says, never send it again.
+		await new Promise( ( resolve ) => setTimeout( resolve, Math.min( retryAfter ?? BUSY_WAIT, MAX_WAIT ) * 1000 ) );
+		if ( isMine() ) {
+			await isUndone( { body, before, isSaved: true }, isMine );
 		}
 	}
 
@@ -238,27 +265,24 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 
 	/** Leaves the question. After a lost answer the booking is looked at again: it may have changed after all. */
 	async function keep() {
+		if ( state.busy ) {
+			return;
+		}
 		if ( ! unsure ) {
-			if ( ! state.busy ) {
-				set( { mode: 'view', notice: null } );
-			}
+			set( { mode: 'view', notice: null } );
+			return;
+		}
+		again = keep; // Not the change: the person has just decided against it.
+		if ( state.waiting ) {
+			set( { mode: 'view' } );
 			return;
 		}
 		await run( async ( isMine ) => {
-			const lost = unsure;
-			const outcome = await load();
-			if ( ! isMine() ) {
-				return;
-			}
-			if ( ! take( outcome ) ) {
-				doubt( lost, 'unknown', outcome.retryAfter ?? 0 );
-				state.mode = 'view';
-				again = keep; // Not the change: the person has just decided against it.
-			} else if ( state.booking && isDone( lost ) ) {
-				succeed( lost );
-			} else if ( state.booking ) {
-				unsure = null;
+			if ( await isUndone( unsure, isMine ) ) {
 				Object.assign( state, { mode: 'view', notice: null } );
+			} else if ( unsure && isMine() ) {
+				state.mode = 'view';
+				again = keep;
 			}
 		} );
 	}
@@ -480,6 +504,13 @@ const { state } = store( 'ishot/manage-panel', {
 			const { start } = state.panel.booking;
 			return fill( state.texts.question, state.service, dateLong( start ), clock( start ) );
 		},
+		/** Why "Confirm new time" does nothing now. */
+		get moveHint() {
+			return state.waitHint || ( state.chosen ? '' : state.texts.choose );
+		},
+		get waitHint() {
+			return state.panel.waiting ? state.texts.wait : '';
+		},
 		get cannotConfirm() {
 			return ! state.panel.busy && ( state.panel.waiting || ! state.chosen ) ? 'true' : null;
 		},
@@ -560,21 +591,23 @@ const { state } = store( 'ishot/manage-panel', {
 			shown = now;
 			const find = ( id ) => root.querySelector( `#${ id }` );
 			const heading = { reschedule: 'm-move', cancel: 'm-cancel' }[ now.mode ];
-			if ( 'reschedule' === now.mode && ( before.mode !== now.mode || before.timeGone !== now.timeGone ) ) {
+			// draw() has begun the picker again, or the days are out of date: either way it has to ask.
+			if ( 'reschedule' === now.mode && ( before.mode !== now.mode || before.timeGone !== now.timeGone || before.booking?.start !== now.booking?.start ) ) {
 				picker.open();
 			}
 			const titles = [ find( 'manage-title' ), find( 'manage-head' ) ];
+			let reached = null;
 			if ( now.notice && now.notice !== before.notice ) {
-				moveFocus( find( isGood( now.notice ) ? 'm-success' : 'm-problem' ), ...titles );
+				reached = moveFocus( find( isGood( now.notice ) ? 'm-success' : 'm-problem' ), ...titles );
 			} else if ( now.mode !== before.mode ) {
-				moveFocus( find( heading ?? { reschedule: 'm-to-move', cancel: 'm-to-cancel' }[ before.mode ] ), ...titles );
+				reached = moveFocus( find( heading ?? { reschedule: 'm-to-move', cancel: 'm-to-cancel' }[ before.mode ] ), ...titles );
 			} else if ( ( focused && ! focused.checkVisibility() ) || ( reloading && 'loading' !== now.status ) ) {
-				moveFocus( heading && find( heading ), ...titles );
+				reached = moveFocus( heading && find( heading ), ...titles );
 			}
 			reloading &&= 'loading' === now.status;
 			if ( now.busy && ! before.busy && now.booking ) {
 				announce( state.texts.saving );
-			} else if ( now.status !== before.status && 'loading' !== now.status ) {
+			} else if ( now.status !== before.status && 'loading' !== now.status && ! titles.includes( reached ) ) { // A title that has the focus is read.
 				announce( state.isReady ? state.texts.loaded : state.headTitle );
 			}
 		},

@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Frontend;
 
+use IShot\Booking\Notifications\Templates;
+
 /**
  * One booking of a client, to see, move or cancel (src/pages/ManageBooking.jsx), with the page's title. Everything is
  * printed at once and empty: blocks/shared/manage-panel.js asks for the booking and shows what applies. Nothing of a
@@ -41,9 +43,9 @@ final class ManagePanel {
 			. '<section class="fo-section" data-wp-bind--hidden="state.isReady"><div class="fo-container"><noscript>' . $no_script . '</noscript>'
 			. '<div class="ish-book__wait" data-wp-bind--hidden="state.started">' . $no_script . '</div>'
 			. '<div class="ish-actions" data-wp-bind--hidden="state.isLoading">'
-			. '<button type="button" class="fo-btn fo-btn--primary" data-wp-bind--hidden="!state.isFailed" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.reload">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button>'
+			. '<button type="button" class="fo-btn fo-btn--primary" aria-describedby="m-head-wait" data-wp-bind--hidden="!state.isFailed" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.reload">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button>'
 			. $link( '/contact/', 'fo-btn--primary', __( 'Contact us', 'ishot-booking' ) ) . $link( '/account/', 'fo-btn--outline', __( 'My bookings', 'ishot-booking' ) )
-			. '</div></div></section>';
+			. '</div>' . self::hint( 'm-head-wait', 'waitHint' ) . '</div></section>';
 	}
 
 	private static function title(): string {
@@ -77,7 +79,7 @@ final class ManagePanel {
 				'<div class="ish-stack"><strong data-wp-text="state.problemTitle"></strong><p data-wp-text="state.problemText"></p>'
 				. '<div class="ish-actions" data-wp-bind--hidden="!state.hasAlternatives">'
 				. '<template data-wp-each--start="state.alternatives" data-wp-each-key="context.start"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-text="state.alternative" data-wp-on--click="actions.takeAlternative"></button></template></div>'
-				. '<div class="ish-actions" data-wp-bind--hidden="!state.canRetry"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div></div>',
+				. '<div class="ish-actions" data-wp-bind--hidden="!state.canRetry"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" aria-describedby="m-wait" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div>' . self::hint( 'm-wait', 'waitHint' ) . '</div>',
 				'm-problem'
 			) . '</div>';
 	}
@@ -122,19 +124,25 @@ final class ManagePanel {
 			. '<p class="small fo-muted">' . esc_html__( 'Your current time stays booked until you confirm a new one.', 'ishot-booking' ) . '</p>'
 			. '<div data-wp-bind--hidden="!state.lost">' . FormMarkup::alert( 'info', '<p data-wp-text="state.lost"></p>' ) . '</div>'
 			. SlotPicker::markup( 'resched' )
-			. self::answers( 'confirmMove', 'cannotConfirm', __( 'Confirm new time', 'ishot-booking' ), __( 'Keep current time', 'ishot-booking' ) ) . '</div>';
+			. self::answers( 'confirmMove', 'cannotConfirm', 'moveHint', __( 'Confirm new time', 'ishot-booking' ), __( 'Keep current time', 'ishot-booking' ) ) . '</div>';
 	}
 
 	private static function cancel(): string {
 		return '<div class="ish-stack ish-stack--lg" data-wp-bind--hidden="!state.isCancelling">'
 			. '<h2 id="m-cancel" tabindex="-1" class="h4 fo-display ish-step-title">' . esc_html__( 'Cancel this booking?', 'ishot-booking' ) . '</h2>'
 			. '<p class="body" data-wp-text="state.question"></p>'
-			. self::answers( 'confirmCancel', 'mustWait', __( 'Yes, cancel booking', 'ishot-booking' ), __( 'Keep my booking', 'ishot-booking' ) ) . '</div>';
+			. self::answers( 'confirmCancel', 'mustWait', 'waitHint', __( 'Yes, cancel booking', 'ishot-booking' ), __( 'Keep my booking', 'ishot-booking' ) ) . '</div>';
 	}
 
-	private static function answers( string $action, string $off, string $yes, string $no ): string {
-		return '<div class="ish-actions"><button type="button" class="fo-btn fo-btn--primary" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.' . $off . '" data-wp-on--click="actions.' . $action . '">' . esc_html( $yes ) . '</button>'
-			. '<button type="button" class="fo-btn fo-btn--text" data-wp-bind--aria-disabled="state.locked" data-wp-on--click="actions.keep">' . esc_html( $no ) . '</button></div>';
+	/** @param string $off What makes the first button do nothing. @param string $why Its reason, in words. */
+	private static function answers( string $action, string $off, string $why, string $yes, string $no ): string {
+		$hint = 'm-' . $action . '-why';
+		return '<div class="ish-actions"><button type="button" class="fo-btn fo-btn--primary" aria-describedby="' . $hint . '" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.' . $off . '" data-wp-on--click="actions.' . $action . '">' . esc_html( $yes ) . '</button>'
+			. '<button type="button" class="fo-btn fo-btn--text" data-wp-bind--aria-disabled="state.locked" data-wp-on--click="actions.keep">' . esc_html( $no ) . '</button></div>' . self::hint( $hint, $why );
+	}
+
+	private static function hint( string $id, string $value ): string {
+		return '<p id="' . $id . '" class="small fo-muted" data-wp-bind--hidden="!state.' . $value . '" data-wp-text="state.' . $value . '"></p>';
 	}
 
 	private static function details(): string {
@@ -210,6 +218,8 @@ final class ManagePanel {
 			'isClosed'        => false,
 			'deadline'        => '',
 			'question'        => '',
+			'moveHint'        => '',
+			'waitHint'        => '',
 			'cannotConfirm'   => 'true',
 			'mustWait'        => null,
 			'locked'          => null,
@@ -261,6 +271,8 @@ final class ManagePanel {
 			),
 			'session'   => __( 'Photo session', 'ishot-booking' ),
 			'loaded'    => __( 'Your booking is shown.', 'ishot-booking' ),
+			'choose'    => __( 'Choose a new time first.', 'ishot-booking' ),
+			'wait'      => __( 'Please wait a moment, then try again.', 'ishot-booking' ),
 			'saving'    => __( 'Please wait.', 'ishot-booking' ),
 		);
 	}
@@ -289,20 +301,29 @@ final class ManagePanel {
 	 * @return array<string, array{string, string}>
 	 */
 	private static function notices(): array {
-		$kept = __( 'Your booking is unchanged.', 'ishot-booking' );
+		$kept    = __( 'Your booking is unchanged.', 'ishot-booking' );
+		$emailed = static fn( string $template ): bool => Templates::get( $template )['enabled'];
 		return array(
-			'cancelled'    => array( __( 'Your booking is cancelled. We\'ll email you a confirmation.', 'ishot-booking' ), '' ),
-			/* translators: %s: a date and time. */
-			'rescheduled'  => array( __( 'Rescheduled to %s. We\'ll email you the new details.', 'ishot-booking' ), '' ),
+			'cancelled'    => array( $emailed( 'cancelled' ) ? __( 'Your booking is cancelled. We\'ll email you a confirmation.', 'ishot-booking' ) : __( 'Your booking is cancelled.', 'ishot-booking' ), '' ),
+			'rescheduled'  => array(
+				$emailed( 'rescheduled' )
+					/* translators: %s: a date and time. */
+					? __( 'Rescheduled to %s. We\'ll email you the new details.', 'ishot-booking' )
+					/* translators: %s: a date and time. */
+					: __( 'Rescheduled to %s.', 'ishot-booking' ),
+				'',
+			),
 			'conflict'     => array( __( 'That time was just booked by someone else.', 'ishot-booking' ), __( 'Your original booking is unchanged; choose another time. The nearest free times:', 'ishot-booking' ) ),
 			'conflictNone' => array( __( 'That time was just booked by someone else.', 'ishot-booking' ), __( 'Your original booking is unchanged; choose another time.', 'ishot-booking' ) ),
 			'refused'      => array( __( 'That time cannot be booked.', 'ishot-booking' ), __( 'Your original booking is unchanged; choose another time.', 'ishot-booking' ) ),
 			'closed'       => array( __( 'This booking can no longer be changed.', 'ishot-booking' ), __( 'This page now shows your booking as it stands.', 'ishot-booking' ) ),
 			'updated'      => array( __( 'This booking was just updated.', 'ishot-booking' ), __( 'Your last change was not made. This page now shows your booking as it stands.', 'ishot-booking' ) ),
+			'check'        => array( __( 'Please check your booking.', 'ishot-booking' ), __( 'This page now shows it as it stands.', 'ishot-booking' ) ),
 			'limited'      => array( __( 'Too many requests. Please wait a few minutes.', 'ishot-booking' ), $kept ),
 			'busy'         => array( __( 'The calendar is busy right now. Nothing was changed.', 'ishot-booking' ), __( 'Please try again in a moment.', 'ishot-booking' ) ),
 			'unknown'      => array( __( 'We couldn\'t confirm that your change was saved.', 'ishot-booking' ), __( 'It may not have been saved. Try again: we check your booking first.', 'ishot-booking' ) ),
 			'unconfirmed'  => array( __( 'We couldn\'t check your booking just now.', 'ishot-booking' ), __( 'Your change may already be saved. Try again to see your booking as it stands.', 'ishot-booking' ) ),
+			'forbidden'    => array( __( 'Your change could not be made online.', 'ishot-booking' ), __( 'Your booking is unchanged. Please contact the studio.', 'ishot-booking' ) ),
 			'reload'       => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'Your booking is unchanged. Please reload the page.', 'ishot-booking' ) ),
 		);
 	}

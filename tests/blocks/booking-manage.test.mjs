@@ -191,11 +191,11 @@ for (const [name, mode, body, saved, notice] of [
   });
 
   test(`${name}: unconfirmed means saved: it is looked at, never sent again`, async () => {
-    const shown = await start({ changes: [no('unknown', 'ishot_unconfirmed', { retryAfter: 2 })], loads: [ok(saved)] });
+    const shown = await start({ changes: [no('unknown', 'ishot_unconfirmed', { retryAfter: 0 })], loads: [ok(saved)] });
     await shown.panel.apply(body);
     assert.deepEqual([shown.state.notice.kind, shown.state.waiting, shown.log], [notice, false, [body, 'load']]);
 
-    const unread = await start({ changes: [no('unknown', 'ishot_unconfirmed')], loads: [no('unknown'), ok(saved)] });
+    const unread = await start({ changes: [no('unknown', 'ishot_unconfirmed', { retryAfter: 0 })], loads: [no('unknown'), ok(saved)] });
     await unread.panel.apply(body);
     assert.deepEqual(unread.state.notice, { kind: 'unconfirmed', retry: true });
     await unread.panel.retry();
@@ -206,7 +206,7 @@ for (const [name, mode, body, saved, notice] of [
     const { panel, state, log } = await start({ changes: [no('unknown')], loads: [ok({ ...BOOKING, status: 'completed', can_cancel: false, can_reschedule: false })] });
     await panel.apply(body);
     await panel.retry();
-    assert.deepEqual([state.mode, state.notice.kind, log], ['view', 'updated', [body, 'load']]);
+    assert.deepEqual([state.mode, state.notice.kind, log], ['view', 'check', [body, 'load']]);
   });
 
   test(`${name}: the link has ended meanwhile`, async () => {
@@ -235,7 +235,7 @@ for (const [name, mode, body, saved, notice] of [
     for (const kind of ['reload', 'signin', 'forbidden']) {
       const { panel, state } = await start({ changes: [no(kind)] });
       await panel.apply(body);
-      assert.equal(state.notice.kind, 'reload');
+      assert.equal(state.notice.kind, 'reload' === kind ? 'reload' : 'forbidden');
     }
   });
 }
@@ -261,13 +261,108 @@ test('reschedule: a time the rules refuse', async () => {
   assert.deepEqual([state.notice.kind, state.timeGone, log], ['refused', 2, [MOVE, MOVE]]);
 });
 
-test('after a lost move, another time is sent once the first is known', async () => {
-  const other = { action: 'reschedule', start: '2026-12-16T09:00' };
-  const { panel, state, log } = await opened({ changes: [no('unknown'), ok({ ...BOOKING, start: '2026-12-16T09:00:00+00:00' })], loads: [ok(MOVED)] });
+const OTHER = { action: 'reschedule', start: '2026-12-16T09:00' };
+const ELSEWHERE = { ...BOOKING, start: '2026-12-18T09:00:00+00:00' };
+
+test('a lost move that was saved: another time is not sent over it, the person is told first', async () => {
+  const { panel, state, log } = await opened({ changes: [no('unknown')], loads: [ok(MOVED)] });
   panel.ask('reschedule');
   await panel.apply(MOVE);
-  await panel.apply(other);
-  assert.deepEqual([state.notice.kind, state.booking.start, log], ['rescheduled', '2026-12-16T09:00:00+00:00', [MOVE, 'load', other]]);
+  await panel.apply(OTHER);
+  assert.deepEqual([state.mode, state.notice.kind, state.booking.start, log], ['view', 'rescheduled', MOVED.start, [MOVE, 'load']]);
+});
+
+test('a lost move that was not saved: another time is sent', async () => {
+  const { panel, state, log } = await opened({ changes: [no('unknown'), ok({ ...BOOKING, start: '2026-12-16T09:00:00+00:00' })], loads: [ok(BOOKING)] });
+  panel.ask('reschedule');
+  await panel.apply(MOVE);
+  await panel.apply(OTHER);
+  assert.deepEqual([state.notice.kind, log], ['rescheduled', [MOVE, 'load', OTHER]]);
+});
+
+for (const [name, answer, kept] of [
+  ['stale', no('stale', 'ishot_stale'), 'updated'],
+  ['conflict', no('conflict', 'ishot_slot_taken'), 'conflictNone'],
+  ['refused', no('refused', 'ishot_too_soon', { message: 'Too soon.' }), 'refused'],
+  ['closed', no('refused', 'ishot_not_changeable', { message: 'Closed.' }), 'closed'],
+  ['busy', no('busy', 'ishot_busy', { retryAfter: 0 }), 'busy'],
+  ['limited', no('limited', 'ishot_rate_limited'), 'limited'],
+  ['forbidden', no('forbidden', 'rest_forbidden'), 'forbidden'],
+]) {
+  test(`a lost move is saved only while the next request is on its way (${name}): it is not called unchanged`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { panel, state } = await opened({ changes: [no('unknown'), answer], loads: [ok(BOOKING), ok(MOVED)] });
+    panel.ask('reschedule');
+    await panel.apply(MOVE);
+    await panel.apply(OTHER);
+    assert.deepEqual([state.mode, state.notice.kind, state.booking.start], ['view', 'rescheduled', MOVED.start]);
+
+    const same = await opened({ changes: [no('unknown'), answer], loads: [ok(BOOKING), ok(BOOKING), ok(BOOKING)] });
+    same.panel.ask('reschedule');
+    await same.panel.apply(MOVE);
+    await same.panel.apply(OTHER);
+    assert.equal(same.state.notice.kind, kept, 'looked at, and it is unchanged');
+
+    const blind = await opened({ changes: [no('unknown'), answer], loads: [ok(BOOKING), no('unknown')] });
+    blind.panel.ask('reschedule');
+    await blind.panel.apply(MOVE);
+    await blind.panel.apply(OTHER);
+    assert.equal(blind.state.notice.kind, 'unknown', 'not known, so not said');
+  });
+}
+
+test('a timed-out cancel that commits before it is sent again is a success', async () => {
+  const { panel, state } = await opened({ changes: [no('unknown'), no('stale', 'ishot_stale')], loads: [ok(BOOKING), ok(CANCELLED)] });
+  panel.ask('cancel');
+  await panel.apply(CANCEL);
+  await panel.retry();
+  assert.equal(state.notice.kind, 'cancelled');
+});
+
+test('after a lost move the booking was changed by somebody else: nothing is sent over it, and nothing is claimed', async () => {
+  for (const now of [ELSEWHERE, CANCELLED, { ...MOVED, status: 'expired', can_cancel: false, can_reschedule: false }]) {
+    const { panel, state, log } = await opened({ changes: [no('unknown')], loads: [ok(now)] });
+    panel.ask('reschedule');
+    await panel.apply(MOVE);
+    await panel.retry();
+    assert.deepEqual([state.mode, state.notice, state.booking, log], ['view', { kind: 'check' }, now, [MOVE, 'load']]);
+  }
+});
+
+test('unconfirmed: Try again only looks, also when the booking has moved on, and never says it may not be saved', async () => {
+  const { panel, state, log } = await opened({ changes: [no('unknown', 'ishot_unconfirmed', { retryAfter: 0 })], loads: [no('unknown'), no('unknown'), no('unknown'), ok(BOOKING)] });
+  panel.ask('reschedule');
+  await panel.apply(MOVE);
+  await panel.retry();
+  assert.deepEqual(state.notice, { kind: 'unconfirmed', retry: true });
+  await panel.keep();
+  assert.deepEqual([state.mode, state.notice], ['view', { kind: 'unconfirmed', retry: true }]);
+  await panel.retry();
+  assert.deepEqual([state.notice, log], [{ kind: 'check' }, [MOVE, 'load', 'load', 'load', 'load']]);
+});
+
+test('unconfirmed: the booking is looked at when the server said, not before', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { panel, state, log } = await opened({ changes: [no('unknown', 'ishot_unconfirmed', { retryAfter: 2 })], loads: [ok(CANCELLED)] });
+  panel.ask('cancel');
+  const done = panel.apply(CANCEL);
+  await new Promise(setImmediate);
+  assert.deepEqual([log, state.busy], [[CANCEL], true]);
+  t.mock.timers.tick(2000);
+  await done;
+  assert.deepEqual([log, state.notice.kind], [[CANCEL, 'load'], 'cancelled']);
+});
+
+test('"Keep" leaves the question at once, also while the server asked to wait; the doubt stays', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { panel, state, log } = await opened({ changes: [no('unknown', '', { retryAfter: 30 })], loads: [ok(CANCELLED)] });
+  panel.ask('cancel');
+  await panel.apply(CANCEL);
+  await panel.keep();
+  assert.deepEqual([state.mode, state.notice, log], ['view', { kind: 'unknown', retry: true }, [CANCEL]]);
+  t.mock.timers.tick(30_000);
+  await panel.retry();
+  assert.deepEqual([state.notice.kind, log], ['cancelled', [CANCEL, 'load']]);
 });
 
 test('every notice of the script has its texts, in the same order', () => {

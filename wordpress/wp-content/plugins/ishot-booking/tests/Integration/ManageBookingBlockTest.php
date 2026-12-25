@@ -117,6 +117,27 @@ final class ManageBookingBlockTest extends WP_UnitTestCase {
 		$this->assertSame( array(), array_diff( array_unique( $m[1] ), array_keys( $state ) ) );
 	}
 
+	public function test_an_email_is_announced_only_when_the_studio_sends_it(): void {
+		$text = function ( string $kind ): string {
+			$this->html();
+			return wp_interactivity_state( ManagePanel::STORE )['texts']['notices'][ $kind ][0];
+		};
+		foreach ( array( 'cancelled', 'rescheduled' ) as $kind ) {
+			$this->assertStringContainsString( 'email', $text( $kind ) );
+			Settings::update( array( 'templates' => array( $kind => array( 'enabled' => false ) ) ) );
+			$this->assertStringNotContainsString( 'email', $text( $kind ) );
+			$this->assertNotSame( '', $text( $kind ) );
+			Settings::update( array( 'templates' => array() ) );
+		}
+	}
+
+	public function test_a_button_that_is_off_has_a_reason(): void {
+		$x = self::xpath( $this->html() );
+		foreach ( $x->query( '//button[@data-wp-bind--aria-disabled and not(ancestor::*[@id="resched"]) and not(contains(@class,"fo-btn--text"))]' ) as $button ) {
+			$this->assertSame( 1, $x->query( '//*[@id="' . $button->getAttribute( 'aria-describedby' ) . '"]' )->length, $button->textContent );
+		}
+	}
+
 	public function test_it_never_says_that_money_arrived_or_how_to_pay(): void {
 		$html = $this->html();
 		$this->assertSame( array(), self::visible( self::xpath( $html ), '//*[contains(text(),"received")]' ) );

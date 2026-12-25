@@ -166,4 +166,57 @@ final class ManageTimesTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'date', 'times' ), array_keys( $other->get_data() ), 'another route\'s argument is not read' );
 		$this->assertSame( 400, $this->read( '/manage/availability/month', array( 'month' => '2026-13' ) )->get_status() );
 	}
+
+	/** Studio time is the site's: with an offset, and on both sides of a change of the clocks. */
+	public function test_times_are_studio_time_in_a_zone_with_summer_time(): void {
+		update_option( 'timezone_string', 'Europe/Paris' );
+		Settings::update( array( 'horizon_days' => 400 ) );
+		foreach ( array( 'last sunday of march', 'last sunday of october' ) as $change ) {
+			$this->resetTimes();
+			$paris = new \DateTimeZone( 'Europe/Paris' );
+			$day   = new \DateTimeImmutable( $change . ' ' . gmdate( 'Y' ), $paris );
+			if ( $day < new \DateTimeImmutable( '+10 days' ) ) {
+				$day = new \DateTimeImmutable( $change . ' ' . ( (int) gmdate( 'Y' ) + 1 ), $paris );
+			}
+			$date  = $day->format( 'Y-m-d' );
+			$start = ( new \DateTimeImmutable( "{$date} 09:30", $paris ) )->setTimezone( new \DateTimeZone( 'UTC' ) );
+			$this->bookingAt( $start->format( 'Y-m-d H:i:s' ), array( 'token' => self::TOKEN ) );
+			$this->assertSame( array( '09:00', '10:00', '10:30', '11:00' ), $this->times( $date ), $date );
+			$this->assertSame( 200, $this->move( "{$date}T11:00" )->get_status() );
+			$this->assertSame( array( '09:00', '09:30', '10:00', '10:30' ), $this->times( $date ), $date );
+		}
+	}
+
+	private function resetTimes(): void {
+		global $wpdb;
+		foreach ( \IShot\Booking\Persistence\Schema::tables() as $table ) {
+			$wpdb->query( "TRUNCATE TABLE {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+	}
+
+	public function test_a_lapsed_hold_of_somebody_else_is_free_and_can_be_taken(): void {
+		$this->bookingAt( "{$this->day} 09:00:00", array( 'token' => self::TOKEN ) );
+		$this->bookingAt( "{$this->day} 11:00:00", array( 'hold' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ) );
+		$this->assertContains( '11:00', $this->times() );
+		$this->assertSame( 200, $this->move( "{$this->day}T11:00" )->get_status() );
+	}
+
+	public function test_a_booking_that_names_no_service_has_times(): void {
+		$id = $this->bookingAt( "{$this->day} 09:00:00", array( 'token' => self::TOKEN ) );
+		$this->assertNull( $this->repo->find( $id )['service_id'] );
+		$this->assertSame( array( '09:30', '10:00', '10:30', '11:00' ), $this->times() );
+	}
+
+	/** Refusals too: a cache in front of the site must not show one visitor's answer to another. */
+	public function test_no_answer_of_the_booking_routes_may_be_stored(): void {
+		foreach ( array( '/manage', '/manage/availability', '/manage/calendar.ics', '/bookings/' . str_repeat( '0', 64 ) ) as $path ) {
+			$request  = new WP_REST_Request( 'GET', "/ishot/v1{$path}" );
+			$response = apply_filters( 'rest_post_dispatch', rest_do_request( $request ), rest_get_server(), $request );
+			$this->assertGreaterThanOrEqual( 400, $response->get_status() );
+			$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] ?? '', $path );
+		}
+		$request  = new WP_REST_Request( 'GET', '/ishot/v1/services' );
+		$response = apply_filters( 'rest_post_dispatch', rest_do_request( $request ), rest_get_server(), $request );
+		$this->assertStringNotContainsString( 'private', $response->get_headers()['Cache-Control'] ?? '' );
+	}
 }
