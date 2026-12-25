@@ -20,8 +20,22 @@ import {
 let root;
 let picker;
 let errors;
-/** The step whose heading had the focus last. */
+/** The step that is on the page and has taken the focus. Until it is state.flow.step, presses are ignored. */
 let arrivedAt;
+/** What takes the focus there; null for the heading. */
+let onArrival = null;
+
+/**
+ * @param {Object}    flow    With another step than now, or without a change.
+ * @param {?Function} arrival Runs once that step is on the page, in place of the heading's focus.
+ */
+function goTo( flow, arrival = null ) {
+	onArrival = arrival;
+	state.flow = flow;
+}
+
+/** The second press of a double one, or one before the last has been answered: it was not meant for the next step. */
+const isRepeated = ( { detail } ) => detail > 1 || state.flow.step !== arrivedAt;
 
 /** The fields as they are now; a browser may have filled some in itself. */
 function typed() {
@@ -81,7 +95,8 @@ const { state } = store( 'ishot/booking-flow', {
 			return state.hint ? 'step-hint' : null;
 		},
 		get notice() {
-			return state.lost ? state.texts.lost[ state.lost ] : '';
+			// Not beside the services: no time can be chosen there.
+			return state.lost && ! state.atService ? state.texts.lost[ state.lost ] : '';
 		},
 		get service() {
 			return chosenService( state.flow )?.short ?? state.texts.notChosen;
@@ -129,15 +144,47 @@ const { state } = store( 'ishot/booking-flow', {
 			state.lost = '';
 			picker.setService( service );
 		},
-		next() {
+		next( event ) {
+			if ( isRepeated( event ) ) {
+				return;
+			}
 			const flow = { ...state.flow, details: typed() };
-			state.flow = nextStep( flow );
+			goTo( nextStep( flow ) );
 			if ( DETAILS === flow.step ) {
 				errors.submit();
 			}
 		},
-		back() {
-			state.flow = previousStep( { ...state.flow, details: typed() } );
+		back( event ) {
+			if ( isRepeated( event ) ) {
+				return;
+			}
+			goTo( previousStep( { ...state.flow, details: typed() } ) );
+			if ( state.atService ) {
+				state.lost = '';
+			}
+		},
+		/**
+		 * For sending: shows another step than now.
+		 *
+		 * @param {number}   step    DATE after a refusal of the time, DETAILS after one of a field.
+		 * @param {Function} arrival Gives the focus to what the step is shown for, such as an alert or errors.show().
+		 */
+		showStep( step, arrival ) {
+			goTo( { ...state.flow, step }, arrival );
+		},
+		/**
+		 * For sending: changes the date and time from outside the picker. The picker holds them as well, so never set
+		 * them in state.flow: it would go on showing its own. The step stays.
+		 *
+		 * @param {string} start The alternative the person chose, as the API names it; '' when their time was taken:
+		 *                       it is cleared, the date stays.
+		 */
+		changeSlot( start = '' ) {
+			if ( start ) {
+				picker.setStart( start );
+			} else {
+				picker.refresh();
+			}
 		},
 	},
 	callbacks: {
@@ -146,6 +193,7 @@ const { state } = store( 'ishot/booking-flow', {
 			errors = formErrors( root, () => detailErrors( { details: typed() }, state.texts.messages ) );
 			picker = attachSlotPicker( root.querySelector( '#slots' ), {
 				serviceId: state.flow.service,
+				// The only place where the flow's date and time follow the picker's: see changeSlot().
 				onChange( date, time, lost ) {
 					state.flow = chooseSlot( state.flow, date, time );
 					state.lost = lost;
@@ -165,8 +213,16 @@ const { state } = store( 'ishot/booking-flow', {
 			if ( ! picker || step === arrivedAt ) {
 				return;
 			}
+			const before = arrivedAt;
 			arrivedAt = step;
-			moveFocus( root.querySelector( '.ish-step-title' ) );
+			if ( onArrival ) {
+				onArrival();
+			} else {
+				moveFocus( root.querySelector( '.ish-step-title' ) );
+			}
+			if ( SERVICE === before ) {
+				announce( state.notice ); // Of what was lost meanwhile.
+			}
 			if ( DATE === step ) {
 				picker.open();
 			}

@@ -30,11 +30,13 @@ final class BookingFlow {
 		$wanted = ctype_digit( $requested ) ? (int) $requested : 0;
 		$chosen = array_values( array_filter( $services, static fn( array $service ): bool => $service['id'] === $wanted ) )[0] ?? null;
 		wp_interactivity_state( self::STORE, self::state( $services, $chosen, '' !== $requested && null === $chosen ) );
+		// Printed twice: a script that is blocked or broken is not seen by <noscript>. The theme shows one at a time.
+		$no_script = self::contact( __( 'Online booking needs JavaScript. To book without it, contact us:', 'ishot-booking' ) );
 
 		return Blocks::shell(
 			self::STORE,
 			'<section class="fo-section" aria-label="' . esc_attr__( 'Booking steps', 'ishot-booking' ) . '"><div class="fo-container fo-container--content ish-book"><div>'
-			. '<noscript>' . self::contact( __( 'Online booking needs JavaScript. To book without it, contact us:', 'ishot-booking' ) ) . '</noscript>'
+			. '<noscript>' . $no_script . '</noscript>'
 			. self::steps()
 			. '<h2 tabindex="-1" class="h4 fo-display ish-step-title" data-wp-text="state.heading"></h2>'
 			. '<div class="ish-stack ish-stack--lg">' . self::notice()
@@ -42,7 +44,7 @@ final class BookingFlow {
 			. self::step( 'atDate', SlotPicker::markup( 'slots' ) )
 			. self::step( 'atDetails', self::details() )
 			. self::step( 'atConfirm', self::review() )
-			. '</div>' . self::navigation() . '</div>' . self::summary() . '</div></section>' . self::bar(),
+			. '</div><div class="ish-book__wait" data-wp-bind--hidden="state.ready">' . $no_script . '</div>' . self::navigation() . '</div>' . self::summary() . '</div></section>' . self::bar(),
 			'data-wp-init="callbacks.start" data-wp-watch="callbacks.arrive"'
 		);
 	}
@@ -68,17 +70,13 @@ final class BookingFlow {
 			'minutes'  => $service->duration_min,
 			'duration' => $length,
 			'price'    => '' === $from ? __( 'To be confirmed by the studio', 'ishot-booking' ) : $from,
-			'deposit'  => '' === $deposit ? self::depositUnknown() : $deposit,
+			'deposit'  => '' === $deposit ? __( 'To be confirmed by the studio. Instructions by email.', 'ishot-booking' ) : $deposit,
 		);
 	}
 
 	/** @return list<string> */
 	private static function stepNames(): array {
 		return array( __( 'Service', 'ishot-booking' ), __( 'Date & time', 'ishot-booking' ), __( 'Your details', 'ishot-booking' ), __( 'Confirm', 'ishot-booking' ) );
-	}
-
-	private static function depositUnknown(): string {
-		return __( 'Instructions by email', 'ishot-booking' );
 	}
 
 	private static function plain( string $html ): string {
@@ -121,7 +119,7 @@ final class BookingFlow {
 			'noService' => __( 'No service yet', 'ishot-booking' ),
 			'pickDate'  => __( 'Pick a date', 'ishot-booking' ),
 			'newTime'   => __( 'Choose a new time', 'ishot-booking' ),
-			'deposit'   => self::depositUnknown(),
+			'deposit'   => __( 'Instructions by email', 'ishot-booking' ),
 			'lost'      => array(
 				'date' => __( 'The day you chose is no longer available. Please choose another.', 'ishot-booking' ),
 				'time' => __( 'The time you chose is no longer free. Please choose another.', 'ishot-booking' ),

@@ -12,7 +12,7 @@ import { moveFocus } from './focus.js';
  * @param {HTMLElement} root Holds the error summary and the fields. The summary's links say which fields can have an
  *                           error: `#b-name` is the control of the field `name`.
  * @param {function(): Object<string, string>} check One message per field that is wrong now, as validate() answers.
- * @return {{submit: function(): boolean, show: function(Object<string, string>): boolean}} See below.
+ * @return {{submit: function(): boolean, show: function(Object<string, string>): string[]}} See below.
  */
 export function formErrors( root, check ) {
 	const page = root.ownerDocument;
@@ -66,10 +66,10 @@ export function formErrors( root, check ) {
 	}
 
 	/**
-	 * Shows these errors and no others, for example the answer's; a field that is not in the summary is passed over.
-	 * With any, the summary takes the focus.
+	 * Shows these errors and no others, for example the answer's. With any, the summary takes the focus.
 	 *
-	 * @return {boolean} Whether there was none to show.
+	 * @return {string[]} The names that are no field of the summary, such as `start`: nothing is shown for them, so the
+	 *                    caller has to say what is wrong.
 	 */
 	function show( messages ) {
 		for ( const name of fields.keys() ) {
@@ -79,7 +79,7 @@ export function formErrors( root, check ) {
 		if ( shown.size ) {
 			moveFocus( summary );
 		}
-		return ! shown.size;
+		return Object.keys( messages ).filter( ( name ) => ! fields.has( name ) );
 	}
 
 	function leave( name ) {
@@ -128,7 +128,10 @@ export function formErrors( root, check ) {
 
 	return {
 		/** On Continue or Send: shows every error. True when there is none. */
-		submit: () => show( check() ),
+		submit() {
+			show( check() );
+			return ! shown.size;
+		},
 		show,
 	};
 }

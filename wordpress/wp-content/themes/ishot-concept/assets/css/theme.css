@@ -234,10 +234,29 @@ body { margin: 0; }
 .ish-stepnav .ish-actions[hidden],
 .fo-badge[hidden] { display: none; }
 
+/* An email address or a link is one long word: without this it would widen the summary, and the page on small screens. */
+.fo-summary dd { min-width: 0; overflow-wrap: anywhere; }
+
+/* The message on how to book without the script: above the services in <noscript>, below them until the script starts. */
+.ish-book noscript > .fo-alert { margin-bottom: var(--space-4); }
+.ish-book__wait { margin-top: var(--space-4); }
+
+/* Without JavaScript the message at the top of the flow is enough, and the services are shown also where the address
+   names one: its page begins with the dates, which need the script. */
+@media (scripting: none) {
+	.ish-book__wait { display: none; }
+	.ish-book [hidden]:has(> .ish-options) { display: grid; }
+	.ish-book:has([hidden] > .ish-options) :is(.fo-steps, .ish-step-title) { display: none; }
+}
+
 /* Its bar lies over the bottom of small screens (app.css .ish-bookbar): whatever takes the focus is scrolled clear of it,
-   as app.css does for the header at the top. The bar is a control and its padding high, with room for a third line. */
-@media (max-width: 1023px) {
-	html:has(.ish-bookbar:not([hidden])) { scroll-padding-bottom: calc(var(--control-height) + var(--space-6)); }
+   as app.css does for the header at the top. The room is for six lines: a long title at 320px.
+   On very low screens, such as at 400% zoom, header and bar would leave no room for the page: there it scrolls along. */
+@media (max-width: 1023px) and (min-height: 481px) {
+	html:has(.ish-bookbar:not([hidden])) { scroll-padding-bottom: var(--space-20); }
+}
+@media (max-height: 480px) {
+	.ish-bookbar { position: static; }
 }
 
 /* Action rows (Task 2.3a): a Buttons block in `.ish-actions` (the recent-work heading's bound Instagram button,

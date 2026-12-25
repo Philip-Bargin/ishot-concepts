@@ -3,7 +3,7 @@
  * Plugin Name:       iShot Booking
  * Description:       Booking management for the iShot Concept studio: availability, conflict-safe bookings, deposits and notifications.
  * Version:           0.1.0
- * Requires at least: 6.5
+ * Requires at least: 6.7
  * Requires PHP:      8.1
  * Author:            iShot Concept
  * License:           GPL-2.0-or-later

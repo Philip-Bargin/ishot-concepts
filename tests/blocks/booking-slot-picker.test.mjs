@@ -264,9 +264,9 @@ test('showing it again asks for nothing that is still good', async () => {
 });
 
 /** 09:00 on 14 December is chosen; then the picker comes into view again, `later` ms after. */
-async function returned(t, later) {
+async function returned(t, later, options) {
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
-  const picker = await opened();
+  const picker = await opened(options);
   picker.chooseDate('2026-12-14');
   await asked.shift().answer({ times: ['09:00', '10:00'] });
   picker.chooseTime('09:00');
@@ -303,6 +303,22 @@ for (const [first, order] of [['the days', [0, 1]], ['the times', [1, 0]]]) {
     for (const i of order) await asked[i].answer(answers[i]);
     const { date, time, times, status, cursor, lost } = picker.state;
     assert.deepEqual([date, time, times, status, cursor, lost], ['', '', [], 'idle', '2026-12-15', 'date']);
+  });
+}
+
+for (const [what, answer, said] of [
+  ['has closed: only that is said', [month('2026-12', ['15'])], ['date']],
+  ['is still open: that the time is gone', [DECEMBER], ['time']],
+  ['cannot be asked for: that the time is gone', failure, ['time']],
+]) {
+  test(`no times left, answered before the days; the day ${what}`, async (t) => {
+    const lost = [];
+    const picker = await returned(t, 60_000, { onChange: (state) => state.lost && lost.push(state.lost) });
+    await asked[1].answer({ times: [] });
+    assert.deepEqual([lost, picker.state.status], [[], 'loading'], 'it waits for the days');
+    await asked[0].answer(...answer);
+    assert.deepEqual(lost, said);
+    assert.equal(picker.state.time, '');
   });
 }
 

@@ -203,7 +203,8 @@ test.describe('form errors', () => {
     await page.locator('#f-name').fill('Ada');
     await page.locator('#f-email').fill('ada@b');
     await page.locator('#f-consent').check();
-    await page.evaluate(() => window.errors.show({ email: 'Enter an email address like name@example.com.', unknown: 'x' }));
+    const passed = await page.evaluate(() => window.errors.show({ email: 'Enter an email address like name@example.com.', start: 'x' }));
+    expect(passed, 'the names that have no place in the form').toEqual(['start']);
     await expect(page.locator('#f-errors')).toBeFocused();
     await expect(page.locator('#f-errors li:visible')).toHaveText(['Email address: Enter an email address like name@example.com.']);
     await page.locator('#f-email').focus();
@@ -212,6 +213,10 @@ test.describe('form errors', () => {
     expect(await shown(page)).toHaveLength(1);
     await page.keyboard.type('c');
     expect(await shown(page)).toEqual([]);
+  });
+
+  test('a refusal of something that is not a field is not taken for no error', async ({ page }) => {
+    expect(await page.evaluate(() => [window.errors.show({ service: 'x' }), window.errors.show({}), window.errors.show({ name: 'Enter your name.' })])).toEqual([['service'], [], []]);
   });
 
   test('a press on a button below reaches it although the field it leaves gets an error', async ({ page }) => {

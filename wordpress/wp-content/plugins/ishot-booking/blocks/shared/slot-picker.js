@@ -207,6 +207,10 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		set( { status: 'loading', times: [], slow: false, retry: again } );
 		const timer = setTimeout( () => turn === timesTurn && set( { slow: true } ), SLOW_AFTER );
 		const { kind, data, message } = await request( `/availability?service=${ serviceId }&date=${ state.date }`, { signal: timesRequest.signal } );
+		if ( turn === timesTurn && 'ok' === kind && state.time && ! data.times?.includes( state.time ) ) {
+			// Is the time gone, or the whole day? The days, when they are asked for as well, know: only one is said.
+			await months.get( monthOf( state.date ) )?.answer;
+		}
 		clearTimeout( timer );
 		if ( turn !== timesTurn ) {
 			return;

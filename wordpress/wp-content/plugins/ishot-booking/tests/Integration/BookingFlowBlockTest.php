@@ -179,9 +179,21 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 		foreach ( $ids as $id ) {
 			$html = $this->html( (string) $id );
 			$rows = self::rows( self::xpath( $html ), self::ASIDE );
-			$this->assertSame( array( 'To be confirmed by the studio', 'Instructions by email' ), array( $rows['Price'], $rows['Deposit'] ) );
+			$this->assertSame( array( 'To be confirmed by the studio', 'To be confirmed by the studio. Instructions by email.' ), array( $rows['Price'], $rows['Deposit'] ) );
 			$this->assertStringNotContainsString( '0.00 ', $html );
 			$this->assertStringNotContainsString( 'LRD 0', $html . wp_json_encode( self::state() ) );
+		}
+	}
+
+	public function test_only_the_price_or_only_the_deposit_is_entered(): void {
+		$price   = $this->service( 'Price', array( 'price_from' => '150' ) );
+		$deposit = $this->service( 'Deposit', array( 'deposit_amount' => '50' ) );
+		foreach ( array( $price => array( 'From USD 150.00', 'To be confirmed by the studio. Instructions by email.' ), $deposit => array( 'To be confirmed by the studio', 'USD 50.00' ) ) as $id => $expected ) {
+			$x = self::xpath( $this->html( (string) $id ) );
+			foreach ( array( self::ASIDE, self::REVIEW ) as $summary ) {
+				$rows = self::rows( $x, $summary );
+				$this->assertSame( $expected, array( $rows['Price'], $rows['Deposit'] ) );
+			}
 		}
 	}
 
@@ -245,6 +257,25 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 		$x = self::xpath( $this->html() );
 		$this->assertStringContainsString( 'Online booking needs JavaScript.', self::text( $x, '//noscript' ) );
 		$this->assertContactLinks( $x, '//noscript' );
+	}
+
+	/** Blocked or broken, the script never says so itself: the message is there until it has started. */
+	public function test_the_studio_can_be_reached_until_the_script_has_started(): void {
+		$id = $this->service( 'Portrait' );
+		foreach ( array( null, (string) $id ) as $asked ) {
+			$x    = self::xpath( $this->html( $asked ) );
+			$wait = '//div[@data-wp-bind--hidden="state.ready"]';
+			$this->assertTrue( self::shown( $x, $wait ) );
+			$this->assertSame( 0, $x->query( $wait . '/ancestor::noscript' )->length );
+			$this->assertStringContainsString( 'Online booking needs JavaScript.', self::text( $x, $wait ) );
+			$this->assertContactLinks( $x, $wait );
+		}
+	}
+
+	/** wp_interactivity_get_context() and closures in the state; the version the theme and ishot-blocks need too. */
+	public function test_the_plugin_names_the_wordpress_version_it_needs(): void {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$this->assertSame( '6.7', get_plugin_data( dirname( __DIR__, 2 ) . '/ishot-booking.php', false, false )['RequiresWP'] );
 	}
 
 	private function assertContactLinks( DOMXPath $x, string $in ): void {
