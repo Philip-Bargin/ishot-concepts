@@ -289,10 +289,14 @@ const { state } = store( 'ishot/booking-flow', {
 			state.sending = true;
 			announce( state.texts.sending );
 			const website = root.querySelector( '#b-website' ).value;
+			const slot = `${ state.flow.date }T${ state.flow.time }`; // Before the wait: the picker may change it meanwhile.
 			const after = await submitBooking( { flow: state.flow, attempt }, { request, newKey, nonce: settings.nonce, website } );
 			attempt = after.attempt;
-			const slot = `${ state.flow.date }T${ state.flow.time }`;
-			unconfirmed[ attempt?.unsure ? 'add' : 'delete' ]( slot );
+			if ( attempt?.unsure ) {
+				unconfirmed.add( slot );
+			} else if ( ! attempt?.own ) {
+				unconfirmed.delete( slot ); // Else an earlier request may still hold it.
+			}
 			state.doubt = ( attempt?.own && 'own' ) || ( attempt?.unsure && 'unsure' ) || '';
 			state.sending = false;
 			show( after.result );
