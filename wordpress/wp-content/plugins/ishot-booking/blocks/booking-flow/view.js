@@ -27,6 +27,8 @@ let picker;
 let errors;
 /** See submit.js. */
 let attempt;
+/** The times, as in state.flow, of requests that may have been saved. */
+const unconfirmed = new Set();
 /** Of the saved booking; '' when its answer had none. */
 let token = '';
 let waitTimer;
@@ -149,12 +151,12 @@ const { state } = store( 'ishot/booking-flow', {
 			if ( ! state.lost || state.atService ) {
 				return '';
 			}
-			return state.texts.lost[ state.doubt ? 'own' : state.lost ];
+			return state.texts.lost[ state.lostOwn ? 'own' : state.lost ];
 		},
 		/** Whether to say that an earlier request may have been saved: not where the problem says it itself. */
 		get hasDoubt() {
 			const { kind } = state.problem;
-			return 'own' === state.doubt ? ! kind.startsWith( 'conflictOwn' ) : Boolean( state.doubt ) && 'unknown' !== kind;
+			return Boolean( state.doubt ) && ! kind.startsWith( 'conflictOwn' ) && ! kind.startsWith( 'unknown' );
 		},
 		get sendHint() {
 			return state.waiting ? state.texts.waiting : '';
@@ -289,6 +291,8 @@ const { state } = store( 'ishot/booking-flow', {
 			const website = root.querySelector( '#b-website' ).value;
 			const after = await submitBooking( { flow: state.flow, attempt }, { request, newKey, nonce: settings.nonce, website } );
 			attempt = after.attempt;
+			const slot = `${ state.flow.date }T${ state.flow.time }`;
+			unconfirmed[ attempt?.unsure ? 'add' : 'delete' ]( slot );
 			state.doubt = ( attempt?.own && 'own' ) || ( attempt?.unsure && 'unsure' ) || '';
 			state.sending = false;
 			show( after.result );
@@ -331,6 +335,7 @@ const { state } = store( 'ishot/booking-flow', {
 				serviceId: state.flow.service,
 				// The only place where the flow's date and time follow the picker's: see show().
 				onChange( date, time, lost ) {
+					state.lostOwn = Boolean( lost ) && unconfirmed.has( `${ state.flow.date }T${ state.flow.time }` );
 					state.flow = chooseSlot( state.flow, date, time );
 					state.lost = lost;
 					if ( time ) {

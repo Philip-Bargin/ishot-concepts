@@ -130,7 +130,7 @@ final class BookingFlow {
 				'own'  => __( 'That time is not free any more. It may be held by your earlier request.', 'ishot-booking' ),
 			),
 			'doubt'     => __( 'Your earlier request may have been saved. Check your email before you change it or send another.', 'ishot-booking' ),
-			'waiting'   => __( 'You can send again in a moment.', 'ishot-booking' ),
+			'waiting'   => __( 'Please wait before you send again.', 'ishot-booking' ),
 			'calendar'  => __( 'We couldn\'t get the calendar file. Please try again.', 'ishot-booking' ),
 			'messages'  => FormMarkup::messages(),
 			'problems'  => self::problems(),
@@ -150,6 +150,7 @@ final class BookingFlow {
 			'ready'         => false,
 			'unbookable'    => $unbookable,
 			'lost'          => '',
+			'lostOwn'       => false,
 			'texts'         => $texts,
 			'flow'          => array(
 				'step'     => $step,
@@ -239,6 +240,7 @@ final class BookingFlow {
 			'limited'         => array( __( 'Too many requests. Please wait a few minutes.', 'ishot-booking' ), $kept ),
 			'busy'            => array( __( 'The calendar is busy right now. Nothing was changed.', 'ishot-booking' ), __( 'Your details are kept. Please try again in a moment.', 'ishot-booking' ) ),
 			'unknown'         => array( __( 'We couldn\'t confirm that your request arrived.', 'ishot-booking' ), __( 'Try again: you won\'t be booked twice.', 'ishot-booking' ) ),
+			'unknownOwn'      => array( __( 'We couldn\'t confirm that your request arrived.', 'ishot-booking' ), __( 'This one and your earlier request may both have been saved. Check your email before you try again.', 'ishot-booking' ) ),
 			'reload'          => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'This request was not sent. Your details are still here: copy what you need, then reload the page.', 'ishot-booking' ) ),
 			'lapsed'          => array( __( 'Your earlier request no longer holds a time.', 'ishot-booking' ), __( 'Your details are kept. Choose a time and send your request again.', 'ishot-booking' ) ),
 		);

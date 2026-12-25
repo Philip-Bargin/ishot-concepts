@@ -167,6 +167,14 @@ test('a booking saved after an unconfirmed request with other details says that 
   assert.equal((await run([flow(), UNKNOWN], [flow({ time: '11:00' }), lapsed], [flow({ time: '13:00' }), CREATED])).result.earlier, true, 'the first is still open');
 });
 
+test('two lost answers for two different requests: no promise that nothing is booked twice', async () => {
+  const other = flow({ time: '11:00' });
+  const { states, keys } = await run([flow(), UNKNOWN], [other, UNKNOWN], [other, answer('busy')], [other, CREATED]);
+  assert.deepEqual(states.map((s) => s.result.kind), ['unknown', 'unknownOwn', 'unknownOwn', 'done']);
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-2', 'key-2']);
+  assert.equal(states[3].result.earlier, true);
+});
+
 test('a clash settles its own key only: the earlier request stays open', async () => {
   const other = flow({}, { phone: '1' });
   assert.equal((await run([flow(), UNKNOWN], [other, answer('conflict')], [other, answer('conflict')])).result.kind, 'conflictOwnNone');

@@ -35,7 +35,7 @@ const BUSY_WAIT = 2;
 const MAX_WAIT = 30;
 
 /** Each has its texts in Frontend\BookingFlow::problems(), in this order. */
-export const PROBLEMS = [ 'conflict', 'conflictNone', 'conflictOwn', 'conflictOwnNone', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'reload', 'lapsed' ];
+export const PROBLEMS = [ 'conflict', 'conflictNone', 'conflictOwn', 'conflictOwnNone', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'unknownOwn', 'reload', 'lapsed' ];
 
 function bodyOf( { service, date, time, details }, website ) {
 	const { name, email, phone, location, notes, consent, account } = details;
@@ -57,8 +57,9 @@ function done( { reference, status, start, end, hold_expires_at, account, token,
 function read( { kind, data, code, message, fields, alternatives, retryAfter }, now ) {
 	const { unsure, own } = now;
 	const wait = Math.min( retryAfter ?? ( 'busy' === kind ? BUSY_WAIT : 0 ), MAX_WAIT );
-	// True of every answer that is not understood: sending the same request again cannot book twice.
-	const unknown = { kind: 'unknown', step: CONFIRM, wait, retry: true };
+	// For every answer that is not understood. Sending the same request again cannot book it twice; an earlier one with
+	// other details may still be a second booking.
+	const unknown = { kind: own ? 'unknownOwn' : 'unknown', step: CONFIRM, wait, retry: true };
 	switch ( kind ) {
 		case 'ok':
 			if ( ! data.reference ) {
@@ -111,7 +112,7 @@ export async function submitBooking( { flow, attempt = null }, { request, newKey
 	const settled = [ 'conflict', 'refused' ].includes( outcome.kind );
 	return {
 		flow,
-		attempt: { ...now, unsure: ! settled && ( now.unsure || 'unknown' === result.kind ) },
+		attempt: { ...now, unsure: ! settled && ( now.unsure || 'unknown' === result.kind || 'unknownOwn' === result.kind ) },
 		result,
 	};
 }

@@ -1,7 +1,8 @@
 // Phase 3e Task 5 on the wp-env dev site: sending a booking. The answers that cannot be had on demand are mocked, one
 // test per row of the plan's table; the bookings, the lost answer and the race are real. Everything it makes (three
-// services, their bookings with emails, the counters of the rate limit) is marked or belongs to those services, and is
-// deleted, also what a killed run has left.
+// services, their bookings and emails) is marked or belongs to those services, and is deleted. So are ALL counters of the
+// booking and manage rate limits on this local site: the caller's address, their key, is not
+// known here. What a killed run has left is deleted too.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-submit.spec.mjs --workers=1
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
@@ -249,6 +250,41 @@ test('after a lost answer another time is not sent without a warning', async ({ 
   expect(posts[0].key).not.toBe(posts[1].key);
 });
 
+test('two lost answers: both are named, and another lost time is not blamed on them', async ({ page }) => {
+  await toConfirm(page, { replies: [(route) => route.abort()] });
+  let times = ['09:00', '11:00', '13:00'];
+  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json({ date: '2026-12-14', times })));
+  const backToDates = async () => {
+    for (const step of ['03 · Your details', '02 · Date & time']) {
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(heading(page)).toHaveText(step);
+      await expect(heading(page)).toBeFocused();
+    }
+  };
+  const later = () => page.evaluate(() => (Date.now = ((now) => () => now() + 61_000)(Date.now)));
+  await send(page).click();
+  await expect(problem(page)).toContainText("you won't be booked twice");
+  await later();
+  await backToDates();
+  await page.locator('.fo-slot', { hasText: '11:00' }).click();
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  await send(page).click();
+  await expect(problem(page)).toContainText('This one and your earlier request may both have been saved.');
+  await expect(problem(page)).not.toContainText('booked twice');
+  await backToDates();
+  await page.locator('.fo-slot', { hasText: '13:00' }).click();
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  times = ['09:00'];
+  await later();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('main')).toContainText('The time you chose is no longer free.');
+  await expect(page.getByText('It may be held by your earlier request.')).toHaveCount(0);
+});
+
 test('a calendar file that cannot be had: the reason, as an alert', async ({ page }) => {
   await toConfirm(page, { replies: [CREATED] });
   await page.route('**/manage/calendar.ics', (route) => route.fulfill(wpError(422, 'ishot_not_changeable', {}, 'This booking no longer holds a time.')));
@@ -354,10 +390,10 @@ test('429: Send again after 30 seconds', async ({ page }) => {
   await page.clock.runFor(100);
   await next(page).click();
   await page.clock.runFor(100);
-  await expect(send(page)).toHaveAccessibleDescription('You can send again in a moment.');
+  await expect(send(page)).toHaveAccessibleDescription('Please wait before you send again.');
   await page.clock.runFor(28_000);
   await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
-  await page.clock.runFor(4_000);
+  await page.clock.runFor(2_800);
   await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true');
   expect(posts, 'nothing is sent by itself').toHaveLength(1);
   await send(page).click();
