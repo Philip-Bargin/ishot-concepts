@@ -142,6 +142,31 @@ test('"Send another message" gives an empty form, and the next message a key of 
   expect(posts[0].body).toEqual({ name: 'Ada Test', email: SENDER, phone: '', enquiry: 'General question', date: '', message: 'Do you photograph\nnaming ceremonies?', consent: true, website: '' });
 });
 
+test('sent with Enter, the next form is empty and without errors', async ({ page }) => {
+  await open(page, { replies: [RECEIVED] });
+  await fill(page);
+  await page.locator('#f-email').press('Enter');
+  await expect(sent(page)).toBeFocused();
+  await page.getByRole('button', { name: 'Send another message' }).click();
+  await expect(page.locator('#f-name')).toBeFocused();
+  await expect(form(page).locator('[aria-invalid]')).toHaveCount(0);
+  await expect(page.locator('#f-email-error')).toBeHidden();
+});
+
+test('half a date typed while the message is on its way is not lost without a word', async ({ page, browserName }) => {
+  test.skip('webkit' === browserName, 'this build has no date field: any text is a value, which the next test covers');
+  let release;
+  const held = new Promise((done) => (release = done));
+  await open(page, { replies: [async (route) => { await held; await route.fulfill(RECEIVED); }] });
+  await fill(page);
+  await send(page).click();
+  await page.locator('#f-date').focus();
+  await page.keyboard.type('05');
+  release();
+  await expect(problem(page)).toContainText('an earlier version had already arrived');
+  await expect(sent(page)).toBeHidden();
+});
+
 test('an empty form is not sent: each error is named, linked and taken away once it is put right', async ({ page }) => {
   const posts = await open(page, { replies: [RECEIVED] });
   await send(page).click();

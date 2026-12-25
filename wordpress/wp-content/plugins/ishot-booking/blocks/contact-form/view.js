@@ -84,7 +84,8 @@ async function send( event ) {
 	const after = await sendEnquiry( message, attempt, { request, newKey } );
 	attempt = after.attempt;
 	state.sending = false;
-	if ( 'sent' === after.result.kind && JSON.stringify( typed() ) !== JSON.stringify( message ) ) {
+	// Half a date has no value to compare.
+	if ( 'sent' === after.result.kind && ( check().date || JSON.stringify( typed() ) !== JSON.stringify( message ) ) ) {
 		// Changed meanwhile: the studio has the earlier version. The focus stays where the person is typing.
 		show( { problem: state.texts.problems.reused }, null );
 		return;
@@ -104,6 +105,7 @@ const { state } = store( 'ishot/contact-form', {
 	actions: {
 		/** "Send another message": the form, empty since the last was sent, as in the prototype. */
 		again() {
+			errors.show( {} ); // The field that had the focus when the form was hidden was left empty.
 			show( { sent: false }, () => moveFocus( field( 'name' ) ) );
 		},
 	},
