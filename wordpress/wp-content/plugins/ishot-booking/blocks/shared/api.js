@@ -4,7 +4,7 @@
  * request() never throws and never retries. It answers an Outcome whose `kind` claims no more than the server
  * guaranteed:
  *
- *   ok         2xx with a JSON object or list
+ *   ok         2xx with a JSON object or list, or a calendar file (text/calendar: `data` is its text)
  *   invalid    400: field errors in `fields`, else `message` says why
  *   signin     401
  *   forbidden  403: this account may not
@@ -115,6 +115,9 @@ function outcome( response, text ) {
 		total: count( headers.get( 'X-WP-Total' ) ),
 		totalPages: count( headers.get( 'X-WP-TotalPages' ) ),
 	};
+	if ( response.ok && /^text\/calendar\b/.test( headers.get( 'Content-Type' ) ?? '' ) ) {
+		return { ...base, kind: 'ok', data: text };
+	}
 	const body = parse( text );
 	if ( null === body || 'object' !== typeof body ) {
 		return base;

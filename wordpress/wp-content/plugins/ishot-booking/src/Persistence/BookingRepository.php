@@ -649,7 +649,12 @@ final class BookingRepository {
 	 *
 	 * @throws BookingUnconfirmed When the lookup fails. (wpdb answers a failed read exactly like "none".)
 	 */
-	private function savedEarlier( string $key ): ?StoredBooking {
+	/**
+	 * The booking an earlier request saved under this key.
+	 *
+	 * @throws BookingUnconfirmed It could not be looked up, so there may be one.
+	 */
+	public function savedEarlier( string $key ): ?StoredBooking {
 		$id = $this->idForKey( $key );
 		if ( null === $id && '' !== $this->db->last_error ) {
 			throw new BookingUnconfirmed( 'Could not check for a booking saved under this key.' );

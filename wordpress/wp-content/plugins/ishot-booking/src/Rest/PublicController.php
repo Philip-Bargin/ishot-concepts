@@ -241,12 +241,21 @@ final class PublicController {
 			return new WP_Error( 'rest_invalid_param', __( 'Invalid start time.', 'ishot-booking' ), array( 'status' => 400 ) );
 		}
 
+		$requests = BookingRequests::fromSettings();
+		try {
+			$earlier = $requests->replay( $key );
+		} catch ( BookingUnconfirmed $e ) {
+			return UnconfirmedError::create();
+		}
+		if ( null !== $earlier ) {
+			return $this->replayed( (int) $earlier->booking_id );
+		}
+
 		$service = ServiceCatalog::bookable( (int) $request['service'] );
 		if ( null === $service ) {
 			return self::unknownService();
 		}
 
-		$requests = BookingRequests::fromSettings();
 		try {
 			$outcome = $requests->submit(
 				$service,
@@ -326,10 +335,11 @@ final class PublicController {
 	 */
 	private static function asRequested( int $booking_id, Service $service, DateTimeImmutable $start ): array {
 		return array(
-			'reference' => Renderer::reference( $booking_id ),
-			'status'    => BookingStatus::Requested->value,
-			'start'     => Format::iso( $start ),
-			'end'       => Format::iso( $start->modify( "+{$service->duration_min} minutes" ) ),
+			'reference'       => Renderer::reference( $booking_id ),
+			'status'          => BookingStatus::Requested->value,
+			'start'           => Format::iso( $start ),
+			'end'             => Format::iso( $start->modify( "+{$service->duration_min} minutes" ) ),
+			'hold_expires_at' => null, // not known without the row; the email has it
 		);
 	}
 
@@ -342,10 +352,11 @@ final class PublicController {
 		}
 		$row = BookingRequests::fromSettings()->current( $row, self::now() ); // a replayed request's hold may have lapsed
 		return array(
-			'reference' => Renderer::reference( $booking_id ),
-			'status'    => (string) $row['status'],
-			'start'     => Format::iso( $row['start_utc'] ),
-			'end'       => Format::iso( $row['end_utc'] ),
+			'reference'       => Renderer::reference( $booking_id ),
+			'status'          => (string) $row['status'],
+			'start'           => Format::iso( $row['start_utc'] ),
+			'end'             => Format::iso( $row['end_utc'] ),
+			'hold_expires_at' => Format::iso( $row['hold_expires_at'] ),
 		);
 	}
 }

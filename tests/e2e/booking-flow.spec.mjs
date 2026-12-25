@@ -1,6 +1,6 @@
 // Phase 3e Task 4 on the wp-env dev site: the booking flow on /book/ up to the Confirm step, as built and as a visitor
 // has it. Makes three services and a client account through wp-cli (dev-site.mjs), marked, and deletes them, also those a
-// killed run has left; it sends no booking.
+// killed run has left; it stores no booking.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-flow.spec.mjs --workers=1
 // The tests named "main path" are the ones to run in Firefox and WebKit too (E2E_BROWSER, --grep "main path").
 import { test, expect } from '@playwright/test';
@@ -453,24 +453,30 @@ test('a double press of Continue or Back is one step, and shows no errors', asyn
   await expect(heading(page)).toHaveText('03 · Your details');
 });
 
-/** What sending will use (Task 5), called on the page's own store. */
-const seam = (page, action, ...args) => page.evaluate(async ([name, values]) => (await import('@wordpress/interactivity')).store('ishot/booking-flow').actions[name](...values), [action, args]);
-
-test('changeSlot: after a clash the picker and the summary agree, and the same time can be chosen again', async ({ page }) => {
-  await open(page);
+/** Answers Send with an error of the API: nothing is sent to the site. */
+const refuse = (page, status, code, data) => page.route('**/ishot/v1/bookings', (route) => route.fulfill(json({ code, message: 'No.', data: { status, ...data } }, status)));
+const send = (page) => page.getByRole('button', { name: 'Send request' });
+async function toConfirm(page) {
   await choose(page);
   await next(page).click();
   await arrived(page);
   await fill(page);
   await next(page).click();
   await arrived(page);
+}
+
+test('after a clash the picker and the summary agree, and the same time can be chosen again', async ({ page }) => {
+  await open(page);
+  await refuse(page, 409, 'ishot_slot_taken', { alternatives: ['2026-12-15T10:00:00+00:00'] });
+  await toConfirm(page);
   await listen(page);
 
-  await seam(page, 'changeSlot');
+  await send(page).click();
+  await expect(page.locator('#b-problem')).toBeFocused();
   await expect(heading(page)).toHaveText('04 · Confirm');
   await expect(review(page, 'When')).toContainText('Choose a new time');
   await expect(aside(page, 'Date')).toHaveText('Mon 14 Dec');
-  await seam(page, 'showStep', 1);
+  await page.getByRole('button', { name: 'Pick another date' }).click();
   await expect(heading(page)).toHaveText('02 · Date & time');
   await arrived(page);
   await expect(time(page, '09:00')).toHaveAttribute('aria-pressed', 'false');
@@ -482,8 +488,10 @@ test('changeSlot: after a clash the picker and the summary agree, and the same t
   await next(page).click();
   await arrived(page);
 
-  await seam(page, 'changeSlot', '2026-12-15T10:00:00+00:00');
+  await send(page).click();
+  await page.getByRole('button', { name: 'Tue 15 Dec, 10:00' }).click();
   await expect(review(page, 'When')).toContainText('Tuesday 15 December 2026, 10:00–11:30');
+  await arrived(page);
   await back(page).click();
   await arrived(page);
   await back(page).click();
@@ -492,20 +500,27 @@ test('changeSlot: after a clash the picker and the summary agree, and the same t
   expect((await said(page)).join()).not.toMatch(/no longer/);
 });
 
-test('showStep: what the step is shown for can take the focus instead of the heading', async ({ page }) => {
-  await open(page);
-  await choose(page);
-  await page.evaluate(async () => {
-    const { actions } = (await import('@wordpress/interactivity')).store('ishot/booking-flow');
-    window.focused = [];
-    document.addEventListener('focusin', (e) => window.focused.push(e.target.id || e.target.className));
-    actions.showStep(2, () => document.querySelector('#b-email').focus());
+for (const [name, step, target, ...answer] of [
+  ['the error summary', '03 · Your details', 'b-errors', 400, 'rest_invalid_param', { params: { email: 'x' } }],
+  ['the alert', '02 · Date & time', 'b-problem', 422, 'ishot_too_soon'],
+]) {
+  test(`what a step is shown for takes the focus instead of the heading: ${name}`, async ({ page }) => {
+    await open(page);
+    await refuse(page, ...answer);
+    await toConfirm(page);
+    await send(page).focus();
+    await page.evaluate(() => {
+      window.focused = [];
+      document.addEventListener('focusin', (e) => window.focused.push(e.target.id || e.target.className));
+    });
+    await page.keyboard.press('Enter');
+    await expect(heading(page)).toHaveText(step);
+    await expect(page.locator(`#${target}`)).toBeFocused();
+    expect(await page.evaluate(() => window.focused), 'the heading had it at no time').toEqual([target]);
+    await back(page).click();
+    await arrived(page);
   });
-  await expect(page.locator('#b-email')).toBeFocused();
-  expect(await page.evaluate(() => window.focused), 'the heading had it at no time').toEqual(['b-email']);
-  await back(page).click();
-  await arrived(page);
-});
+}
 
 test('?service=ID starts at the dates; the page takes no focus', async ({ page }) => {
   await open(page, { query: `?service=${made.plain}` });

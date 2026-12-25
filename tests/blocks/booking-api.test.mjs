@@ -265,3 +265,12 @@ test('newKey: 32 hex characters, new each time, accepted by the API\'s pattern',
   assert.equal(keys.size, 200);
   for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
 });
+
+test('ok: a calendar file, as text', async () => {
+  const file = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n';
+  const send = (type) => ask((req, res) => { res.writeHead(200, { 'Content-Type': type }); res.end(file); }, '/manage/calendar.ics', { headers: { 'X-Ishot-Manage-Token': 'ab' } });
+  const o = await send('text/calendar; charset=utf-8');
+  assert.deepEqual([o.kind, o.data], ['ok', file]);
+  assert.equal(seen.url, '/wp-json/ishot/v1/manage/calendar.ics');
+  assert.equal((await send('text/plain')).kind, 'unknown', 'nothing else that is not JSON');
+});

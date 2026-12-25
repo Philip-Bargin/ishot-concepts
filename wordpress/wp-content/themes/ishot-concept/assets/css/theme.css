@@ -230,8 +230,8 @@ body { margin: 0; }
    wait for its script; the display of these classes would otherwise beat [hidden]. */
 .ish-bookbar[hidden],
 .ish-stepnav[hidden],
-.ish-stepnav .fo-btn[hidden],
-.ish-stepnav .ish-actions[hidden],
+.fo-btn[hidden],
+.ish-actions[hidden],
 .fo-badge[hidden] { display: none; }
 
 /* An email address or a link is one long word: without this it would widen the summary, and the page on small screens. */

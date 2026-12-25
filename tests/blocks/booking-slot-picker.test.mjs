@@ -322,6 +322,13 @@ for (const [what, answer, said] of [
   });
 }
 
+test('times that are no list are an error with "Try again", also with a time chosen', async (t) => {
+  const picker = await returned(t, 60_000);
+  await asked[1].answer({ times: { 1: '09:00' } });
+  await asked[0].answer(DECEMBER);
+  assert.equal(picker.state.status, 'error');
+});
+
 test('says what it cleared itself, and nothing for a choice of the person', async (t) => {
   const picker = await returned(t, 60_000);
   assert.equal(picker.state.lost, '');

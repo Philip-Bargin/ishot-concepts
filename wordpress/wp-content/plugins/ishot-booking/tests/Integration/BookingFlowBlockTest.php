@@ -383,6 +383,37 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $x->query( '//p[@class="small fo-muted"][starts-with(normalize-space(), "Sending a request holds this time.")]' )->length );
 	}
 
+	public function test_confirm_sends_the_request_and_has_the_honeypot_once(): void {
+		$this->service( 'Portrait' );
+		$x    = self::xpath( $this->html() );
+		$send = $x->query( '//button[contains(@class, "fo-btn--primary")][@data-wp-on--click="actions.send"]' );
+		$this->assertSame( array( 1, 'Send request' ), array( $send->length, trim( $send->item( 0 )->textContent ) ) );
+		$this->assertSame( 'true', $send->item( 0 )->getAttribute( 'aria-disabled' ), 'nothing can be sent yet' );
+		$this->assertSame( 1, $x->query( '//input[@name="website"]' )->length );
+	}
+
+	/** Until the script has an answer, no page may read as if there were one. */
+	public function test_the_answers_are_hidden_on_the_server(): void {
+		$this->service( 'Portrait' );
+		$x = self::xpath( $this->html() );
+		$this->assertSame( 1, $x->query( '//section[@aria-labelledby="done-title"][@hidden]//h1[@id="done-title"][@tabindex="-1"]' )->length );
+		$this->assertSame( 1, $x->query( '//div[@hidden]/div[@id="b-problem"][@role="alert"]' )->length );
+		$this->assertSame( 0, $x->query( '//section[@aria-label="Booking steps"][@hidden]' )->length );
+	}
+
+	/** Every kind of answer blocks/booking-flow/submit.js can name has its two sentences. */
+	public function test_every_problem_the_script_names_has_a_text(): void {
+		$this->service( 'Portrait' );
+		$this->html();
+		$problems = self::state()['texts']['problems'];
+		$js       = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/booking-flow/submit.js' );
+		preg_match_all( "/(?:case|\?|:) '([a-z][a-zA-Z]+)'/", $js, $m );
+		foreach ( array_diff( array_unique( $m[1] ), array( 'ok', 'done' ) ) as $kind ) {
+			$this->assertCount( 2, array_filter( $problems[ $kind ] ?? array() ), $kind );
+		}
+		$this->assertCount( 11, $problems );
+	}
+
 	public function test_no_prototype_notice_and_every_id_once(): void {
 		$this->service( 'Portrait' );
 		$html = $this->html();

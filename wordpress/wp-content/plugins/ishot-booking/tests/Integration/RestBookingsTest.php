@@ -298,6 +298,50 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( array( 'expired', true ), array( $replay->get_data()['status'], $replay->get_data()['replayed'] ) );
 	}
 
+	public function test_new_and_replayed_requests_say_until_when_the_time_is_held(): void {
+		$headers = array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000004' );
+		$new     = $this->book( '10:00', array(), $headers )->get_data();
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/', $new['hold_expires_at'] );
+		$this->assertEqualsWithDelta( time() + 48 * HOUR_IN_SECONDS, strtotime( $new['hold_expires_at'] ), 30 );
+		$this->assertSame( $new['hold_expires_at'], $this->book( '10:00', array(), $headers )->get_data()['hold_expires_at'] );
+	}
+
+	/** @return array<string, array{callable( self ): void}> What may have changed between a request and its repetition. */
+	public static function laterRefusals(): array {
+		return array(
+			'the time is too soon now'       => array( static fn() => update_option( 'ishot_booking_settings', array( 'lead_time_hours' => 24 * 60 ) + get_option( 'ishot_booking_settings' ) ) ),
+			'the studio is closed that day'  => array( static fn() => update_option( 'ishot_booking_settings', array( 'weekly_hours' => array() ) + get_option( 'ishot_booking_settings' ) ) ),
+			'the service is not booked online any more' => array( static fn( self $test ) => update_post_meta( $test->service, 'bookable', 0 ) ),
+		);
+	}
+
+	/**
+	 * The first answer was lost and the person presses again: whatever the rules say now, the booking is there.
+	 *
+	 * @dataProvider laterRefusals
+	 */
+	public function test_a_saved_booking_is_found_by_its_key_before_any_rule_can_refuse_it( callable $change ): void {
+		$headers = array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000005' );
+		$this->assertSame( 201, $this->book( '10:00', array(), $headers )->get_status() );
+		$change( $this );
+
+		$again = $this->book( '10:00', array(), $headers );
+		$this->assertSame( array( 200, true, '#1' ), array( $again->get_status(), $again->get_data()['replayed'] ?? null, $again->get_data()['reference'] ?? null ) );
+		$this->assertSame( 422, $this->book( '10:00' )->get_status(), 'a new request is refused' );
+	}
+
+	/** Nobody knows then whether the key has a booking, so neither a refusal nor "nothing was changed" may be said. */
+	public function test_a_key_that_cannot_be_looked_up_is_unconfirmed(): void {
+		DeadlockingWpdb::swapIn()->fail_pattern = '/SELECT id FROM .* WHERE idempotency_key/i';
+		try {
+			$response = $this->book( '10:00', array(), array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000006' ) );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+		$this->assertSame( array( 503, 'ishot_unconfirmed' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		$this->assertSame( 0, self::bookingCount() );
+	}
+
 	public function test_a_price_or_deposit_the_studio_has_not_entered_is_null_never_zero(): void {
 		update_post_meta( $this->service, 'price_from', 0 );
 		delete_post_meta( $this->service, 'deposit_amount' );

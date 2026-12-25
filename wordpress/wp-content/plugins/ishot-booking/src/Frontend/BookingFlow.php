@@ -16,6 +16,10 @@ final class BookingFlow {
 
 	public const STORE = 'ishot/booking-flow';
 
+	/** As ishot-blocks' Icons prints them (it needs this plugin, not the other way round). */
+	private const CALENDAR_PLUS = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-calendar-plus" aria-hidden="true" focusable="false"><path d="M8 2v4"></path><path d="M16 2v4"></path><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"></path><path d="M3 10h18"></path><path d="M16 19h6"></path><path d="M19 16v6"></path></svg>';
+	private const WHATSAPP      = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M3.5 20.5l1.3-4.3A8.5 8.5 0 1 1 7.9 19.3z"></path><path d="M9 8.2c-.2 3.3 3.4 6.9 6.8 6.8l.9-1.7-2.1-1-1 .9a5 5 0 0 1-2.6-2.6l.9-1-1-2.1z"></path></svg>';
+
 	/** @param string $requested The service asked for in the address, untrusted; '' for none. */
 	public static function markup( string $requested = '' ): string {
 		$services = array_map( array( self::class, 'service' ), ServiceCatalog::allBookable() );
@@ -35,16 +39,16 @@ final class BookingFlow {
 
 		return Blocks::shell(
 			self::STORE,
-			'<section class="fo-section" aria-label="' . esc_attr__( 'Booking steps', 'ishot-booking' ) . '"><div class="fo-container fo-container--content ish-book"><div>'
+			'<section class="fo-section" aria-label="' . esc_attr__( 'Booking steps', 'ishot-booking' ) . '" data-wp-bind--hidden="state.done"><div class="fo-container fo-container--content ish-book"><div>'
 			. '<noscript>' . $no_script . '</noscript>'
 			. self::steps()
 			. '<h2 tabindex="-1" class="h4 fo-display ish-step-title" data-wp-text="state.heading"></h2>'
-			. '<div class="ish-stack ish-stack--lg">' . self::notice()
+			. '<div class="ish-stack ish-stack--lg">' . self::notice() . self::problem()
 			. self::step( 'atService', self::unbookable() . self::options( $services ) )
 			. self::step( 'atDate', SlotPicker::markup( 'slots' ) )
 			. self::step( 'atDetails', self::details() )
 			. self::step( 'atConfirm', self::review() )
-			. '</div><div class="ish-book__wait" data-wp-bind--hidden="state.ready">' . $no_script . '</div>' . self::navigation() . '</div>' . self::summary() . '</div></section>' . self::bar(),
+			. '</div><div class="ish-book__wait" data-wp-bind--hidden="state.ready">' . $no_script . '</div>' . self::navigation() . '</div>' . self::summary() . '</div></section>' . self::bar() . self::done(),
 			'data-wp-init="callbacks.start" data-wp-watch="callbacks.arrive"'
 		);
 	}
@@ -125,14 +129,25 @@ final class BookingFlow {
 				'time' => __( 'The time you chose is no longer free. Please choose another.', 'ishot-booking' ),
 			),
 			'messages'  => FormMarkup::messages(),
+			'problems'  => self::problems(),
+			'sending'   => __( 'Sending your request…', 'ishot-booking' ),
+			/* translators: %s: the booking's reference, such as #123. */
+			'reference' => __( 'Reference %s', 'ishot-booking' ),
+			/* translators: %s: the client's email address. */
+			'held'      => __( 'We\'ve held this time for you. We\'ll email %s to confirm, with deposit instructions. The booking is confirmed once the deposit is received.', 'ishot-booking' ),
+			/* translators: 1: a date, 2: a time. */
+			'until'     => __( 'Held until %1$s, %2$s.', 'ishot-booking' ) . ' ' . Blocks::settings()['timezoneLabel'],
+			'confirmed' => __( 'This booking is confirmed.', 'ishot-booking' ),
+			/* translators: 1: service, 2: date, 3: time, 4: reference. A message the client can send by WhatsApp. */
+			'whatsapp'  => __( 'Hi iShot Concept, I just requested %1$s on %2$s at %3$s. Reference %4$s.', 'ishot-booking' ),
 		);
-		$id    = $chosen['id'] ?? 0;
+		$id = $chosen['id'] ?? 0;
 		return array(
-			'ready'      => false,
-			'unbookable' => $unbookable,
-			'lost'       => '',
-			'texts'      => $texts,
-			'flow'       => array(
+			'ready'       => false,
+			'unbookable'  => $unbookable,
+			'lost'        => '',
+			'texts'       => $texts,
+			'flow'        => array(
 				'step'     => $step,
 				'services' => $services,
 				'service'  => $id,
@@ -143,30 +158,80 @@ final class BookingFlow {
 					'account' => false,
 				),
 			),
-			'heading'    => '0' . ( $step + 1 ) . ' · ' . $texts['steps'][ $step ],
-			'isCurrent'  => static fn(): ?string => wp_interactivity_get_context( self::STORE )['step'] === $step ? 'step' : null,
-			'isDone'     => static fn(): bool => wp_interactivity_get_context( self::STORE )['step'] < $step,
-			'isChosen'   => static fn(): bool => wp_interactivity_get_context( self::STORE )['service'] === $id,
-			'atService'  => 0 === $step,
-			'atDate'     => 1 === $step,
-			'atDetails'  => false,
-			'atConfirm'  => false,
-			'barHidden'  => true,
-			'hint'       => $texts['hints'][ $step ],
-			'blocked'    => 'true',
-			'hintId'     => 'step-hint',
-			'notice'     => '',
-			'service'    => $chosen['short'] ?? $texts['notChosen'],
-			'date'       => $texts['notChosen'],
-			'time'       => $texts['notChosen'],
-			'duration'   => $chosen['duration'] ?? '–',
-			'price'      => $chosen['price'] ?? $texts['notChosen'],
-			'deposit'    => $chosen['deposit'] ?? $texts['deposit'],
-			'hasTime'    => false,
-			'barService' => $chosen['short'] ?? $texts['noService'],
-			'barDate'    => $texts['pickDate'],
-			'title'      => $chosen['title'] ?? '',
-			'when'       => $texts['newTime'],
+			'heading'     => '0' . ( $step + 1 ) . ' · ' . $texts['steps'][ $step ],
+			'isCurrent'   => static fn(): ?string => wp_interactivity_get_context( self::STORE )['step'] === $step ? 'step' : null,
+			'isDone'      => static fn(): bool => wp_interactivity_get_context( self::STORE )['step'] < $step,
+			'isChosen'    => static fn(): bool => wp_interactivity_get_context( self::STORE )['service'] === $id,
+			'atService'   => 0 === $step,
+			'atDate'      => 1 === $step,
+			'atDetails'   => false,
+			'atConfirm'   => false,
+			'barHidden'   => true,
+			'hint'        => $texts['hints'][ $step ],
+			'blocked'     => 'true',
+			'hintId'      => 'step-hint',
+			'notice'      => '',
+			'service'     => $chosen['short'] ?? $texts['notChosen'],
+			'date'        => $texts['notChosen'],
+			'time'        => $texts['notChosen'],
+			'duration'    => $chosen['duration'] ?? '–',
+			'price'       => $chosen['price'] ?? $texts['notChosen'],
+			'deposit'     => $chosen['deposit'] ?? $texts['deposit'],
+			'hasTime'     => false,
+			'barService'  => $chosen['short'] ?? $texts['noService'],
+			'barDate'     => $texts['pickDate'],
+			'title'       => $chosen['title'] ?? '',
+			'when'        => $texts['newTime'],
+			'sending'     => false,
+			'waiting'     => false,
+			'cannotSend'  => 'true',
+			'locked'      => null,
+			'problem'     => array(
+				'kind'         => '',
+				'title'        => '',
+				'text'         => '',
+				'alternatives' => array(),
+				'retry'        => false,
+			),
+			'clash'       => false,
+			'alternative' => '',
+			'booking'     => null,
+			'done'        => false,
+			'canManage'   => false,
+			'manageUrl'   => Settings::manageUrl(),
+			'doneRef'     => '',
+			'doneWhat'    => '',
+			'doneText'    => '',
+			'doneUntil'   => '',
+			'doneAccount' => false,
+			'whatsapp'    => null,
+			'fetching'    => false,
+			'noCalendar'  => false,
+		);
+	}
+
+	/**
+	 * What went wrong with sending, by the `kind` of blocks/booking-flow/submit.js: a title and a text. None says more
+	 * than the server's answer guarantees.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	private static function problems(): array {
+		$taken = __( 'That time was just booked by someone else.', 'ishot-booking' );
+		$own   = __( 'That time is not free any more.', 'ishot-booking' );
+		$kept  = __( 'Your details are kept.', 'ishot-booking' );
+		return array(
+			'conflict'        => array( $taken, __( 'Your details are kept. Choose one of the nearest free times:', 'ishot-booking' ) ),
+			'conflictNone'    => array( $taken, __( 'Your details are kept. There is no free time near it.', 'ishot-booking' ) ),
+			'conflictOwn'     => array( $own, __( 'It may be held by the request you sent before, so check your email first. Or choose one of the nearest free times:', 'ishot-booking' ) ),
+			'conflictOwnNone' => array( $own, __( 'It may be held by the request you sent before, so check your email first. There is no free time near it.', 'ishot-booking' ) ),
+			'refused'         => array( __( 'That time cannot be booked.', 'ishot-booking' ), $kept ),
+			'invalid'         => array( __( 'Some of your details were not accepted.', 'ishot-booking' ), __( 'Go back, check them and send your request again.', 'ishot-booking' ) ),
+			'limited'         => array( __( 'Too many requests. Please wait a few minutes.', 'ishot-booking' ), $kept ),
+			'busy'            => array( __( 'The calendar is busy right now. Nothing was changed.', 'ishot-booking' ), __( 'Your details are kept. Please try again in a moment.', 'ishot-booking' ) ),
+			'unknown'         => array( __( 'We couldn\'t confirm that your request arrived.', 'ishot-booking' ), __( 'Try again: you won\'t be booked twice.', 'ishot-booking' ) ),
+			'reload'          => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'This request was not sent. Your details are still here: copy what you need, then reload the page.', 'ishot-booking' ) ),
+			'lapsed'          => array( __( 'Your earlier request no longer holds a time.', 'ishot-booking' ), __( 'Your details are kept. Choose a time and send your request again.', 'ishot-booking' ) ),
 		);
 	}
 
@@ -219,6 +284,44 @@ final class BookingFlow {
 	/** Says what the slot picker cleared by itself. The script announces it as well: the alert has no role. */
 	private static function notice(): string {
 		return '<div data-wp-bind--hidden="!state.notice">' . FormMarkup::alert( 'info', '<p data-wp-text="state.notice"></p>' ) . '</div>';
+	}
+
+	/** Why the request was not taken. It takes the focus when it appears. */
+	private static function problem(): string {
+		return '<div data-wp-bind--hidden="!state.problem.kind">' . FormMarkup::alert(
+			'danger',
+			'<div class="ish-stack"><strong data-wp-text="state.problem.title"></strong><p data-wp-text="state.problem.text"></p>'
+			. '<div class="ish-actions" data-wp-bind--hidden="!state.clash">'
+			. '<template data-wp-each--start="state.problem.alternatives" data-wp-each-key="context.start"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-text="state.alternative" data-wp-on--click="actions.takeAlternative"></button></template>'
+			. '<button type="button" class="fo-btn fo-btn--text" data-wp-on--click="actions.pickDate">' . esc_html__( 'Pick another date', 'ishot-booking' ) . '</button></div>'
+			. '<div class="ish-actions" data-wp-bind--hidden="!state.problem.retry">' . self::send( 'fo-btn--outline fo-btn--sm', __( 'Try again', 'ishot-booking' ) ) . '</div></div>',
+			'b-problem'
+		) . '</div>';
+	}
+
+	private static function send( string $css, string $label ): string {
+		return '<button type="button" class="fo-btn ' . $css . '" data-wp-bind--aria-busy="state.sending" data-wp-bind--aria-disabled="state.cannotSend" data-wp-on--click="actions.send">' . esc_html( $label ) . '</button>';
+	}
+
+	/** In place of the steps, and of the page's title, once the request is saved. */
+	private static function done(): string {
+		$line = static fn( string $value ): string => '<p data-wp-bind--hidden="!state.' . $value . '" data-wp-text="state.' . $value . '"></p>';
+		return '<section class="fo-section ish-title" aria-labelledby="done-title" data-wp-bind--hidden="!state.done"><div class="fo-container fo-container--text ish-stack ish-stack--lg">'
+			. '<p class="fo-eyebrow" data-wp-text="state.doneRef"></p>'
+			. '<h1 id="done-title" tabindex="-1" class="fo-h1 ish-step-title">' . esc_html__( 'Request received', 'ishot-booking' ) . '</h1>'
+			. FormMarkup::alert(
+				'success',
+				'<div class="ish-stack"><strong data-wp-text="state.doneWhat"></strong>' . $line( 'doneText' ) . $line( 'doneUntil' )
+				. '<p data-wp-bind--hidden="!state.doneAccount">' . esc_html__( 'If you don\'t have an account yet, check your email to set a password.', 'ishot-booking' ) . '</p>'
+				. '<p data-wp-bind--hidden="state.canManage">' . esc_html__( 'Your link to change or cancel it is in the email we sent you.', 'ishot-booking' ) . '</p></div>'
+			)
+			. '<div class="ish-actions">'
+			. '<button type="button" class="fo-btn fo-btn--secondary" data-wp-bind--hidden="!state.canManage" data-wp-bind--aria-busy="state.fetching" data-wp-on--click="actions.saveCalendar">' . self::CALENDAR_PLUS . ' ' . esc_html__( 'Add to calendar', 'ishot-booking' ) . '</button>'
+			. '<a class="fo-btn fo-btn--outline" target="_blank" rel="noopener noreferrer" data-wp-bind--hidden="!state.whatsapp" data-wp-bind--href="state.whatsapp">' . self::WHATSAPP . ' ' . esc_html__( 'Message on WhatsApp', 'ishot-booking' ) . '<span class="fo-sr"> ' . esc_html__( '(opens in a new tab)', 'ishot-booking' ) . '</span></a>'
+			// Not a link: its address has the token, which must not stand in the page.
+			. '<button type="button" class="fo-btn fo-btn--outline" data-wp-bind--hidden="!state.canManage" data-wp-on--click="actions.manage">' . esc_html__( 'Change or cancel', 'ishot-booking' ) . '</button></div>'
+			. '<div data-wp-bind--hidden="!state.noCalendar">' . FormMarkup::alert( 'danger', '<p>' . esc_html__( 'We couldn\'t get the calendar file. Please try again.', 'ishot-booking' ) . '</p>', 'b-calendar' ) . '</div>'
+			. '<a class="fo-btn fo-btn--text" href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'Back to home', 'ishot-booking' ) . '</a></div></section>';
 	}
 
 	/** @param list<array<string, mixed>> $services */
@@ -287,7 +390,7 @@ final class BookingFlow {
 			. '<span class="fo-sr"> ' . esc_html__( '(opens in a new tab)', 'ishot-booking' ) . '</span></a>';
 	}
 
-	/** The Confirm step. Sending is Task 5's: its button goes after the last paragraph, in an `ish-actions` row. */
+	/** The Confirm step. */
 	private static function review(): string {
 		$zone = '<br><span class="fo-muted">' . esc_html( Blocks::settings()['timezoneLabel'] ) . '</span>';
 		$rows = self::row( __( 'Service', 'ishot-booking' ), 'title' )
@@ -298,7 +401,8 @@ final class BookingFlow {
 			. self::row( __( 'Location', 'ishot-booking' ), 'flow.details.location', 'flow.details.location' )
 			. self::priceRows();
 		return '<div class="fo-summary"><dl>' . $rows . '</dl></div><p class="small fo-muted">'
-			. esc_html__( 'Sending a request holds this time. We confirm by email with deposit instructions; your booking is confirmed once the deposit is received.', 'ishot-booking' ) . '</p>';
+			. esc_html__( 'Sending a request holds this time. We confirm by email with deposit instructions; your booking is confirmed once the deposit is received.', 'ishot-booking' ) . '</p>'
+			. FormMarkup::honeypot( 'b-website' ) . '<div class="ish-actions">' . self::send( 'fo-btn--primary', __( 'Send request', 'ishot-booking' ) ) . '</div>';
 	}
 
 	private static function priceRows(): string {
@@ -334,7 +438,7 @@ final class BookingFlow {
 
 	/** The span keeps Continue at the end of the row while there is no Back. */
 	private static function navigation(): string {
-		return '<div class="ish-stepnav" data-wp-bind--hidden="!state.ready"><span><button type="button" class="fo-btn fo-btn--text" data-wp-bind--hidden="state.atService" data-wp-on--click="actions.back">' . esc_html__( 'Back', 'ishot-booking' ) . '</button></span>'
+		return '<div class="ish-stepnav" data-wp-bind--hidden="!state.ready"><span><button type="button" class="fo-btn fo-btn--text" data-wp-bind--hidden="state.atService" data-wp-bind--aria-disabled="state.locked" data-wp-on--click="actions.back">' . esc_html__( 'Back', 'ishot-booking' ) . '</button></span>'
 			. '<div class="ish-actions" data-wp-bind--hidden="state.atConfirm"><p id="step-hint" class="fo-help" data-wp-bind--hidden="!state.hint" data-wp-text="state.hint"></p>' . self::next( ' ish-stepnav__continue' ) . '</div></div>';
 	}
 

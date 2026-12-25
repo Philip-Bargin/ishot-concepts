@@ -74,6 +74,17 @@ final class BookingRequests {
 	}
 
 	/**
+	 * The booking a request with this key has saved already, whatever became of its answer. Ask before anything else
+	 * can refuse the repetition: the rules, the opening hours or the service may have changed since.
+	 *
+	 * @throws BookingUnconfirmed See BookingRepository::savedEarlier().
+	 */
+	public function replay( ?string $idempotency_key ): ?RequestOutcome {
+		$saved = null === $idempotency_key ? null : $this->repo->savedEarlier( $idempotency_key );
+		return null === $saved ? null : RequestOutcome::replayed( $saved->id );
+	}
+
+	/**
 	 * @param array{name: string, email: string, phone: string, location: string, notes: string} $client
 	 * @throws CalendarBusy       Nothing was saved; try again.
 	 * @throws BookingUnconfirmed See BookingRepository::store().

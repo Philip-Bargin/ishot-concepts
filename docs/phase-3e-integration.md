@@ -19,7 +19,7 @@ The backend for all of it is built and tested; this is the contract the front en
 | Policy | 422 `ishot_*` | Show `message` next to the date/time field. |
 | Busy | 503 `ishot_busy` (header `Retry-After: 2`, `data.retry_after` = 2) | Rare: the database was too contended to save. Nothing was stored. Keep the form filled in, show "The calendar is busy right now. Nothing was changed. Please try again in a moment." with a "Try again" button, wait at least `retry_after` seconds before resending, and resend with the **same** `Idempotency-Key` (so a retry can never create a second booking). Do not auto-retry more than once. |
 | Not confirmed | 503 `ishot_unconfirmed` (same `Retry-After` and `data.retry_after`) | Rare, normally on a repeated request: an earlier one with this key has saved a booking, or may have, and it could not be read. Show "We could not check your booking just now. It may already be saved. Please try again." Never say that nothing changed. Keep the form filled in and resend with the **same** `Idempotency-Key`, as for busy. |
-| Success | 201 | Has `reference` (`#123`, as in the emails) and `token`. A repeated request (200 `replayed`) has the `reference` and the **current** `status`, which can be `expired`, but no `token`. Build the manage link with the fragment convention (section 3) and **never put the token in a URL path or query**. |
+| Success | 201 | Has `reference` (`#123`, as in the emails), `token` and `hold_expires_at` (ISO 8601; it can be `null`: then the email has it). A repeated request (200 `replayed`) has the `reference` and the **current** `status`, which can be `expired`, but no `token`. The key is looked up before any rule, so a repeated request is found also when its time, day or service could not be booked any more. Build the manage link with the fragment convention (section 3) and **never put the token in a URL path or query**. |
 
 ## 2. My bookings (`/account`)
 
@@ -62,6 +62,7 @@ The backend for all of it is built and tested; this is the contract the front en
 
 **Already enforced by the server:**
 - `Referrer-Policy: no-referrer`, `Cache-Control: no-store, private` and `X-Robots-Tag: noindex` on the page.
+- **Calendar file:** `GET /manage/calendar.ics` with the token in the same header answers `text/calendar`, not JSON; download it through a Blob URL. It has the UID of the emails' invitation and is tentative until the booking is confirmed. A booking that holds no time answers 422 `ishot_not_changeable`. It counts against the limit of `/manage`.
 - Old links (`/manage/<token>` and `/manage-booking/?token=`) redirect to the fragment form.
 - Rate limiting, and links expire 30 days after the session.
 

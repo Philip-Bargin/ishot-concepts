@@ -1,33 +1,43 @@
 /**
- * ishot/booking-flow, up to the Confirm step (src/pages/Book.jsx). Frontend\BookingFlow prints the markup and the first
+ * ishot/booking-flow (src/pages/Book.jsx). Frontend\BookingFlow prints the markup and the first
  * value of every `state` read by a directive; the getters here take over from those.
  *
  * `state.flow` is the state of state.js. What is typed stays in the fields and is read from them on Continue and Back;
  * it is kept in memory only, never in the browser's storage.
  *
+ * The manage token of a saved booking stays in this module: not in the store, the page, its address or the storage.
+ *
  * The slot picker and the error lines change their own elements: see blocks/shared/.
  */
 import { store, getContext, getElement } from '@wordpress/interactivity';
-import { dateLong, dateShort } from '../shared/settings.js';
+import { dateLong, dateShort, newKey, range, request, settings, time as clock } from '../shared/settings.js';
 import { formErrors } from '../shared/errors.js';
 import { announce, moveFocus } from '../shared/focus.js';
 import { attachSlotPicker } from '../shared/slot-picker.js';
 import {
 	CONFIRM, DATE, DETAILS, SERVICE,
-	blockedReason, chooseService, chooseSlot, chosenService, detailErrors, nextStep, previousStep, timeRange,
+	blockedReason, canContinue, chooseService, chooseSlot, chosenService, detailErrors, nextStep, previousStep, timeRange,
 } from './state.js';
+import { submitBooking } from './submit.js';
+
+const NO_PROBLEM = { kind: '', title: '', text: '', alternatives: [], retry: false };
 
 let root;
 let picker;
 let errors;
+/** See submit.js. */
+let attempt;
+/** Of the saved booking; '' when its answer had none. */
+let token = '';
+let waitTimer;
 /** The step that is on the page and has taken the focus. Until it is state.flow.step, presses are ignored. */
 let arrivedAt;
 /** What takes the focus there; null for the heading. */
 let onArrival = null;
 
 /**
- * @param {Object}    flow    With another step than now, or without a change.
- * @param {?Function} arrival Runs once that step is on the page, in place of the heading's focus.
+ * @param {Object}    flow    A new object: the page is looked at again even when the step is the same.
+ * @param {?Function} arrival Runs once the change is on the page and gives the focus, in place of the heading.
  */
 function goTo( flow, arrival = null ) {
 	onArrival = arrival;
@@ -36,6 +46,46 @@ function goTo( flow, arrival = null ) {
 
 /** The second press of a double one, or one before the last has been answered: it was not meant for the next step. */
 const isRepeated = ( { detail } ) => detail > 1 || state.flow.step !== arrivedAt;
+
+/** '%1$s' or '%s' in a translated text. */
+const fill = ( text, ...values ) => values.reduce( ( done, value, i ) => done.replace( i || ! done.includes( '%s' ) ? `%${ i + 1 }$s` : '%s', () => value ), text );
+
+/** Until the wait is over, a press on Send or "Try again" does nothing. */
+function wait( seconds ) {
+	clearTimeout( waitTimer );
+	state.waiting = seconds > 0;
+	if ( state.waiting ) {
+		waitTimer = setTimeout( () => ( state.waiting = false ), seconds * 1000 );
+	}
+}
+
+/** Shows what became of the request: see Result in submit.js. */
+function show( { kind, step, clear: gone, title, fields = [], alternatives = [], wait: seconds = 0, retry = false, booking, token: secret } ) {
+	if ( 'done' === kind ) {
+		token = secret;
+		state.canManage = Boolean( secret );
+		state.booking = { ...booking, title: state.title, email: state.flow.details.email };
+		state.problem = NO_PROBLEM;
+		// The page's own title belongs to the steps, as in the prototype.
+		document.getElementById( 'book-title' )?.closest( 'section' )?.setAttribute( 'hidden', '' );
+		goTo( { ...state.flow }, () => moveFocus( root.querySelector( '#done-title' ) ) );
+		return;
+	}
+	if ( gone ) {
+		// The picker holds the date and time as well: only through it do both change. The date stays.
+		picker.refresh();
+	}
+	wait( seconds );
+	if ( fields.length ) {
+		const { name, email_format: email, consent } = state.texts.messages;
+		state.problem = NO_PROBLEM;
+		goTo( { ...state.flow, step }, () => errors.show( Object.fromEntries( fields.map( ( field ) => [ field, { name, email, consent }[ field ] ] ) ) ) );
+		return;
+	}
+	const [ heading, text ] = state.texts.problems[ kind ];
+	state.problem = { kind, title: title || heading, text, alternatives, retry };
+	goTo( { ...state.flow, step }, () => moveFocus( root.querySelector( '#b-problem' ) ) );
+}
 
 /** The fields as they are now; a browser may have filled some in itself. */
 function typed() {
@@ -132,6 +182,50 @@ const { state } = store( 'ishot/booking-flow', {
 		get when() {
 			return state.hasTime ? `${ dateLong( state.flow.date ) }, ${ timeRange( state.flow ) }` : state.texts.newTime;
 		},
+		get cannotSend() {
+			return ! state.sending && ( state.waiting || ! canContinue( { ...state.flow, step: CONFIRM } ) ) ? 'true' : null;
+		},
+		get locked() {
+			return state.sending ? 'true' : null;
+		},
+		get clash() {
+			return state.problem.kind.startsWith( 'conflict' );
+		},
+		get alternative() {
+			const { start } = getContext();
+			return `${ dateShort( start ) }, ${ clock( start ) }`;
+		},
+		// The saved booking: its date and time are the server's.
+		get done() {
+			return Boolean( state.booking );
+		},
+		get doneRef() {
+			return state.done ? fill( state.texts.reference, state.booking.reference ) : '';
+		},
+		get doneWhat() {
+			const { title, start, end } = state.booking ?? {};
+			return state.done ? `${ title }, ${ dateLong( start ) }, ${ range( start, end ) }` : '';
+		},
+		get doneText() {
+			if ( ! state.done ) {
+				return '';
+			}
+			return 'confirmed' === state.booking.status ? state.texts.confirmed : fill( state.texts.held, state.booking.email );
+		},
+		get doneUntil() {
+			const { status, hold_expires_at: until } = state.booking ?? {};
+			return until && 'confirmed' !== status ? fill( state.texts.until, dateLong( until ), clock( until ) ) : '';
+		},
+		get doneAccount() {
+			return Boolean( state.booking?.account );
+		},
+		get whatsapp() {
+			if ( ! state.done || ! settings.whatsapp ) {
+				return null;
+			}
+			const { title, start, reference } = state.booking;
+			return `${ settings.whatsapp }?text=${ encodeURIComponent( fill( state.texts.whatsapp, title, dateShort( start ), clock( start ), reference ) ) }`;
+		},
 	},
 	actions: {
 		chooseService() {
@@ -142,6 +236,7 @@ const { state } = store( 'ishot/booking-flow', {
 			state.flow = chooseService( state.flow, service );
 			state.unbookable = false;
 			state.lost = '';
+			state.problem = NO_PROBLEM;
 			picker.setService( service );
 		},
 		next( event ) {
@@ -150,41 +245,64 @@ const { state } = store( 'ishot/booking-flow', {
 			}
 			const flow = { ...state.flow, details: typed() };
 			goTo( nextStep( flow ) );
+			if ( state.flow.step !== flow.step ) {
+				state.problem = NO_PROBLEM;
+			}
 			if ( DETAILS === flow.step ) {
 				errors.submit();
 			}
 		},
 		back( event ) {
-			if ( isRepeated( event ) ) {
+			if ( isRepeated( event ) || state.sending ) {
 				return;
 			}
+			state.problem = NO_PROBLEM;
 			goTo( previousStep( { ...state.flow, details: typed() } ) );
 			if ( state.atService ) {
 				state.lost = '';
 			}
 		},
-		/**
-		 * For sending: shows another step than now.
-		 *
-		 * @param {number}   step    DATE after a refusal of the time, DETAILS after one of a field.
-		 * @param {Function} arrival Gives the focus to what the step is shown for, such as an alert or errors.show().
-		 */
-		showStep( step, arrival ) {
-			goTo( { ...state.flow, step }, arrival );
-		},
-		/**
-		 * For sending: changes the date and time from outside the picker. The picker holds them as well, so never set
-		 * them in state.flow: it would go on showing its own. The step stays.
-		 *
-		 * @param {string} start The alternative the person chose, as the API names it; '' when their time was taken:
-		 *                       it is cleared, the date stays.
-		 */
-		changeSlot( start = '' ) {
-			if ( start ) {
-				picker.setStart( start );
-			} else {
-				picker.refresh();
+		/** Never by itself: only when the person presses. The same request again cannot book twice (submit.js). */
+		async send( event ) {
+			if ( isRepeated( event ) || state.sending || state.cannotSend ) {
+				return;
 			}
+			state.sending = true;
+			announce( state.texts.sending );
+			const website = root.querySelector( '#b-website' ).value;
+			const after = await submitBooking( { flow: state.flow, attempt }, { request, newKey, nonce: settings.nonce, website } );
+			attempt = after.attempt;
+			state.sending = false;
+			show( after.result );
+		},
+		/** One of the free times named with a clash. */
+		takeAlternative() {
+			picker.setStart( getContext().start );
+			goTo( { ...state.flow }, () => moveFocus( root.querySelector( '.ish-step-title' ) ) );
+		},
+		pickDate() {
+			state.problem = NO_PROBLEM;
+			goTo( { ...state.flow, step: DATE } );
+		},
+		async saveCalendar() {
+			if ( state.fetching ) {
+				return;
+			}
+			state.fetching = true;
+			state.noCalendar = false;
+			const { kind, data } = await request( '/manage/calendar.ics', { headers: { 'X-Ishot-Manage-Token': token } } );
+			state.fetching = false;
+			if ( 'ok' !== kind || 'string' !== typeof data ) {
+				state.noCalendar = true;
+				return;
+			}
+			const href = URL.createObjectURL( new Blob( [ data ], { type: 'text/calendar;charset=utf-8' } ) );
+			Object.assign( document.createElement( 'a' ), { href, download: `ishot-${ state.booking.reference.replace( /\W/g, '' ) }.ics` } ).click();
+			setTimeout( () => URL.revokeObjectURL( href ), 60_000 ); // Safari reads it after the click.
+		},
+		/** The address ManageUrl::for() makes: after the # it is never sent to a server. */
+		manage() {
+			window.location.assign( `${ state.manageUrl }#token=${ token }` );
 		},
 	},
 	callbacks: {
@@ -193,10 +311,13 @@ const { state } = store( 'ishot/booking-flow', {
 			errors = formErrors( root, () => detailErrors( { details: typed() }, state.texts.messages ) );
 			picker = attachSlotPicker( root.querySelector( '#slots' ), {
 				serviceId: state.flow.service,
-				// The only place where the flow's date and time follow the picker's: see changeSlot().
+				// The only place where the flow's date and time follow the picker's: see show().
 				onChange( date, time, lost ) {
 					state.flow = chooseSlot( state.flow, date, time );
 					state.lost = lost;
+					if ( time ) {
+						state.problem = NO_PROBLEM;
+					}
 					announce( state.notice );
 				},
 			} );
@@ -210,15 +331,18 @@ const { state } = store( 'ishot/booking-flow', {
 		/** After the page shows another step: its heading takes the focus, and the picker looks for what changed. */
 		arrive() {
 			const { step } = state.flow;
-			if ( ! picker || step === arrivedAt ) {
+			if ( ! picker || ( step === arrivedAt && ! onArrival ) ) {
 				return;
 			}
 			const before = arrivedAt;
+			const arrival = onArrival;
 			arrivedAt = step;
-			if ( onArrival ) {
-				onArrival();
-			} else {
-				moveFocus( root.querySelector( '.ish-step-title' ) );
+			onArrival = null;
+			arrival?.();
+			// Also when the arrival had nothing to give it to: what had the focus may be hidden now.
+			const { activeElement } = document;
+			if ( ! arrival || ! root.contains( activeElement ) || ! activeElement.checkVisibility() ) {
+				moveFocus( root.querySelector( '.ish-step-title' ), root.querySelector( '#done-title' ) );
 			}
 			if ( SERVICE === before ) {
 				announce( state.notice ); // Of what was lost meanwhile.

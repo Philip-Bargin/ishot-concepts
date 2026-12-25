@@ -1,0 +1,370 @@
+// Phase 3e Task 5 on the wp-env dev site: sending a booking. The answers that cannot be had on demand are mocked, one
+// test per row of the plan's table; the bookings, the lost answer and the race are real. Everything it makes (three
+// services, their bookings with emails, the counters of the rate limit) is marked or belongs to those services, and is
+// deleted, also what a killed run has left.
+// Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-submit.spec.mjs --workers=1
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
+
+const MINE = 'booking-submit';
+const MAILPIT = 'http://localhost:8026/api/v1';
+const EMAIL = 'e2e-submit@client.test';
+const SERVICES = `get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '${MARKER}', 'meta_value' => '${MINE}' ) )`;
+/** Only bookings of the marked services AND of this file's client; then the services themselves. */
+const CLEAR = `global $wpdb; $p = $wpdb->prefix . 'ishot_booking'; $gone = 0;
+  $tables = array( \\IShot\\Booking\\Persistence\\Schema::locks(), \\IShot\\Booking\\Persistence\\Schema::events(), \\IShot\\Booking\\Persistence\\Schema::notifications(), \\IShot\\Booking\\Persistence\\Schema::links() );
+  $bookings = \\IShot\\Booking\\Persistence\\Schema::bookings();
+  foreach ( ${SERVICES} as $service ) {
+    foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $bookings WHERE service_id = %d AND client_email = %s", $service, '${EMAIL}' ) ) as $id ) {
+      foreach ( $tables as $table ) { $wpdb->delete( $table, array( 'booking_id' => $id ) ); }
+      $gone += $wpdb->delete( $bookings, array( 'id' => $id ) );
+    }
+  }
+  foreach ( $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE '\\\\_transient\\\\_ishot\\\\_rl\\\\_book\\\\_%' OR option_name LIKE '\\\\_transient\\\\_ishot\\\\_rl\\\\_manage\\\\_%'" ) as $name ) { delete_transient( substr( $name, 11 ) ); }
+  ${clearMarked(MINE)}`;
+const bookings = (baseURL, service) => onDevSite(`global $wpdb; return $wpdb->get_results( $wpdb->prepare( 'SELECT id, start_utc, status FROM ' . \\IShot\\Booking\\Persistence\\Schema::bookings() . ' WHERE service_id = %d', ${service} ), ARRAY_A );`, baseURL);
+
+let made;
+test.beforeAll(({ baseURL }) => {
+  made = onDevSite(`${CLEAR}
+    $service = static fn( $title ) => wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => $title, 'menu_order' => 900, 'meta_input' => array( 'bookable' => '1', 'duration_min' => 90, '${MARKER}' => '${MINE}' ) ) );
+    return array( 'path' => $service( 'E2E submit path' ), 'lost' => $service( 'E2E submit lost' ), 'race' => $service( 'E2E submit race' ) );`, baseURL);
+});
+test.afterAll(async ({ baseURL }) => {
+  onDevSite(`${CLEAR} return $gone;`, baseURL);
+  // The client's emails and the studio's: both name one of the marked services.
+  await fetch(`${MAILPIT}/search?query=${encodeURIComponent('"E2E submit"')}`, { method: 'DELETE' }).catch(() => {});
+});
+
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const wpError = (status, code, data = {}, message = `Text of ${code}.`) => json({ code, message, data: { status, ...data } }, status);
+const TOKEN = 'ab'.repeat(32);
+const SAVED = { reference: '#12', status: 'requested', start: '2026-12-14T09:00:00+00:00', end: '2026-12-14T10:30:00+00:00', hold_expires_at: '2026-12-12T09:00:00+00:00' };
+const CREATED = json({ ...SAVED, token: TOKEN }, 201);
+
+const heading = (page) => page.locator('main h2.ish-step-title');
+const next = (page) => page.getByRole('button', { name: 'Continue' }).and(page.locator(':visible'));
+const send = (page) => page.getByRole('button', { name: 'Send request' });
+const again = (page) => page.getByRole('button', { name: 'Try again' }).and(page.locator(':visible'));
+const problem = (page) => page.locator('#b-problem');
+const when = (page) => page.locator('.fo-summary:not(.ish-book__aside) dt', { hasText: 'When' }).locator('xpath=following-sibling::dd[1]');
+const done = (page) => page.locator('#done-title');
+
+/** To Confirm. With `replies` the API is mocked, and POST /bookings answers with them in turn (the last one stays). */
+async function toConfirm(page, { replies, service = 'E2E submit path', theme = 'light', pick = (days) => days.first() } = {}) {
+  const posts = [];
+  await page.addInitScript((choice) => localStorage.setItem('ishot-theme', choice), theme);
+  if (replies) {
+    await page.route('**/book/**', async (route) => {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace(/data-month="[^"]*"/, 'data-month="2026-12"') });
+    });
+    await page.route('**/ishot/v1/availability**', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      return route.fulfill(json(params.get('month')
+        ? { month: params.get('month'), today: '2026-12-10', first_month: '2026-12', last_month: '2026-12', open: ['2026-12-14', '2026-12-15'] }
+        : { date: params.get('date'), times: ['09:00', '11:00'] }));
+    });
+    await page.route('**/ishot/v1/bookings', async (route) => {
+      posts.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+      const reply = replies[Math.min(posts.length, replies.length) - 1];
+      return 'function' === typeof reply ? reply(route) : route.fulfill(reply);
+    });
+  }
+  await page.goto('/book/');
+  await page.locator('.ish-option', { hasText: service }).click();
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  await pick(page.locator('.ish-cal__day:enabled')).click();
+  await page.locator('.fo-slot').first().click();
+  await next(page).click();
+  await expect(heading(page)).toHaveText('03 · Your details');
+  await expect(heading(page)).toBeFocused();
+  await page.getByLabel('Full name').fill('Ada Test');
+  await page.getByLabel('Email address').fill(EMAIL);
+  await page.locator('#b-consent').check();
+  await next(page).click();
+  await expect(heading(page)).toHaveText('04 · Confirm');
+  await expect(heading(page)).toBeFocused();
+  return posts;
+}
+async function detailsKept(page) {
+  await expect(page.locator('#b-name')).toHaveValue('Ada Test');
+  await expect(page.locator('#b-email')).toHaveValue(EMAIL);
+  await expect(page.locator('#b-consent')).toBeChecked();
+}
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test('main path: a real booking, its calendar file, email and link', async ({ page, baseURL }) => {
+  const seen = [];
+  page.on('request', (r) => seen.push(r.url()));
+  page.on('console', (m) => seen.push(m.text()));
+  page.on('pageerror', (e) => seen.push(`ERROR ${e.message}`));
+  await toConfirm(page);
+  const chosen = (await when(page).textContent()).replace(/Studio time.*/, '');
+  const answered = page.waitForResponse((r) => r.url().endsWith('/ishot/v1/bookings'));
+  await send(page).click();
+  const saved = await (await answered).json();
+  await expect(done(page)).toHaveText('Request received');
+  await expect(done(page)).toBeFocused();
+  await expect(page.locator('h1:visible')).toHaveCount(1);
+  await expect(page.locator('.ish-option:visible, .fo-steps:visible')).toHaveCount(0);
+  const main = page.locator('main');
+  await expect(main).toContainText(`Reference ${saved.reference}`);
+  await expect(main).toContainText(`E2E submit path, ${chosen}`);
+  await expect(main).toContainText(`We'll email ${EMAIL} to confirm`);
+  await expect(main).toContainText(/Held until \w+day \d{1,2} \w+ \d{4}, \d\d:\d\d\. Studio time/);
+  const whatsapp = await page.getByRole('link', { name: 'Message on WhatsApp' }).getAttribute('href');
+  expect(decodeURIComponent(whatsapp)).toContain(`I just requested E2E submit path on`);
+  expect(decodeURIComponent(whatsapp)).toContain(`Reference ${saved.reference}.`);
+
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Add to calendar' }).click()]);
+  expect(file.suggestedFilename()).toBe(`ishot-${saved.reference.slice(1)}.ics`);
+  const ics = readFileSync(await file.path(), 'utf8');
+  const stamp = new Date(saved.start).toISOString().replace(/[-:]|\.\d+/g, '');
+  expect(ics).toContain(`DTSTART:${stamp}`);
+  expect(ics).toContain('STATUS:TENTATIVE');
+
+  // The token is nowhere but in memory.
+  expect(saved.token).toMatch(/^[0-9a-f]{64}$/);
+  const kept = await page.evaluate(() => [document.documentElement.outerHTML, document.cookie, JSON.stringify(localStorage), JSON.stringify(sessionStorage), location.href].join('\n'));
+  expect(kept.includes(saved.token)).toBe(false);
+  expect(seen.filter((s) => s.includes(saved.token) || s.startsWith('ERROR'))).toEqual([]);
+
+  // The email says the same.
+  onDevSite('do_action( \\IShot\\Booking\\Notifications\\Queue::SEND_HOOK ); return true;', baseURL);
+  let mail;
+  await expect.poll(async () => {
+    const found = await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:${EMAIL} subject:"received your booking request"`)}`)).json();
+    mail = found.messages[0];
+    return found.messages.length;
+  }, { timeout: 20_000 }).toBeGreaterThan(0);
+  const { HTML, Text } = await (await fetch(`${MAILPIT}/message/${mail.ID}`)).json();
+  const text = `${HTML}\n${Text}`;
+  // Only hashes are stored, so every email has a token of its own: it opens the same booking.
+  const [, emailed] = text.match(/\/manage-booking\/#token=([0-9a-f]{64})/);
+  const opened = async (token) => (await fetch(`${baseURL}/wp-json/ishot/v1/manage`, { headers: { 'X-Ishot-Manage-Token': token } })).json();
+  const [byEmail, byPage] = [await opened(emailed), await opened(saved.token)];
+  expect(byEmail.reference).toBe(saved.reference);
+  expect(byEmail.start).toBe(saved.start);
+  expect(byEmail).toEqual(byPage);
+  expect(text).toContain(saved.reference);
+  // Emails write times in the site's own format, such as 9:00 am.
+  const [hours, minutes] = chosen.match(/\d\d:\d\d/)[0].split(':');
+  expect(text).toMatch(new RegExp(`Time: 0?(${Number(hours)}|${Number(hours) % 12 || 12}):${minutes}`));
+
+  await page.getByRole('button', { name: 'Change or cancel' }).click();
+  await page.waitForURL((url) => url.pathname === '/manage-booking/');
+  expect(page.url().endsWith(`/manage-booking/#token=${saved.token}`)).toBe(true);
+  expect(seen.filter((s) => s.includes(saved.token) && !s.includes('#token='))).toEqual([]);
+});
+
+test('a lost answer: "Try again" shows the one booking there is', async ({ page, baseURL }) => {
+  await toConfirm(page, { service: 'E2E submit lost' });
+  let lose = true;
+  const keys = [];
+  await page.route('**/ishot/v1/bookings', async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (!lose) return route.continue();
+    lose = false;
+    await route.fetch(); // The server has answered; the browser never hears of it.
+    return route.abort('connectionreset');
+  });
+  await send(page).click();
+  await expect(problem(page)).toContainText("We couldn't confirm that your request arrived.Try again: you won't be booked twice.");
+  await expect(problem(page)).toBeFocused();
+  expect(bookings(baseURL, made.lost)).toHaveLength(1);
+  await again(page).click();
+  await expect(done(page)).toBeFocused();
+  await expect(page.locator('main')).toContainText('Your link to change or cancel it is in the email we sent you.');
+  await expect(page.getByRole('button', { name: 'Change or cancel' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Add to calendar' })).toBeHidden();
+  expect(new Set(keys).size).toBe(1);
+  expect(bookings(baseURL, made.lost)).toHaveLength(1);
+});
+
+test('two visitors, one time: one gets it, the other an alternative', async ({ browser, baseURL }) => {
+  const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+  const pages = await Promise.all(contexts.map((c) => c.newPage()));
+  for (const page of pages) await toConfirm(page, { service: 'E2E submit race', pick: (days) => days.last() });
+  await Promise.all(pages.map((page) => send(page).click()));
+  await Promise.all(pages.map((page) => expect(done(page).or(problem(page)).and(page.locator(':visible'))).toBeVisible()));
+  const loser = (await done(pages[0]).isVisible()) ? pages[1] : pages[0];
+  await expect(problem(loser)).toContainText('That time was just booked by someone else.');
+  await expect(problem(loser)).toBeFocused();
+  expect(bookings(baseURL, made.race)).toHaveLength(1);
+  await expect(when(loser)).not.toContainText(':');
+  const choice = problem(loser).getByRole('button').first();
+  const [, time] = (await choice.textContent()).split(', ');
+  await choice.click();
+  await expect(heading(loser)).toBeFocused();
+  await expect(problem(loser)).toBeHidden();
+  await expect(when(loser)).toContainText(time);
+  await send(loser).click();
+  await expect(done(loser)).toBeFocused();
+  const rows = bookings(baseURL, made.race);
+  expect(rows).toHaveLength(2);
+  expect(new Set(rows.map((r) => r.start_utc)).size).toBe(2);
+  for (const context of contexts) await context.close();
+});
+
+test('while it is sending: once, busy, and Back waits', async ({ page }) => {
+  let answer;
+  const posts = await toConfirm(page, { replies: [(route) => new Promise((r) => (answer = () => r(route.fulfill(CREATED))))] });
+  await send(page).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+  await expect(send(page)).toHaveAttribute('aria-busy', 'true');
+  await page.getByRole('button', { name: 'Back', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(heading(page)).toHaveText('04 · Confirm');
+  await expect.poll(() => posts.length).toBe(1);
+  answer();
+  await expect(done(page)).toBeFocused();
+  expect(posts).toHaveLength(1);
+});
+
+test('200 replayed: received, without a link', async ({ page }) => {
+  await toConfirm(page, { replies: [json({ ...SAVED, replayed: true })] });
+  await send(page).click();
+  await expect(done(page)).toBeFocused();
+  await expect(page.locator('main')).toContainText('Your link to change or cancel it is in the email we sent you.');
+});
+
+test('200 replayed, but expired: no success', async ({ page }) => {
+  await toConfirm(page, { replies: [json({ ...SAVED, status: 'expired', replayed: true })] });
+  await send(page).click();
+  await expect(problem(page)).toContainText('Your earlier request no longer holds a time.');
+  await expect(problem(page)).toBeFocused();
+  await expect(heading(page)).toHaveText('02 · Date & time');
+  await expect(done(page)).toBeHidden();
+});
+
+test('an account asked for: the one neutral sentence', async ({ page }) => {
+  await toConfirm(page, { replies: [json({ ...SAVED, token: TOKEN, account: 'not_created' }, 201)] });
+  await send(page).click();
+  await expect(page.getByText("If you don't have an account yet, check your email to set a password.")).toBeVisible();
+});
+
+test('409: the free times named, or another date', async ({ page }) => {
+  const posts = await toConfirm(page, { replies: [wpError(409, 'ishot_slot_taken', { alternatives: ['2026-12-14T11:00:00+00:00', '2026-12-15T09:00:00+00:00'] }), CREATED] });
+  await send(page).click();
+  await expect(problem(page)).toBeFocused();
+  await expect(problem(page).getByRole('button').and(page.locator(':visible'))).toHaveText([/14 Dec.*, 11:00/, /15 Dec.*, 09:00/, 'Pick another date']);
+  await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
+  await detailsKept(page);
+  await problem(page).getByRole('button', { name: 'Pick another date' }).click();
+  await expect(heading(page)).toHaveText('02 · Date & time');
+  await expect(heading(page)).toBeFocused();
+  await expect(problem(page)).toBeHidden();
+  await page.locator('.fo-slot', { hasText: '11:00' }).click();
+  await next(page).click();
+  await next(page).click();
+  await send(page).click();
+  await expect(done(page)).toBeFocused();
+  expect(posts.map((p) => p.body.start)).toEqual(['2026-12-14T09:00', '2026-12-14T11:00']);
+  expect(posts[0].key).not.toBe(posts[1].key);
+});
+
+test('422: the server\'s message at the dates; it goes with a new choice', async ({ page }) => {
+  await toConfirm(page, { replies: [wpError(422, 'ishot_too_soon', {}, 'Please choose a later time.')] });
+  await send(page).click();
+  await expect(problem(page)).toContainText('Please choose a later time.');
+  await expect(problem(page)).toBeFocused();
+  await expect(heading(page)).toHaveText('02 · Date & time');
+  await page.locator('.fo-slot', { hasText: '11:00' }).click();
+  await expect(problem(page)).toBeHidden();
+  await detailsKept(page);
+});
+
+test('400: at its field; one that is no field is said at Confirm', async ({ page }) => {
+  await toConfirm(page, { replies: [wpError(400, 'rest_invalid_param', { params: { email: 'x' } }), wpError(400, 'rest_invalid_param', { params: { start: 'x' } })] });
+  await send(page).click();
+  await expect(heading(page)).toHaveText('03 · Your details');
+  await expect(page.locator('[data-titles]')).toBeFocused();
+  await expect(page.locator('#b-email')).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('#b-email').fill('other@client.test');
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  await send(page).click();
+  await expect(problem(page)).toContainText('Some of your details were not accepted.');
+  await expect(problem(page)).toBeFocused();
+  await expect(heading(page)).toHaveText('04 · Confirm');
+});
+
+test('429: Send again after 30 seconds', async ({ page }) => {
+  await page.clock.install();
+  const posts = await toConfirm(page, { replies: [wpError(429, 'ishot_rate_limited'), CREATED] });
+  await send(page).click();
+  await expect(problem(page)).toContainText('Too many requests. Please wait a few minutes.');
+  await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.runFor(29_000);
+  await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.runFor(2_000);
+  await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true');
+  expect(posts, 'nothing is sent by itself').toHaveLength(1);
+  await send(page).click();
+  await page.clock.runFor(1_000);
+  await expect(done(page)).toBeVisible();
+  expect(posts[0].key).toBe(posts[1].key);
+});
+
+test('503 busy: "Try again" after the time the server names', async ({ page }) => {
+  await page.clock.install();
+  const posts = await toConfirm(page, { replies: [wpError(503, 'ishot_busy', { retry_after: 2 }), CREATED] });
+  await send(page).click();
+  await expect(problem(page)).toContainText('The calendar is busy right now. Nothing was changed.');
+  await expect(problem(page)).toBeFocused();
+  await expect(again(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.clock.runFor(2_100);
+  await again(page).click();
+  await page.clock.runFor(1_000);
+  await expect(done(page)).toBeVisible();
+  expect(posts[0].key).toBe(posts[1].key);
+});
+
+for (const [name, reply] of [['an error page', { status: 503, contentType: 'text/html', body: '<h1>Error</h1>' }], ['no connection', (route) => route.abort()]]) {
+  test(`unknown, ${name}: it may have arrived`, async ({ page }) => {
+    await toConfirm(page, { replies: [reply] });
+    await send(page).click();
+    await expect(problem(page)).toContainText("We couldn't confirm that your request arrived.");
+    await expect(again(page)).toBeVisible();
+    await detailsKept(page);
+  });
+}
+
+test('a page open for hours: what to do, details kept', async ({ page }) => {
+  await toConfirm(page, { replies: [wpError(403, 'rest_cookie_invalid_nonce')] });
+  await send(page).click();
+  await expect(problem(page)).toContainText('This page has been open too long.');
+  await expect(problem(page)).toBeFocused();
+  await detailsKept(page);
+});
+
+const SCREENS = {
+  done: CREATED,
+  conflict: wpError(409, 'ishot_slot_taken', { alternatives: ['2026-12-14T11:00:00+00:00', '2026-12-15T09:00:00+00:00'] }),
+  unknown: { status: 503, contentType: 'text/html', body: 'x' },
+};
+for (const theme of ['light', 'dark']) {
+  test(`axe and overflow, ${theme}`, async ({ browser, baseURL }) => {
+    for (const [name, reply] of Object.entries(SCREENS)) {
+      const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await toConfirm(page, { replies: [reply], theme });
+      await send(page).click();
+      await expect('done' === name ? done(page) : problem(page)).toBeFocused();
+      for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
+        if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: `${process.env.ISHOT_EVIDENCE_DIR}/submit-${name}-${theme}-${width}.png` });
+      }
+      await context.close();
+    }
+  });
+}

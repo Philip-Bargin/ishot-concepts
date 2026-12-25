@@ -2,7 +2,9 @@
 namespace IShot\Booking\Rest;
 
 use DateTimeImmutable;
+use IShot\Booking\Application\ChangeRefused;
 use IShot\Booking\Application\ClientBookings;
+use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Frontend\ManageUrl;
 use WP_Error;
 use WP_REST_Request;
@@ -36,6 +38,16 @@ final class ClientController {
 					'permission_callback' => '__return_true',
 					'args'                => $change_args,
 				),
+			)
+		);
+
+		register_rest_route(
+			PublicController::NAMESPACE,
+			BookingIcs::ROUTE,
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'calendar' ),
+				'permission_callback' => '__return_true',
 			)
 		);
 
@@ -104,6 +116,28 @@ final class ClientController {
 
 	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return self::withDeprecation( $this->doChange( $request, self::token( $request ) ), $request );
+	}
+
+	/** The booking as a calendar file. CalendarFeed::serveRaw() sends it as it is; errors stay JSON. */
+	public function calendar( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = self::limited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$now = new DateTimeImmutable( 'now' );
+		$row = ClientBookings::fromSettings()->find( self::token( $request ), $now );
+		if ( null === $row ) {
+			return self::notFound();
+		}
+		$file = BookingIcs::file( $row, $now );
+		if ( null === $file ) {
+			return new WP_Error( 'ishot_' . ChangeRefused::NOT_CHANGEABLE, __( 'This booking no longer holds a time.', 'ishot-booking' ), array( 'status' => 422 ) );
+		}
+		$response = new WP_REST_Response( $file );
+		$response->header( 'Content-Type', 'text/calendar; charset=utf-8' );
+		$response->header( 'Cache-Control', 'no-store' );
+		$response->header( 'X-Robots-Tag', 'noindex' );
+		return $response;
 	}
 
 	private function doShow( string $token ): WP_REST_Response|WP_Error {

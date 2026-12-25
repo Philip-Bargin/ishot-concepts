@@ -5,6 +5,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Admin\View;
 use IShot\Booking\Domain\BookingStatus;
+use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Rest\Format;
@@ -129,13 +130,13 @@ final class CalendarFeed {
 	}
 
 	/**
-	 * Serves the feed body as raw iCalendar instead of a JSON-encoded string.
+	 * Serves the feed, and a client's own file (BookingIcs), as raw iCalendar instead of a JSON-encoded string.
 	 *
 	 * @param bool             $served
 	 * @param WP_REST_Response $result
 	 */
 	public static function serveRaw( $served, $result, WP_REST_Request $request ): bool {
-		if ( $served || '/ishot/v1' . self::ROUTE !== $request->get_route() || 200 !== $result->get_status() || ! is_string( $result->get_data() ) ) {
+		if ( $served || ! in_array( $request->get_route(), array( '/ishot/v1' . self::ROUTE, '/ishot/v1' . BookingIcs::ROUTE ), true ) || 200 !== $result->get_status() || ! is_string( $result->get_data() ) ) {
 			return (bool) $served;
 		}
 		echo $result->get_data(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- iCalendar text, served as text/calendar.
