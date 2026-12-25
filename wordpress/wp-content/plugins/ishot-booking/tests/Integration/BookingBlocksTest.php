@@ -90,9 +90,6 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "/{$module}.js", $tags );
 		$this->assertStringContainsString( Blocks::STORE, $data );
 		$this->assertStringContainsString( 'data-wp-interactive="' . $name . '"', $html );
-		if ( ! in_array( $name, array( 'ishot/booking-flow', 'ishot/manage-booking', 'ishot/my-bookings' ), true ) ) { // Tasks 4, 6 and 7 have their own tests.
-			$this->assertSame( '', trim( wp_strip_all_tags( $html ) ), 'an empty shell says nothing yet' );
-		}
 	}
 
 	/** @dataProvider names */

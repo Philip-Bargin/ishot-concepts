@@ -9,8 +9,8 @@
  * The prototype's Contact (src/pages/Contact.jsx:187-244 at eafae59), in its order (Task 3.3c):
  *  1. title (192-225): section.fo-section.ish-title > div.fo-container.fo-container--content.ish-split.ish-split--top >
  *     a large stack (eyebrow, the page's h1#contact-title, the lead, `ishot/contact-details` contact variant with the
- *     prototype notes, div.ish-social > `ishot/social-links`) beside `ishot/form-shell` (the enquiry form, which sends
- *     nothing until Phase 3e; R-3-9);
+ *     prototype notes, div.ish-social > `ishot/social-links`) beside `ishot/contact-form` (the enquiry form,
+ *     from iShot Booking: without that plugin the block prints nothing and the contact details stay);
  *  2. map (227-239): the section heading without a link (D4), "Find us" / "Monrovia, Liberia" #map-title (the
  *     prototype's `contact.location`, fixed copy), then `ishot/map` from the Studio address (R-3-22; loaded only on request, Q-8);
  *  3. CTA (241): the `cta-band` pattern with "Know your date?" / "Book a session" / "Pick a service, a date and a time
@@ -59,7 +59,7 @@ ob_start();
 <!-- /wp:group --></div>
 <!-- /wp:group -->
 
-<!-- wp:ishot/form-shell /--></div>
+<!-- wp:ishot/contact-form /--></div>
 <!-- /wp:group --></section>
 <!-- /wp:group -->
 

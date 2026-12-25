@@ -363,7 +363,7 @@ final class BookingFlow {
 			. FormMarkup::field( 'b-location', __( 'Shoot location', 'ishot-booking' ), self::input( 'text', 'location' ), false, __( 'Optional. Studio, outdoors, or an address.', 'ishot-booking' ) )
 			. '</div>'
 			. FormMarkup::field( 'b-notes', __( 'Ideas & notes', 'ishot-booking' ), static fn( string $attributes ): string => '<textarea ' . $attributes . ' class="fo-textarea" maxlength="' . FormMarkup::MAX['message'] . '"></textarea>' )
-			. $account . FormMarkup::consent( 'b-consent', self::consentLabel() ) . '</div>';
+			. $account . FormMarkup::consent( 'b-consent', FormMarkup::consentLabel( __( 'I agree to iShot Concept using these details to manage my booking.', 'ishot-booking' ) ) ) . '</div>';
 	}
 
 	/**
@@ -377,14 +377,6 @@ final class BookingFlow {
 	 */
 	private static function input( string $type, string $cap, string $more = '', string $value = '' ): callable {
 		return static fn( string $attributes ): string => '<input ' . $attributes . ' class="fo-input" type="' . $type . '" ' . $more . ' maxlength="' . FormMarkup::MAX[ $cap ] . '" value="' . esc_attr( $value ) . '">';
-	}
-
-	private static function consentLabel(): string {
-		$label   = esc_html__( 'I agree to iShot Concept using these details to manage my booking.', 'ishot-booking' );
-		$privacy = get_privacy_policy_url();
-		// A new tab: this page keeps nothing that was typed.
-		return '' === $privacy ? $label : $label . ' <a href="' . esc_url( $privacy ) . '" target="_blank" rel="noopener">' . esc_html__( 'Privacy notice', 'ishot-booking' )
-			. '<span class="fo-sr"> ' . esc_html__( '(opens in a new tab)', 'ishot-booking' ) . '</span></a>';
 	}
 
 	/** The Confirm step. */

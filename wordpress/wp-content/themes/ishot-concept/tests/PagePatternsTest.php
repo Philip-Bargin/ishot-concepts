@@ -666,7 +666,8 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$by     = static fn( string $name ): array => array_values( array_filter( $blocks, static fn( array $b ): bool => $name === $b['blockName'] ) );
 		$this->assertSame( array( array( 'variant' => 'contact' ) ), array_column( $by( 'ishot/contact-details' ), 'attrs' ), 'Contact.jsx:200-218, the prototype notes (the block defaults)' );
 		$this->assertCount( 1, $by( 'ishot/social-links' ) );
-		$this->assertSame( array( array() ), array_column( $by( 'ishot/form-shell' ), 'attrs' ), 'the enquiry variant (default)' );
+		$this->assertSame( array( array() ), array_column( $by( 'ishot/contact-form' ), 'attrs' ), 'iShot Booking\'s enquiry form' );
+		$this->assertSame( array(), $by( 'ishot/form-shell' ), 'the form that sent nothing' );
 		$this->assertSame( array( array() ), array_column( $by( 'ishot/map' ), 'attrs' ), 'placed from the Studio address' );
 		$this->assertSame( array(), $by( 'core/image' ) );
 	}
@@ -697,7 +698,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array( "Tell us about your moment and we'll shape the right session." ), self::texts( $html, $stack . '/p[@class="lead fo-muted"]' ) );
 		$this->assertSame( array( 'Studio', 'Phone', 'Email' ), self::texts( $html, $stack . '/div[contains(@class,"ish-contact-list")]/div/p[contains(@class,"h5")]' ) );
 		$this->assertSame( 3, $xpath->query( $stack . '/div[contains(@class,"ish-social")]//a | ' . $stack . '/div[contains(@class,"ish-social")]//span[contains(@class,"fo-icon-btn")]' )->length, 'SocialLinks: Instagram, Facebook, WhatsApp' );
-		$this->assertSame( 1, $xpath->query( $split . '/form[contains(@class,"ish-form")][@aria-labelledby="form-title"]' )->length, 'the form beside the stack (Contact.jsx:223)' );
+		$this->assertSame( 1, $xpath->query( $split . '/div[contains(@class,"ish-enquiry")]//form[contains(@class,"ish-form")][@aria-labelledby="form-title"]' )->length, 'the form beside the stack (Contact.jsx:223)' );
 		$this->assertSame( array( 'Find us' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//p[contains(@class,"fo-eyebrow")]' ) );
 		$this->assertSame( array( 'Monrovia, Liberia' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//h2[@id="map-title"]' ) );
 		$this->assertSame( 0, $xpath->query( '//section[@aria-labelledby="map-title"]//p[contains(@class,"ish-measure")]' )->length, 'no lead (Contact.jsx:229)' );
@@ -717,6 +718,22 @@ final class PagePatternsTest extends WP_UnitTestCase {
 			self::buttons( $html )
 		);
 		$this->assertSame( array( "Let's talk" ), self::texts( $html, '//h1' ), 'one h1' );
+	}
+
+	public function test_contact_without_the_form_block_still_shows_the_contact_details(): void {
+		\IShot\Booking\Settings::update(
+			array(
+				'studio_phone'        => '0881405259',
+				'studio_public_email' => 'ishotconcept01@gmail.com',
+				'studio_address'      => 'Monrovia, Liberia',
+			)
+		);
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( 'ishot/contact-form' );
+		unregister_block_type( 'ishot/contact-form' );
+		$html = do_blocks( self::markup( 'contact' ) );
+		register_block_type( $type );
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertSame( array( 'Studio', 'Phone', 'Email' ), self::texts( $html, '//div[contains(@class,"ish-contact-list")]/div/p[contains(@class,"h5")]' ) );
 	}
 
 	public function test_only_administrators_can_unlock_blocks(): void {

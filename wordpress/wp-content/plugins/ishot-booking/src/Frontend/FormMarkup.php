@@ -66,6 +66,18 @@ final class FormMarkup {
 	}
 
 	/**
+	 * The label of a consent check, with a link to the privacy page when the site has one: HTML for consent().
+	 *
+	 * @param string $label Plain text.
+	 */
+	public static function consentLabel( string $label ): string {
+		$privacy = get_privacy_policy_url();
+		// A new tab: this page keeps nothing that was typed.
+		return '' === $privacy ? esc_html( $label ) : esc_html( $label ) . ' <a href="' . esc_url( $privacy ) . '" target="_blank" rel="noopener">' . esc_html__( 'Privacy notice', 'ishot-booking' )
+			. '<span class="fo-sr"> ' . esc_html__( '(opens in a new tab)', 'ishot-booking' ) . '</span></a>';
+	}
+
+	/**
 	 * An optional check, unticked: a choice, so it has no marker and no error line.
 	 *
 	 * @param string $id    The checkbox's id; the help line is `{id}-help`.
@@ -111,6 +123,16 @@ final class FormMarkup {
 		list( $classes, $role, $icon ) = self::ALERTS[ $type ];
 		return '<div' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . ' class="' . $classes . ( '' === $css ? '' : ' ' . esc_attr( $css ) ) . '"'
 			. ( '' === $role ? '' : ' role="' . $role . '"' ) . ( $hidden ? ' hidden' : '' ) . '>' . $icon . $content . '</div>';
+	}
+
+	/**
+	 * The icon of an alert whose box the caller prints itself, for its directives.
+	 *
+	 * @param string $type As for alert().
+	 * @phpstan-param 'danger'|'success'|'info' $type
+	 */
+	public static function icon( string $type ): string {
+		return self::ALERTS[ $type ][2];
 	}
 
 	/**

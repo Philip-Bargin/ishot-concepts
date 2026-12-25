@@ -1,7 +1,6 @@
 /**
  * Editor registration: the form is rendered on the server (render.php), so the editor shows the same markup through
- * ServerSideRender, read-only in the canvas. Its fields are fixed until Phase 3e brings the working form; the enquiry
- * types follow the published services.
+ * ServerSideRender, read-only in the canvas.
  */
 import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps } from '@wordpress/block-editor';

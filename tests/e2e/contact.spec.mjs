@@ -1,8 +1,10 @@
-// Task 3.3c: the Contact page (src/pages/Contact.jsx at eafae59) on the wp-env dev site after `wp ishot-theme setup
-// --user=admin` filled it with the `contact` pattern. The enquiry form is a shell (R-3-9): it sends nothing.
-// - With JavaScript: submit shows the prototype's "not switched on" alert and no request leaves for the submit.
-// - Without JavaScript: the form posts only its marker; the page answers with the same alert and echoes nothing back.
-// - Keyboard order and labels as the prototype; axe with the alert shown.
+// The Contact page (src/pages/Contact.jsx at eafae59) on the wp-env dev site after `wp ishot-theme setup --user=admin`
+// filled it with the `contact` pattern (Task 3.3c), with iShot Booking's enquiry form (Phase 3e Task 8).
+// - One real enquiry reaches Bookings, Enquiries and the studio's inbox (Mailpit) with the right Reply-To. Every other
+//   answer is mocked. What it stores and sends is found by its address and deleted, and so are ALL counters of the contact
+//   form's rate limit on this local site: the caller's address, their key, is not known here.
+// - Without JavaScript the form's place names the ways to reach the studio, and nothing can be sent.
+// - Keyboard order and labels as the prototype; axe and overflow with each result shown, light and Night.
 // - D6: an editor opens the page valid, its sections locked, and edits both contact notes from the "Notes" toolbar
 //   dropdown inside the contentOnly section. Nothing is saved.
 // Named screenshots go to ISHOT_EVIDENCE_DIR when it is set (review evidence), else to the test's output folder.
@@ -11,6 +13,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { onDevSite } from './dev-site.mjs';
 
 const saveShot = (page, testInfo, name) =>
   page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
@@ -20,15 +23,47 @@ const last = (out) => out.split('\n').pop().trim();
 
 const UNSUPPORTED = /doesn.t include support|This block contains unexpected or invalid content|has encountered an error/i;
 const EDITOR = { login: 'e2e-editor-33c', password: 'e2e-editor-33c-pass' };
-const SECRET = 'Jane Nojs-secret-33c';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-/** The alert text the prototype prints (Contact.jsx:43), with the studio email the page itself lists. */
-async function expectedFailure(page) {
-  const email = (await page.locator('main .ish-contact-list a[href^="mailto:"]').textContent())?.trim() ?? '';
-  expect(email, 'the dev studio has an email').not.toBe('');
-  return `Online enquiries aren't switched on yet. Please email us at ${email}.`;
+const MAILPIT = 'http://localhost:8026/api/v1';
+const SENDER = 'e2e-contact@client.test';
+const CLEAR = `global $wpdb; $wpdb->delete( \\IShot\\Booking\\Persistence\\Schema::enquiries(), array( 'email' => '${SENDER}' ) );
+  foreach ( $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE '\\\\_transient\\\\_ishot\\\\_rl\\\\_contact\\\\_%'" ) as $name ) { delete_transient( substr( $name, 11 ) ); }`;
+const stored = (baseURL) => onDevSite(`global $wpdb; return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . \\IShot\\Booking\\Persistence\\Schema::enquiries() . ' WHERE email = %s', '${SENDER}' ), ARRAY_A );`, baseURL);
+
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const wpError = (status, code, data = {}) => json({ code, message: `Text of ${code}.`, data: { status, ...data } }, status);
+const RECEIVED = json({ status: 'received' }, 202);
+
+const form = (page) => page.locator('main form.ish-form');
+const send = (page) => page.getByRole('button', { name: 'Send message' });
+const problem = (page) => page.locator('#f-problem');
+const summary = (page) => page.locator('#f-errors');
+const sent = (page) => page.locator('#f-sent');
+
+/** Opens the page. With `replies` POST /contact answers with them in turn (the last one stays). Gives what was sent. */
+async function open(page, { replies, theme = 'light' } = {}) {
+  const posts = [];
+  await page.addInitScript((choice) => localStorage.setItem('ishot-theme', choice), theme);
+  if (replies) {
+    await page.route('**/ishot/v1/contact', async (route) => {
+      posts.push({ headers: route.request().headers(), key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+      const reply = replies[Math.min(posts.length, replies.length) - 1];
+      return 'function' === typeof reply ? reply(route) : route.fulfill(reply);
+    });
+  }
+  await page.goto('/contact/');
+  await expect(send(page)).toBeEnabled();
+  return posts;
+}
+
+async function fill(page) {
+  await page.getByLabel('Full name').fill('Ada Test');
+  await page.getByLabel('Email address').fill(SENDER);
+  await page.getByLabel('Enquiry type').selectOption('General question');
+  await page.locator('#f-message').fill('Do you photograph\nnaming ceremonies?');
+  await page.locator('#f-consent').check();
 }
 
 test('the front end prints the prototype sections in order with one h1, the form beside the details and the map', async ({ page }, testInfo) => {
@@ -41,77 +76,230 @@ test('the front end prints the prototype sections in order with one h1, the form
   expect(order).toEqual(['section.ish-title[contact-title]', 'section[map-title]', 'section[cta-title]']);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('main h1')).toHaveText("Let's talk");
-  await expect(page.locator('main .ish-split--top > form.ish-form h2#form-title')).toHaveText('Send an enquiry');
+  await expect(page.locator('main .ish-split--top > .ish-enquiry form.ish-form h2#form-title')).toHaveText('Send an enquiry');
   await expect(page.locator('main .ish-split--top .ish-social .fo-icon-btn')).toHaveCount(3);
   await expect(page.locator('main section[aria-labelledby="map-title"] .fo-img.ish-r-wide')).toHaveAttribute('data-ishot-map-title', /^Map of /);
-  await expect(page.locator('main form.ish-form [role="alert"]')).toHaveCount(0);
+  await expect(page.locator('main form.ish-form').getByRole('alert')).toHaveCount(0);
   await saveShot(page, testInfo, 'contact-front-end-1440.png');
 });
 
-test('with JavaScript, submit shows the alert and sends no request', async ({ page }, testInfo) => {
-  await page.goto('/contact/');
-  await page.waitForLoadState('networkidle');
-  const origin = new URL(page.url()).origin;
-  const failure = await expectedFailure(page);
-  await page.locator('#f-name').fill(SECRET);
-  await page.locator('#f-email').fill('jane@example.test');
+test.describe('a real enquiry', () => {
+  const clear = async (baseURL) => {
+    onDevSite(`${CLEAR} return true;`, baseURL);
+    await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`reply-to:${SENDER}`)}`, { method: 'DELETE' }).catch(() => {});
+  };
+  test.beforeAll(({ baseURL }) => clear(baseURL));
+  test.afterAll(({ baseURL }) => clear(baseURL));
 
-  const requests = [];
-  page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), nav: r.isNavigationRequest(), main: r.frame() === page.mainFrame() }));
-  const before = page.url();
-  await page.getByRole('button', { name: 'Send message' }).click();
-  const alert = page.locator('main form.ish-form > div.fo-alert.fo-alert--danger[role="alert"]');
-  await expect(alert).toHaveCount(1);
-  await expect(alert.locator('p')).toHaveText(failure);
-  await expect(alert.locator('svg.lucide-circle-alert')).toHaveCount(1);
-  await expect(page.locator('main form.ish-form > .ish-actions')).toHaveCount(1);
-  expect(await alert.evaluate((el) => el.nextElementSibling?.classList.contains('ish-actions')), 'where the prototype prints `failure`').toBe(true);
-  await page.waitForTimeout(750);
-  expect(page.url()).toBe(before);
-  expect(requests.filter((r) => r.method !== 'GET' || (r.nav && r.main)), 'no submit or navigation').toEqual([]);
-  expect(requests.filter((r) => r.main && !r.url.startsWith(origin)), 'nothing leaves the origin from the page').toEqual([]);
-  expect(requests.filter((r) => /web3forms/i.test(r.url))).toEqual([]);
+  test('it is stored, reaches the studio with the sender as Reply-To, and shows in wp-admin', async ({ page, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await open(page);
+    await fill(page);
+    await page.getByLabel('Phone number').fill('0880000000');
+    await page.locator('#f-date').fill('2030-05-04');
+    await send(page).click();
+    await expect(sent(page)).toBeFocused();
+    await expect(sent(page)).toContainText('Message sent.');
+    await expect(form(page)).toBeHidden();
+    await saveShot(page, testInfo, 'contact-sent-1440.png');
 
-  // A second submit keeps the one alert (the prototype sets the same message again).
-  await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.locator('main form.ish-form [role="alert"]')).toHaveCount(1);
-  await saveShot(page, testInfo, 'contact-submit-js-alert-1440.png');
+    const rows = stored(baseURL);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'Ada Test', phone: '0880000000', enquiry_type: 'General question', preferred_date: '2030-05-04', message: 'Do you photograph\nnaming ceremonies?' });
+    onDevSite('\\IShot\\Booking\\Contact\\Enquiries::run(); return true;', baseURL); // Else the site's own queue does, in its time.
+    const search = async () => (await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`reply-to:${SENDER}`)}`)).json()).messages;
+    await expect.poll(async () => (await search()).length).toBe(1);
+    const mail = await (await fetch(`${MAILPIT}/message/${(await search())[0].ID}`)).json();
+    expect(mail.ReplyTo.map((to) => to.Address)).toEqual([SENDER]);
+    expect(mail.Text).toContain('naming ceremonies?');
 
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), 'axe with the alert shown').toEqual([]);
+    await page.goto('/wp-login.php');
+    await page.fill('#user_login', 'admin');
+    await page.fill('#user_pass', 'password');
+    await page.click('#wp-submit');
+    await page.waitForURL(/wp-admin/);
+    await page.goto('/wp-admin/admin.php?page=ishot-enquiries');
+    await expect(page.locator('#wpbody-content')).toContainText(SENDER);
+  });
 });
 
-// Fix round 1 (review 3.3c r0, I-1): the form posts to `#form-alert`, so the reply opens at the alert, in view at both
-// widths (before, it reloaded at the top of the page with the alert below the fold).
+test('"Send another message" gives an empty form, and the next message a key of its own', async ({ page }) => {
+  const posts = await open(page, { replies: [RECEIVED] });
+  await fill(page);
+  await send(page).click();
+  await page.getByRole('button', { name: 'Send another message' }).click();
+  await expect(page.locator('#f-name')).toBeFocused();
+  await expect(sent(page)).toBeHidden();
+  for (const id of ['name', 'email', 'enquiry', 'message']) await expect(page.locator(`#f-${id}`)).toHaveValue('');
+  await expect(page.locator('#f-consent')).not.toBeChecked();
+  await expect(form(page).locator('[aria-invalid]')).toHaveCount(0);
+  await fill(page);
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+  expect(posts).toHaveLength(2);
+  expect(posts[0].key).toMatch(/^[\w-]{16,}$/);
+  expect(posts[1].key).not.toBe(posts[0].key);
+  expect(posts[0].body).toEqual({ name: 'Ada Test', email: SENDER, phone: '', enquiry: 'General question', date: '', message: 'Do you photograph\nnaming ceremonies?', consent: true, website: '' });
+});
+
+test('an empty form is not sent: each error is named, linked and taken away once it is put right', async ({ page }) => {
+  const posts = await open(page, { replies: [RECEIVED] });
+  await send(page).click();
+  await expect(summary(page)).toBeFocused();
+  await expect(summary(page).locator('strong')).toHaveText('There are 5 problems to fix.');
+  await expect(summary(page).locator('li:visible')).toHaveText(['Full name: Enter your name.', 'Email address: Enter your email address.', 'Enquiry type: Choose what your enquiry is about.', 'Message: Write at least 10 characters.', 'Consent: Tick the box so we can reply to you.']);
+  await summary(page).getByRole('link', { name: /^Message/ }).click();
+  await expect(page.locator('#f-message')).toBeFocused();
+  await expect(page.locator('#f-message')).toHaveAccessibleDescription('Write at least 10 characters.');
+  await page.locator('#f-message').fill('Long enough now');
+  await expect(page.locator('#f-message')).not.toHaveAttribute('aria-invalid');
+  await expect(page.locator('#f-message-error')).toBeHidden();
+  expect(posts).toHaveLength(0);
+});
+
+test('a day gone by and half a date are named; the date can be left empty', async ({ page }) => {
+  const posts = await open(page, { replies: [RECEIVED] });
+  await fill(page);
+  await page.locator('#f-date').fill('2020-01-01');
+  await send(page).click();
+  await expect(summary(page).locator('li:visible')).toHaveText(['Preferred date: Choose today or a later day.']);
+  await page.locator('#f-date').fill('');
+  await page.locator('#f-date').focus();
+  await page.keyboard.type('05');
+  await send(page).click();
+  await expect(summary(page).locator('li:visible')).toHaveText(['Preferred date: Enter a full date, or leave it empty.']);
+  expect(posts).toHaveLength(0);
+  await page.locator('#f-date').fill('2030-01-01');
+  await page.locator('#f-date').fill('');
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+});
+
+test('fields the server refuses are shown in the form', async ({ page }) => {
+  await open(page, { replies: [wpError(400, 'rest_invalid_param', { params: { email: 'x', date: 'x' } })] });
+  await fill(page);
+  await send(page).click();
+  await expect(summary(page)).toBeFocused();
+  await expect(summary(page).locator('li:visible')).toHaveText(['Email address: Enter an email address like name@example.com.', 'Preferred date: Choose today or a later day.']);
+  await expect(page.locator('#f-email')).toHaveAttribute('aria-invalid', 'true');
+});
+
+const ANSWERS = {
+  limited: [wpError(429, 'ishot_rate_limited'), 'Too many messages.', true],
+  notSaved: [wpError(503, 'ishot_not_saved'), 'We could not save your message.', true],
+  proxy: [{ status: 503, contentType: 'text/html', body: '<h1>Down</h1>' }, "We couldn't confirm that your message arrived.", true],
+  lost: [(route) => route.abort(), "We couldn't confirm that your message arrived.", true],
+  reused: [wpError(409, 'ishot_key_reused'), 'This message was not sent,', false],
+  invalid: [wpError(400, 'rest_invalid_param', { params: { phone: 'x' } }), 'Your message was not accepted.', true],
+  refused: [wpError(403, 'rest_forbidden'), "We couldn't send your message.", true],
+};
+for (const [name, [reply, text, sameKey]] of Object.entries(ANSWERS)) {
+  test(`not received (${name}): the reason and the studio's email, the text stays, and the next press ${sameKey ? 'keeps' : 'changes'} the key`, async ({ page }) => {
+    const posts = await open(page, { replies: [reply, RECEIVED] });
+    await fill(page);
+    await send(page).click();
+    await expect(problem(page)).toBeFocused();
+    await expect(problem(page)).toContainText(text);
+    const email = (await page.locator('main .ish-contact-list a[href^="mailto:"]').textContent())?.trim();
+    await expect(problem(page)).toContainText(`Or email us at ${email}.`);
+    await expect(sent(page)).toBeHidden();
+    await expect(page.locator('#f-message')).toHaveValue('Do you photograph\nnaming ceremonies?');
+    expect(posts, 'nothing is sent again by itself').toHaveLength(1);
+    await send(page).click();
+    await expect(sent(page)).toBeFocused();
+    expect(posts[1].key === posts[0].key).toBe(sameKey);
+  });
+}
+
+test('a changed message gets a new key', async ({ page }) => {
+  const posts = await open(page, { replies: [wpError(503, 'ishot_not_saved'), RECEIVED] });
+  await fill(page);
+  await send(page).click();
+  await expect(problem(page)).toBeFocused();
+  await page.locator('#f-message').fill('Another question altogether');
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+  expect(posts[1].key).not.toBe(posts[0].key);
+});
+
+test('a double press sends once, the button says it is busy, and no nonce or address is given away', async ({ page }) => {
+  let release;
+  const held = new Promise((done) => (release = done));
+  const posts = await open(page, { replies: [async (route) => { await held; await route.fulfill(RECEIVED); }] });
+  await fill(page);
+  await send(page).dblclick();
+  await expect(send(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Sending your message…' })).toHaveCount(1);
+  await page.locator('#f-name').press('Enter');
+  release();
+  await expect(sent(page)).toBeFocused();
+  expect(posts).toHaveLength(1);
+  expect(posts[0].headers['x-wp-nonce']).toBeUndefined();
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('what a bot puts in the hidden field is sent along, for the server to drop', async ({ page }) => {
+  const posts = await open(page, { replies: [RECEIVED] });
+  await fill(page);
+  await page.locator('#f-website').evaluate((el) => (el.value = 'https://spam.example'));
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+  expect(posts[0].body.website).toBe('https://spam.example');
+});
+
 for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 }]) {
-test(`without JavaScript (${viewport.width}px), the form posts only its marker and the page answers with the alert in view, echoing nothing`, async ({ browser, baseURL }, testInfo) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport });
-  try {
-    const page = await context.newPage();
-    await page.goto('/contact/');
-    const failure = await expectedFailure(page);
-    await page.locator('#f-name').fill(SECRET);
-    await page.locator('#f-email').fill('jane.nojs@example.test');
-    await page.locator('#f-message').fill(`${SECRET} message`);
-    await page.locator('#f-consent').check();
-    const posted = page.waitForRequest((r) => r.method() === 'POST' && r.isNavigationRequest());
-    await page.getByRole('button', { name: 'Send message' }).click();
-    const request = await posted;
-    expect(request.postData(), 'the personal fields have no name: only the marker is sent').toBe('ishot_form_shell=enquiry');
-    const response = await request.response();
-    expect(response?.status()).toBe(200);
-    await page.waitForLoadState('load');
-    await expect(page.locator('main form.ish-form > div.fo-alert--danger[role="alert"] p')).toHaveText(failure);
-    expect(await page.content()).not.toContain('Nojs-secret');
-    expect(await page.content()).not.toContain('jane.nojs@example.test');
-    await expect(page.locator('#f-name')).toHaveValue('');
-    expect(new URL(page.url()).hash).toBe('#form-alert');
-    await expect(page.locator('#form-alert')).toBeInViewport({ ratio: 1 });
-    await saveShot(page, testInfo, `contact-submit-nojs-alert-${viewport.width}.png`);
-  } finally {
-    await context.close();
-  }
+  test(`without JavaScript (${viewport.width}px) the form's place names the ways to reach the studio`, async ({ browser, baseURL }, testInfo) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport });
+    try {
+      const page = await context.newPage();
+      await page.goto('/contact/');
+      const box = page.locator('.ish-enquiry noscript .fo-alert');
+      await expect(box.locator('p')).toHaveText('This form needs JavaScript. To reach us without it:');
+      for (const scheme of ['tel:', 'https://wa.me/', 'mailto:']) await expect(box.locator(`a[href^="${scheme}"]`)).toBeVisible();
+      for (const hidden of ['.ish-enquiry__wait', '#f-name', '.ish-enquiry button[type="submit"]', '#f-sent']) await expect(page.locator(hidden)).toBeHidden();
+      await saveShot(page, testInfo, `contact-nojs-${viewport.width}.png`);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('when the script is blocked, the page says how to reach the studio and nothing can be sent', async ({ page }) => {
+  await page.route(/\/contact-form\/view\.js/, (route) => route.abort());
+  await page.goto('/contact/');
+  await expect(page.locator('.ish-enquiry__wait')).toContainText('This form needs JavaScript.');
+  await page.locator('#f-name').fill('Ada');
+  await page.locator('#f-name').press('Enter');
+  await expect(page).toHaveURL(/\/contact\/$/);
+  await expect(page.locator('#f-name')).toHaveValue('Ada');
 });
+
+const SCREENS = {
+  form: null,
+  errors: null,
+  problem: wpError(503, 'ishot_not_saved'),
+  sent: RECEIVED,
+};
+for (const theme of ['light', 'dark']) {
+  test(`axe and overflow, ${theme}`, async ({ browser, baseURL }) => {
+    test.setTimeout(120_000);
+    for (const [name, reply] of Object.entries(SCREENS)) {
+      const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await open(page, { replies: [reply ?? RECEIVED], theme });
+      if (reply) await fill(page);
+      if ('form' !== name) await send(page).click();
+      if ('form' !== name) await expect({ errors: summary(page), problem: problem(page), sent: sent(page) }[name]).toBeFocused();
+      for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
+        if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: path.join(process.env.ISHOT_EVIDENCE_DIR, `contact-${name}-${theme}-${width}.png`) });
+      }
+      await context.close();
+    }
+  });
 }
 
 // Q-8 (owner decision 2026-12-21): nothing is requested from Google before "Show map". Google itself is stubbed.
@@ -166,7 +354,7 @@ test('without JavaScript, Show map is a link to Google Maps and nothing is loade
 });
 
 test('the fields are labelled as the prototype and Tab moves through them in order, skipping the honeypot', async ({ page }) => {
-  await page.goto('/contact/');
+  await open(page);
   const labelled = [
     ['textbox', 'Full name', 'f-name'],
     ['textbox', 'Email address', 'f-email'],
@@ -175,15 +363,14 @@ test('the fields are labelled as the prototype and Tab moves through them in ord
     ['textbox', 'Message', 'f-message'],
     ['checkbox', 'I agree to iShot Concept using these details to reply to my enquiry.', 'f-consent'],
   ];
-  const form = page.locator('main form.ish-form');
   for (const [role, name, id] of labelled) {
-    await expect(form.getByRole(role, { name, exact: true }), name).toHaveAttribute('id', id);
+    await expect(form(page).getByRole(role, { name, exact: true }), name).toHaveAttribute('id', id);
   }
   await expect(page.locator('#f-date')).toHaveAccessibleName('Preferred date');
   await expect(page.locator('#f-phone')).toHaveAccessibleDescription('Optional. We may call or WhatsApp you.');
   await expect(page.locator('#f-date')).toHaveAccessibleDescription("Optional. We'll confirm availability.");
-  await expect(form.getByRole('combobox', { name: 'Enquiry type' }).locator('option').first()).toHaveText('Choose one');
-  await expect(form.getByRole('combobox', { name: 'Enquiry type' }).locator('option').last()).toHaveText('General question');
+  await expect(form(page).getByRole('combobox', { name: 'Enquiry type' }).locator('option').first()).toHaveText('Choose one');
+  await expect(form(page).getByRole('combobox', { name: 'Enquiry type' }).locator('option').last()).toHaveText('General question');
 
   await page.locator('#f-name').focus();
   const order = ['f-name'];
@@ -229,7 +416,7 @@ test.describe('editor', () => {
     const block = canvas.locator('[data-type="ishot/contact-details"]');
     const list = block.locator('.ish-contact-list');
     await expect(list).toBeVisible({ timeout: 30000 });
-    await expect(canvas.locator('[data-type="ishot/form-shell"] form.ish-form')).toBeVisible({ timeout: 30000 });
+    await expect(canvas.locator('[data-type="ishot/contact-form"] .components-placeholder')).toBeVisible({ timeout: 30000 });
 
     const state = await page.evaluate(() => {
       const be = window.wp.data.select('core/block-editor');

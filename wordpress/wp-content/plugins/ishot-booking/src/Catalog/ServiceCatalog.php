@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Catalog;
 
+use IShot\Booking\Content\ContentTypes;
+use IShot\Booking\Content\Fields;
 use WP_Post;
 
 /**
@@ -63,6 +65,36 @@ final class ServiceCatalog {
 		}
 		$service = self::fromPost( $post );
 		return $service->bookable ? $service : null;
+	}
+
+	/**
+	 * The names of the services the site shows, bookable online or not, as ishot-blocks' Services::published() lists them:
+	 * without untitled and password-protected ones, and without placeholder copy where the site may not show it.
+	 *
+	 * @return list<string> Plain texts.
+	 */
+	public static function publishedTitles(): array {
+		$posts  = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'has_password'   => false,
+				'no_found_rows'  => true,
+				'orderby'        => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+			)
+		);
+		$titles = array();
+		foreach ( $posts as $post ) {
+			$title = trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $post->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+			if ( '' !== $title && ( Fields::PLACEHOLDER !== get_post_meta( $post->ID, 'content_status', true ) || ContentTypes::placeholdersAllowed() ) ) {
+				$titles[] = $title;
+			}
+		}
+		return $titles;
 	}
 
 	/** @return Service[] Published bookable services in menu order. */

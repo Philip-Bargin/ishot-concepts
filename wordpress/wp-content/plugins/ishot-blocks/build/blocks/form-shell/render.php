@@ -1,7 +1,6 @@
 <?php
 /**
- * Form shell (R-3-9): the Contact page's or the newsletter's form at rest; a no-JS submit (its marker only) prints the
- * "not switched on" alert or status. Nothing else of the request is read, stored or printed.
+ * Form shell (R-3-9): the newsletter's form at rest; a no-JS submit (its marker only) prints the status. Nothing else of the request is read, stored or printed.
  *
  * @package IShot\Blocks
  *

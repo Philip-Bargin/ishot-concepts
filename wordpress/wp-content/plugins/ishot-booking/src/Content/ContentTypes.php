@@ -182,8 +182,7 @@ final class ContentTypes {
 		if ( null === $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( ServiceCatalog::POST_TYPE, self::PROJECT, self::TESTIMONIAL ), true ) ) {
 			return;
 		}
-		$allowed = (bool) apply_filters( 'ishot_booking_allow_placeholder_publish', self::placeholderPublishAllowedOn( wp_get_environment_type() ) );
-		if ( ! $allowed && Fields::PLACEHOLDER === get_post_meta( $post->ID, 'content_status', true ) ) {
+		if ( ! self::placeholdersAllowed() && Fields::PLACEHOLDER === get_post_meta( $post->ID, 'content_status', true ) ) {
 			wp_update_post(
 				array(
 					'ID'          => $post->ID,
@@ -191,6 +190,11 @@ final class ContentTypes {
 				)
 			);
 		}
+	}
+
+	/** Whether this site may show placeholder copy. */
+	public static function placeholdersAllowed(): bool {
+		return (bool) apply_filters( 'ishot_booking_allow_placeholder_publish', self::placeholderPublishAllowedOn( wp_get_environment_type() ) );
 	}
 
 	public static function placeholderPublishAllowedOn( string $environment ): bool {
