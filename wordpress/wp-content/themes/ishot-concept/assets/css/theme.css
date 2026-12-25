@@ -213,6 +213,11 @@ body { margin: 0; }
    would otherwise beat [hidden], as for the marquee toggle above. */
 .ish-social > .fo-icon-btn[hidden] { display: none; }
 
+/* The booking forms' error lines, error summary and alerts (ishot-booking, Frontend\FormMarkup) are printed hidden until
+   there is something to say; bundle.css `.fo-error { display: flex }` and `.fo-alert { display: flex }` would otherwise
+   beat [hidden] and show an error icon under every field. */
+.fo-error[hidden], .fo-alert[hidden] { display: none; }
+
 /* Action rows (Task 2.3a): a Buttons block in `.ish-actions` (the recent-work heading's bound Instagram button,
    Home.jsx:127-135) generates no box, nor does its button wrapper, so the link is an .ish-actions flex item beside the
    paragraph links, as in the prototype (the `.ish-actions > p` rule above; Task 2.1c concern 1: the Buttons wrapper's

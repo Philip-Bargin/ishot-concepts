@@ -1,12 +1,14 @@
 // Phase 3e Task 2: blocks/shared/format.js prints the studio's date and time as written in the string, whatever the
 // visitor's own zone, in the prototype's words (src/prototype/bookingMock.js).
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as mock from '../../src/prototype/bookingMock.js';
-import { dateLong, duration, money, range, time } from '../../wordpress/wp-content/plugins/ishot-booking/blocks/shared/format.js';
+import { dateLong, duration, money, range, setFormat, time } from '../../wordpress/wp-content/plugins/ishot-booking/blocks/shared/format.js';
 
 const module_ = new URL('../../wordpress/wp-content/plugins/ishot-booking/blocks/shared/format.js', import.meta.url).href;
+
+afterEach(() => setFormat({}));
 
 test('the same text in Auckland, Los Angeles and Monrovia', () => {
   const code = `
@@ -49,6 +51,36 @@ test('money: code and two decimals, as in the emails', () => {
 });
 
 test('money: a missing or zero amount is never shown, nor an amount without its currency', () => {
-  for (const v of [null, undefined, '', ' ', 0, '0', '0.00', NaN, 'x', false, [], -5]) assert.equal(money(v, 'USD'), '', JSON.stringify(v));
+  for (const v of [null, undefined, '', ' ', 0, '0', '0.00', 0.004, '0.0049', NaN, 'x', false, [], -5]) assert.equal(money(v, 'USD'), '', JSON.stringify(v));
   for (const c of [null, undefined, '']) assert.equal(money(50, c), '');
+});
+
+const UNITS = { hour: '%s Std.', hours: '%s Stdn.', minutes: '%s Min.' };
+
+test('setFormat: dates in the site\'s language, units as translated by PHP', () => {
+  setFormat({ locale: 'de-DE', units: UNITS });
+  assert.equal(dateLong('2026-12-14T23:30:00+00:00'), 'Montag, 14. Dezember 2026');
+  assert.deepEqual([45, 60, 150].map(duration), ['45 Min.', '1 Std.', '2 Stdn. 30 Min.']);
+  setFormat({ locale: 'fr-FR' });
+  assert.equal(dateLong('2026-12-14'), 'lundi 14 décembre 2026');
+  assert.equal(duration(150), '2 hrs 30 min', 'units nobody translated stay English');
+});
+
+test('every English site reads as before, whatever its country', () => {
+  for (const locale of ['en', 'en-US', 'en-GB', 'en-AU', undefined]) {
+    setFormat({ locale });
+    assert.equal(dateLong('2026-12-14'), 'Monday 14 December 2026', String(locale));
+  }
+});
+
+test('the calendar and digits are the emails\', whatever the language; an odd locale falls back', () => {
+  setFormat({ locale: 'fa-IR' });
+  assert.match(dateLong('2026-12-14'), /2026/);
+  setFormat({ locale: 'ar-EG' });
+  assert.match(dateLong('2026-12-14'), /14.*2026/);
+  // WordPress locales that are not valid language tags: the language alone, then English.
+  setFormat({ locale: 'pt-PT-ao90' });
+  assert.match(dateLong('2026-12-14'), /dezembro/);
+  setFormat({ locale: '!' });
+  assert.equal(dateLong('2026-12-14'), 'Monday 14 December 2026');
 });

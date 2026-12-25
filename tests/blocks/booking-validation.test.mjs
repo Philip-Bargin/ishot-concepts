@@ -39,3 +39,7 @@ test('translated messages from the page replace the English ones', () => {
   const errors = validate({ name: '', email: 'x', message: '' }, ['name', 'email', 'message'], { name: 'Nom ?', email_format: 'Adresse ?' });
   assert.deepEqual(errors, { name: 'Nom ?', email: 'Adresse ?', message: 'Write at least 10 characters.' });
 });
+
+test('a field without a rule is skipped', () => {
+  assert.deepEqual(validate({ phone: '', name: '' }, ['phone', 'location', 'constructor', 'name']), { name: 'Enter your name.' });
+});

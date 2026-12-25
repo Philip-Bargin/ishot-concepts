@@ -5,7 +5,7 @@
  * guaranteed:
  *
  *   ok         2xx with a JSON object or list
- *   invalid    400: field errors in `data.params`
+ *   invalid    400: field errors in `fields`, else `message` says why
  *   signin     401
  *   forbidden  403: this account may not
  *   reload     403 rest_cookie_invalid_nonce: the page is out of date, the account is fine
@@ -18,8 +18,13 @@
  *   busy       503 ishot_busy: this request changed nothing
  *   unknown    everything else: it may or may not be saved
  *
- * `unknown` includes no answer, a timeout, a redirect, any body that is not JSON (an HTML 403 or 503 of a host or
- * proxy), rest_no_route (REST blocked by a plugin: the booking is not gone), and two answers of the plugin itself:
+ * A 400, 401, 403, 422 or 429 counts only with a code of WordPress (rest_*) or of the plugin (ishot_*): anything else
+ * comes from another program, a security plugin say, and is `unknown`. Core uses rest_* codes for other refusals too,
+ * so say "not a client account" only for `code` rest_forbidden.
+ *
+ * `unknown` also includes no answer, a timeout, the caller's own abort, a redirect, any body that is not JSON (an HTML
+ * 403 or 503 of a host or proxy), rest_no_route (REST blocked by a plugin: the booking is not gone), and two answers
+ * of the plugin itself:
  *   - 503 ishot_unconfirmed: a booking or a change was saved, or may have been. After POST /bookings send the same
  *     key again; after a PATCH load the booking again.
  *   - 503 ishot_not_saved (contact): the contract promises only that sending again with the same key is safe. The
@@ -33,7 +38,10 @@
  * @property {number}      status       The HTTP status; 0 when there was no answer.
  * @property {string}      code         The error's code; '' when there is none.
  * @property {*}           data         The answer's body when `ok`; otherwise the error's `data`, or null.
- * @property {string}      message      The server's sentence for the visitor; '' when `ok` or when it is not ours to show.
+ * @property {Object<string, string>} fields The server's text per field; {} when it named none. Core's texts are
+ *                                      technical English: prefer the form's own message for the field.
+ * @property {string}      message      The server's sentence for the visitor; '' when `ok`, when it is not ours to show, or
+ *                                      when it only lists parameter names (core's 400): then show a general one.
  * @property {string[]}    alternatives ISO times in studio time; empty except for `conflict`.
  * @property {number|null} retryAfter   Seconds to wait, when the server said so (also for `unknown`).
  * @property {number|null} total        X-WP-Total of a list.
@@ -66,21 +74,23 @@ const BY_CODE = {
 	'503 ishot_busy': 'busy',
 };
 
+const OURS = /^(rest|ishot)_/;
+
 function errorKind( status, code ) {
 	if ( 404 === status && code.startsWith( 'ishot_' ) ) {
 		return 'gone';
 	}
-	return BY_CODE[ `${ status } ${ code }` ] ?? BY_STATUS[ status ] ?? 'unknown';
+	return BY_CODE[ `${ status } ${ code }` ] ?? ( OURS.test( code ) ? BY_STATUS[ status ] : undefined ) ?? 'unknown';
 }
 
 function count( value ) {
 	return /^\d+$/.test( value ?? '' ) ? Number( value ) : null;
 }
 
-/** Retry-After is a number of seconds or a date. */
-function seconds( header ) {
-	const date = Date.parse( header ?? '' );
-	return count( header ) ?? ( Number.isNaN( date ) ? null : Math.max( 0, Math.ceil( ( date - Date.now() ) / 1000 ) ) );
+/** `params` of a 400: field => text. Core sends a list of names for missing ones; that and anything else is {}. */
+function fieldErrors( params ) {
+	const entries = params && 'object' === typeof params && ! Array.isArray( params ) ? Object.entries( params ) : [];
+	return Object.fromEntries( entries.filter( ( [ , text ] ) => 'string' === typeof text ) );
 }
 
 function parse( text ) {
@@ -98,9 +108,10 @@ function outcome( response, text ) {
 		status,
 		code: '',
 		data: null,
+		fields: {},
 		message: '',
 		alternatives: [],
-		retryAfter: seconds( headers.get( 'Retry-After' ) ),
+		retryAfter: count( headers.get( 'Retry-After' ) ),
 		total: count( headers.get( 'X-WP-Total' ) ),
 		totalPages: count( headers.get( 'X-WP-TotalPages' ) ),
 	};
@@ -117,15 +128,17 @@ function outcome( response, text ) {
 	const kind = errorKind( status, body.code );
 	const data = body.data ?? null;
 	// A sentence of another program ("There has been a critical error…") says nothing about the booking.
-	const ours = 'unknown' !== kind || body.code.startsWith( 'ishot_' );
+	// With `params` it is core's "Invalid parameter(s): email".
+	const show = ( 'unknown' !== kind || body.code.startsWith( 'ishot_' ) ) && ! data?.params;
 	return {
 		...base,
 		kind,
 		code: body.code,
 		data,
-		message: ours && 'string' === typeof body.message ? body.message : '',
+		fields: fieldErrors( data?.params ),
+		message: show && 'string' === typeof body.message ? body.message : '',
 		alternatives: 'conflict' === kind && Array.isArray( data?.alternatives ) ? data.alternatives : [],
-		retryAfter: Number.isFinite( data?.retry_after ) ? data.retry_after : base.retryAfter,
+		retryAfter: Number.isInteger( data?.retry_after ) && data.retry_after >= 0 ? data.retry_after : base.retryAfter,
 	};
 }
 
@@ -137,11 +150,23 @@ function outcome( response, text ) {
  * @param {Object} [options.headers]   Idempotency-Key, X-Ishot-Manage-Token.
  * @param {string} [options.nonce]     Signed-in clients: the page's `nonce`.
  * @param {number} [options.timeoutMs] For the whole answer, body included.
+ * @param {AbortSignal} [options.signal] Gives the request up. A change may have been saved all the same.
  * @return {Promise<Outcome>} Never rejects.
  */
-export async function request( path, { method = 'GET', body, headers = {}, nonce, timeoutMs = 20000 } = {} ) {
+export async function request( path, options ) {
+	try {
+		return await send( path, options ?? {} );
+	} catch {
+		return outcome( { status: 0, headers: new Headers(), ok: false }, '' );
+	}
+}
+
+async function send( path, { method = 'GET', body, headers = {}, nonce, timeoutMs = 20000, signal } ) {
+	signal?.throwIfAborted();
 	const controller = new AbortController();
-	const timer = setTimeout( () => controller.abort(), timeoutMs );
+	const abort = () => controller.abort();
+	const timer = setTimeout( abort, timeoutMs );
+	signal?.addEventListener( 'abort', abort );
 	try {
 		const response = await fetch( address( path ), {
 			method,
@@ -159,10 +184,9 @@ export async function request( path, { method = 'GET', body, headers = {}, nonce
 			signal: controller.signal,
 		} );
 		return outcome( response, await response.text() );
-	} catch {
-		return outcome( { status: 0, headers: new Headers(), ok: false }, '' );
 	} finally {
 		clearTimeout( timer );
+		signal?.removeEventListener( 'abort', abort );
 	}
 }
 

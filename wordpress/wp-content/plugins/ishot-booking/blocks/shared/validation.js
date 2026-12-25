@@ -35,14 +35,14 @@ const rules = {
 
 /**
  * @param {Object<string, *>}      values
- * @param {string[]}               fields     Which to check: name, email, enquiry, consent, message.
+ * @param {string[]}               fields     Which to check: name, email, enquiry, consent, message. Others have no rule and are skipped.
  * @param {Object<string, string>} [messages] Translated texts.
  * @return {Record<string, string>} One message per field with a problem.
  */
 export function validate( values, fields, messages = {} ) {
 	const errors = {};
 	for ( const field of fields ) {
-		const key = rules[ field ]( values[ field ] );
+		const key = Object.hasOwn( rules, field ) ? rules[ field ]( values[ field ] ) : '';
 		if ( key ) {
 			errors[ field ] = messages[ key ] || MESSAGES[ key ];
 		}

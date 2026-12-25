@@ -87,6 +87,28 @@ test('invalid: the field errors are in data.params', async () => {
   assert.deepEqual(o.data.params, { email: 'Invalid parameter.' });
 });
 
+test('fields: always a map, empty unless the server named fields with a text', async () => {
+  const fields = async (code, data) => (await ask(wpError(400, code, data))).fields;
+  assert.deepEqual(await fields('rest_invalid_param', { params: { email: 'Invalid email address.' } }), { email: 'Invalid email address.' });
+  assert.deepEqual(await fields('rest_missing_callback_param', { params: ['name', 'email'] }), {}, 'a list of names');
+  assert.deepEqual(await fields('rest_invalid_param', {}), {}, 'the plugin\'s own 400');
+  for (const params of [null, 'email', [], { email: { a: 1 } }]) assert.deepEqual(await fields('rest_invalid_param', { params }), {}, JSON.stringify(params));
+  for (const answer of [json(200, {}), html(503), wpError(409, 'ishot_stale')]) assert.deepEqual((await ask(answer)).fields, {});
+});
+
+test('core\'s technical "Invalid parameter(s)" text is not a message; the plugin\'s own 400 sentence is', async () => {
+  assert.equal((await ask(wpError(400, 'rest_invalid_param', { params: { email: 'x' } }))).message, '');
+  assert.equal((await ask(wpError(400, 'rest_missing_callback_param', { params: ['name'] }))).message, '');
+  assert.equal((await ask(wpError(400, 'rest_invalid_param'))).message, 'Text of rest_invalid_param.');
+});
+
+test('a 400, 401, 403, 422 or 429 of another program is unknown, and its text is not shown', async () => {
+  for (const status of [400, 401, 403, 422, 429]) {
+    const o = await ask(wpError(status, 'security_plugin_blocked'));
+    assert.deepEqual([o.kind, o.code, o.message], ['unknown', 'security_plugin_blocked', ''], String(status));
+  }
+});
+
 test('conflict: the alternatives, and an empty list when the server has none', async () => {
   const times = ['2026-12-14T10:00:00+00:00', '2026-12-14T11:00:00+00:00'];
   assert.deepEqual((await ask(wpError(409, 'ishot_slot_taken', { alternatives: times }))).alternatives, times);
@@ -131,16 +153,15 @@ test('a code is only believed with its own status', async () => {
   assert.equal((await ask(wpError(503, 'ishot_slot_taken'))).kind, 'unknown');
 });
 
-test('retryAfter: from the body, else the header in seconds or as a date, else null; unknown keeps it', async () => {
+test('retryAfter: from the body, else the header, in whole seconds, else null; unknown keeps it', async () => {
   assert.equal((await ask(wpError(503, 'ishot_busy', { retry_after: 2 }))).retryAfter, 2);
   const unconfirmed = await ask(wpError(503, 'ishot_unconfirmed', { retry_after: 2 }));
   assert.deepEqual([unconfirmed.kind, unconfirmed.retryAfter], ['unknown', 2]);
   assert.equal((await ask(wpError(503, 'ishot_busy', {}, { 'Retry-After': '7' }))).retryAfter, 7);
   const page = await ask(html(503, { 'Retry-After': '30' }));
   assert.deepEqual([page.kind, page.retryAfter], ['unknown', 30]);
-  const date = (await ask(html(503, { 'Retry-After': new Date(Date.now() + 60000).toUTCString() }))).retryAfter;
-  assert.ok(date > 50 && date <= 61, String(date));
-  assert.equal((await ask(html(503, { 'Retry-After': 'soon' }))).retryAfter, null);
+  for (const odd of ['soon', '-5', '1.5', new Date(Date.now() + 60000).toUTCString()]) assert.equal((await ask(html(503, { 'Retry-After': odd }))).retryAfter, null, odd);
+  for (const odd of [-5, 1.5, '2', null]) assert.equal((await ask(wpError(503, 'ishot_busy', { retry_after: odd }, { 'Retry-After': '7' }))).retryAfter, 7, String(odd));
   assert.equal((await ask(wpError(429, 'ishot_rate_limited'))).retryAfter, null);
 });
 
@@ -163,6 +184,31 @@ test('never throws, whatever it is given', async () => {
   loop.self = loop;
   assert.equal((await ask(json(200, {}), '/bookings', { method: 'POST', body: loop })).kind, 'unknown');
   assert.equal((await ask(json(200, {}), '/bookings', { headers: { 'bad header': 'x' } })).kind, 'unknown');
+  assert.equal((await ask(json(200, {}), '/services', null)).kind, 'ok');
+  assert.equal((await ask(json(200, {}), null)).kind, 'unknown');
+});
+
+test('signal: the caller can give a request up, before or during it', { timeout: 10000 }, async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 100);
+  assert.equal((await ask(() => {}, '/services', { signal: controller.signal })).kind, 'unknown');
+  seen = null;
+  assert.equal((await ask(json(200, {}), '/services', { signal: controller.signal })).kind, 'unknown');
+  assert.equal(seen, null, 'nothing was sent');
+  assert.equal((await ask(json(200, {}), '/services', { signal: new AbortController().signal })).kind, 'ok');
+});
+
+test('by default: 20 seconds, never from a cache, cookies only to the own site', async (t) => {
+  const delays = [];
+  const sent = [];
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => delays.push(ms));
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    sent.push(init);
+    return new Response('{}', { status: 200 });
+  });
+  assert.equal((await request('/services')).kind, 'ok');
+  assert.deepEqual(delays, [20000]);
+  assert.deepEqual([sent[0].cache, sent[0].credentials, sent[0].redirect], ['no-store', 'same-origin', 'error']);
 });
 
 test('a redirect is not followed, so no header (the token) reaches another address', async () => {

@@ -2,14 +2,48 @@
  * Dates, times and amounts as text, in the prototype's words (src/prototype/bookingMock.js). The API answers studio
  * time with its offset ('2026-12-14T09:00:00+00:00'): the date and time are read from the string itself and never
  * converted, so every visitor sees the studio's clock. A missing value is '', never "Invalid Date" or a zero.
+ *
+ * Dates are in the site's language and units as translated in PHP, once settings.js has called setFormat(); English
+ * until then.
  */
-const LONG = new Intl.DateTimeFormat( 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' } );
-/** Joined here because browsers disagree on "Monday, 14 …" and "Monday 14 …"; the emails print no comma. */
-const long = ( date ) => LONG.formatToParts( date ).filter( ( part ) => 'literal' !== part.type ).map( ( part ) => part.value ).join( ' ' );
+const UNITS = { hour: '%s hr', hours: '%s hrs', minutes: '%s min' };
+/** Gregorian dates and Latin digits in every language, like the times beside them. */
+const DATE = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', calendar: 'gregory', numberingSystem: 'latn' };
+
+/** WordPress has locales that are not valid language tags (pt_PT_ao90): then the language alone, then English. */
+function formatter( locale ) {
+	for ( const tag of [ locale, locale.split( '-' )[ 0 ] ] ) {
+		try {
+			return new Intl.DateTimeFormat( tag, DATE );
+		} catch {
+			// Try the next one.
+		}
+	}
+	return new Intl.DateTimeFormat( 'en-GB', DATE );
+}
+
+let long;
+let units;
+
+/**
+ * @param {Object} [options]
+ * @param {string} [options.locale] The page's language, 'de-DE'.
+ * @param {{hour: string, hours: string, minutes: string}} [options.units] Patterns with %s for the number.
+ */
+export function setFormat( { locale = 'en', units: translated = {} } = {} ) {
+	units = { ...UNITS, ...translated };
+	// All English sites use the prototype's order.
+	const dates = formatter( /^en\b/i.test( locale ) ? 'en-GB' : locale );
+	// English is joined here because browsers disagree on "Monday, 14 …" and "Monday 14 …"; the emails print no comma.
+	long = dates.resolvedOptions().locale.startsWith( 'en' )
+		? ( date ) => dates.formatToParts( date ).filter( ( part ) => 'literal' !== part.type ).map( ( part ) => part.value ).join( ' ' )
+		: ( date ) => dates.format( date );
+}
+setFormat();
 
 /**
  * @param {string|null} iso A date, alone or with a time.
- * @return {string} 'Monday 14 December 2026'.
+ * @return {string} 'Monday 14 December 2026', in the site's language.
  */
 export function dateLong( iso ) {
 	const day = /^\d{4}-\d{2}-\d{2}/.exec( iso ?? '' )?.[ 0 ];
@@ -45,7 +79,7 @@ export function duration( min ) {
 	}
 	const hours = Math.floor( min / 60 );
 	const rest = min % 60;
-	return [ hours && `${ hours } hr${ hours > 1 ? 's' : '' }`, rest && `${ rest } min` ].filter( Boolean ).join( ' ' );
+	return [ hours && ( hours > 1 ? units.hours : units.hour ).replace( '%s', hours ), rest && units.minutes.replace( '%s', rest ) ].filter( Boolean ).join( ' ' );
 }
 
 /**
@@ -57,7 +91,8 @@ export function duration( min ) {
  * @return {string} 'USD 1,250.00'.
  */
 export function money( amount, currency ) {
-	const value = [ 'number', 'string' ].includes( typeof amount ) ? Number( amount ) : 0;
+	// Rounded first: an amount that would print as 0.00 counts as none.
+	const value = [ 'number', 'string' ].includes( typeof amount ) ? Number( Number( amount ).toFixed( 2 ) ) : 0;
 	if ( ! ( value > 0 ) || ! currency ) {
 		return '';
 	}

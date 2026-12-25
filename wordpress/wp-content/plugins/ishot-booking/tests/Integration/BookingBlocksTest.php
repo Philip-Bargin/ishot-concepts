@@ -114,7 +114,7 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$this->assertSame( rest_url( 'ishot/v1/' ), $settings['rest'] );
 		$this->assertSame( 'Studio time (Africa/Monrovia)', $settings['timezoneLabel'] );
 		$this->assertSame( array( '', '', '', '' ), array( $settings['whatsapp'], $settings['email'], $settings['phone'], $settings['privacyUrl'] ) );
-		$this->assertSame( array( 'rest', 'timezoneLabel', 'whatsapp', 'email', 'phone', 'privacyUrl', 'loginUrl' ), array_keys( $settings ) );
+		$this->assertSame( array( 'rest', 'timezoneLabel', 'whatsapp', 'email', 'phone', 'privacyUrl', 'loginUrl', 'locale', 'units' ), array_keys( $settings ) );
 	}
 
 	public function test_settings_carry_the_studio_details_and_the_privacy_page(): void {
@@ -150,14 +150,54 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$this->assertSame( wp_login_url( home_url( '/' ) ), Blocks::settings()['loginUrl'] );
 	}
 
+	/** The script's English fallback units (blocks/shared/format.js) and PHP's are the same. */
+	public function test_the_duration_units_match_the_script_and_can_be_translated(): void {
+		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/shared/format.js' );
+		preg_match( '/UNITS = \{(.*?)\};/', $js, $block );
+		preg_match_all( "/(\w+): '([^']+)'/", $block[1], $m );
+		$this->assertSame( array_combine( $m[1], $m[2] ), Blocks::settings()['units'] );
+		$german = static fn( string $text, string $source ): string => '%s min' === $source ? '%s Min.' : $text;
+		add_filter( 'gettext_ishot-booking', $german, 10, 2 );
+		add_filter( 'gettext_with_context_ishot-booking', $german, 10, 2 );
+		$units = Blocks::settings()['units'];
+		remove_filter( 'gettext_ishot-booking', $german );
+		remove_filter( 'gettext_with_context_ishot-booking', $german );
+		$this->assertSame( '%s Min.', $units['minutes'] );
+	}
+
+	public function test_the_locale_is_the_pages_own_language(): void {
+		$this->assertSame( 'en-US', Blocks::settings()['locale'] );
+		add_filter( 'locale', static fn() => 'de_DE' );
+		$this->assertSame( 'de-DE', Blocks::settings()['locale'] );
+		remove_all_filters( 'locale' );
+	}
+
+	public function test_a_block_without_a_build_is_reported_and_the_others_still_register(): void {
+		$skipped = array();
+		$note    = static function ( string $folder ) use ( &$skipped ): void {
+			$skipped[] = basename( $folder );
+		};
+		add_action( 'ishot_booking_block_skipped', $note );
+		$log = ini_set( 'error_log', '/dev/null' ); // phpcs:ignore
+		unregister_block_type( 'ishot/contact-form' );
+		Blocks::register( '/nowhere' );
+		$this->assertSame( array( 'contact-form' ), $skipped );
+		Blocks::register();
+		ini_set( 'error_log', (string) $log ); // phpcs:ignore
+		remove_action( 'ishot_booking_block_skipped', $note );
+		$this->assertSame( array( 'contact-form' ), $skipped );
+		$this->assertTrue( WP_Block_Type_Registry::get_instance()->is_registered( 'ishot/contact-form' ) );
+	}
+
 	/** src/components/ui.jsx Field, with the error line always there for the script to fill. */
 	public function test_a_field_has_the_prototype_markup(): void {
-		$html = FormMarkup::field( 'b-email', 'Email address', '<input id="b-email" class="fo-input">', true, 'We send your confirmation here.' );
-		$this->assertStringStartsWith( '<div class="fo-field"><label class="fo-label" for="b-email">Email address<span class="fo-req" aria-hidden="true"> *</span></label><input id="b-email" class="fo-input">', $html );
+		$html = FormMarkup::field( 'b-email', 'Email address', static fn( string $attributes ) => "<input {$attributes} class=\"fo-input\">", true, 'We send your confirmation here.' );
+		$this->assertStringStartsWith( '<div class="fo-field"><label class="fo-label" for="b-email">Email address<span class="fo-req" aria-hidden="true"> *</span></label><input id="b-email" aria-describedby="b-email-help" aria-required="true" class="fo-input">', $html );
 		$this->assertStringContainsString( '<p id="b-email-help" class="fo-help">We send your confirmation here.</p>', $html );
 		$this->assertMatchesRegularExpression( '#<p id="b-email-error" class="fo-error" hidden><svg .*</svg><span></span></p></div>$#', $html );
 
-		$plain = FormMarkup::field( 'b-notes', 'Ideas & <notes>', '<textarea id="b-notes"></textarea>' );
+		$plain = FormMarkup::field( 'b-notes', 'Ideas & <notes>', static fn( string $attributes ) => "<textarea {$attributes}></textarea>" );
+		$this->assertStringContainsString( '<textarea id="b-notes"></textarea>', $plain );
 		$this->assertStringContainsString( 'Ideas &amp; &lt;notes&gt;', $plain );
 		$this->assertStringNotContainsString( 'fo-req', $plain );
 		$this->assertStringNotContainsString( 'fo-help', $plain );
@@ -167,6 +207,41 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$html = FormMarkup::consent( 'b-consent', 'I agree. <a href="https://example.org/privacy/">Privacy</a>' );
 		$this->assertStringStartsWith( '<div class="fo-field"><label class="fo-check" for="b-consent"><input id="b-consent" type="checkbox" aria-required="true"><span>I agree. <a href="https://example.org/privacy/">Privacy</a> <span class="fo-req" aria-hidden="true">*</span></span></label>', $html );
 		$this->assertStringContainsString( '<p id="b-consent-error" class="fo-error" hidden>', $html );
+	}
+
+	/** src/components/ui.jsx ErrorSummary: printed hidden, one item per field, for the script to fill and show. */
+	public function test_the_error_summary_has_the_prototype_markup(): void {
+		$html = FormMarkup::errorSummary(
+			'b-errors',
+			array(
+				'b-name'  => 'Full name',
+				'b-email' => 'Email & more',
+			)
+		);
+		$this->assertMatchesRegularExpression( '#^<div id="b-errors" tabindex="-1" class="fo-alert fo-alert--danger" role="alert" data-titles="[^"]+" hidden><svg [^>]*lucide-circle-alert.*?</svg><div><strong></strong><ul>#', $html );
+		$this->assertStringContainsString( '<ul><li hidden><a href="#b-name">Full name: <span></span></a></li><li hidden><a href="#b-email">Email &amp; more: <span></span></a></li></ul></div></div>', $html );
+		preg_match( '/data-titles="([^"]+)"/', $html, $m );
+		$this->assertSame( array( 'There is 1 problem to fix.', 'There are 2 problems to fix.' ), json_decode( html_entity_decode( $m[1], ENT_QUOTES ), true ) );
+	}
+
+	/** @return array<string, array{string, string, string, string}> */
+	public static function alerts(): array {
+		return array(
+			'danger'  => array( 'danger', 'fo-alert fo-alert--danger', ' role="alert"', 'circle-alert' ),
+			'success' => array( 'success', 'fo-alert fo-alert--success', ' role="status"', 'circle-check' ),
+			'info'    => array( 'info', 'fo-alert ish-alert--info', '', 'info' ),
+		);
+	}
+
+	/**
+	 * Book.jsx, Contact.jsx and ManageBooking.jsx, with the icons of ishot-blocks.
+	 *
+	 * @dataProvider alerts
+	 */
+	public function test_an_alert_has_the_prototype_markup( string $type, string $classes, string $role, string $icon ): void {
+		$icons = require dirname( __DIR__, 3 ) . '/ishot-blocks/src/Icons/lucide-data.php';
+		$this->assertSame( "<div class=\"{$classes}\"{$role}>{$icons[ $icon ]}<p>Text</p></div>", FormMarkup::alert( $type, '<p>Text</p>' ) );
+		$this->assertStringStartsWith( "<div id=\"b-failure\" class=\"{$classes}\"{$role} hidden>", FormMarkup::alert( $type, '<p></p>', 'b-failure', true ) );
 	}
 
 	public function test_the_honeypot_is_the_field_the_api_checks_hidden_from_people(): void {

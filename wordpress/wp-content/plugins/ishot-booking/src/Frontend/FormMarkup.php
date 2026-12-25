@@ -2,8 +2,8 @@
 namespace IShot\Booking\Frontend;
 
 /**
- * Field markup shared by the booking and contact forms: the prototype's Field (src/components/ui.jsx), consent check
- * and honeypot. Each error line is printed empty and `hidden`; the script fills its <span>, shows it, and then adds its
+ * Field markup shared by the booking and contact forms: the prototype's Field and ErrorSummary
+ * (src/components/ui.jsx), alerts, consent check and honeypot. Each error line is printed empty and `hidden`; the script fills its <span>, shows it, and then adds its
  * id to the control's aria-describedby with aria-invalid.
  */
 final class FormMarkup {
@@ -17,22 +17,36 @@ final class FormMarkup {
 		'message'  => 2000,
 	);
 
-	/** Lucide circle-alert, as in ishot-blocks (which needs this plugin, not the other way round). */
-	private const ALERT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-circle-alert" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>';
+	/** Lucide icons, as in ishot-blocks (which needs this plugin, not the other way round). */
+	private const CIRCLE_ALERT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-circle-alert" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>';
+	private const CIRCLE_CHECK = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-circle-check" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>';
+	private const INFO         = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>';
+
+	/** Alert type => classes, role, icon. An info box is part of the page, not news, so it has no role. */
+	private const ALERTS = array(
+		'danger'  => array( 'fo-alert fo-alert--danger', 'alert', self::CIRCLE_ALERT ),
+		'success' => array( 'fo-alert fo-alert--success', 'status', self::CIRCLE_CHECK ),
+		'info'    => array( 'fo-alert ish-alert--info', '', self::INFO ),
+	);
 
 	/**
 	 * Label, control, help line and error line.
 	 *
-	 * @param string $id      The control's id; the help line is `{id}-help`, the error line `{id}-error`.
-	 * @param string $label   Plain text.
-	 * @param string $control HTML, already escaped, with this id (and aria-describedby="{id}-help" when there is help).
-	 * @param bool   $required Shows the marker; the control carries its own aria-required.
-	 * @param string $help    Plain text.
+	 * @param string   $id       The control's id; the help line is `{id}-help`, the error line `{id}-error`.
+	 * @param string   $label    Plain text.
+	 * @param callable $control  Gets the attributes every control needs (id, aria-describedby for the help line,
+	 *                           aria-required), escaped, and returns the control's HTML with them.
+	 * @param bool     $required Shows the marker.
+	 * @param string   $help     Plain text.
+	 * @phpstan-param callable( string ): string $control
 	 */
-	public static function field( string $id, string $label, string $control, bool $required = false, string $help = '' ): string {
+	public static function field( string $id, string $label, callable $control, bool $required = false, string $help = '' ): string {
+		$attributes = 'id="' . esc_attr( $id ) . '"'
+			. ( '' === $help ? '' : ' aria-describedby="' . esc_attr( $id ) . '-help"' )
+			. ( $required ? ' aria-required="true"' : '' );
 		return '<div class="fo-field"><label class="fo-label" for="' . esc_attr( $id ) . '">' . esc_html( $label )
 			. ( $required ? '<span class="fo-req" aria-hidden="true"> *</span>' : '' ) . '</label>'
-			. $control
+			. $control( $attributes )
 			. ( '' === $help ? '' : '<p id="' . esc_attr( $id ) . '-help" class="fo-help">' . esc_html( $help ) . '</p>' )
 			. self::error( $id ) . '</div>';
 	}
@@ -46,6 +60,42 @@ final class FormMarkup {
 	public static function consent( string $id, string $label ): string {
 		return '<div class="fo-field"><label class="fo-check" for="' . esc_attr( $id ) . '"><input id="' . esc_attr( $id ) . '" type="checkbox" aria-required="true">'
 			. '<span>' . $label . ' <span class="fo-req" aria-hidden="true">*</span></span></label>' . self::error( $id ) . '</div>';
+	}
+
+	/**
+	 * The error summary, printed hidden with one hidden item per field. On a failed submit the script puts each error in
+	 * its item's <span> and shows the item, sets the <strong> to `data-titles[ number of errors - 1 ]`, shows the summary
+	 * and moves focus to it.
+	 *
+	 * @param string                $id     The summary's id.
+	 * @param array<string, string> $fields Control id => label (plain text), in the form's order.
+	 */
+	public static function errorSummary( string $id, array $fields ): string {
+		$items  = '';
+		$titles = array();
+		foreach ( $fields as $field => $label ) {
+			$items .= '<li hidden><a href="#' . esc_attr( $field ) . '">' . esc_html( $label ) . ': <span></span></a></li>';
+			$number = count( $titles ) + 1;
+			/* translators: %d: number of fields with an error. */
+			$titles[] = sprintf( _n( 'There is %d problem to fix.', 'There are %d problems to fix.', $number, 'ishot-booking' ), $number );
+		}
+		return '<div id="' . esc_attr( $id ) . '" tabindex="-1" class="fo-alert fo-alert--danger" role="alert" data-titles="' . esc_attr( (string) wp_json_encode( $titles ) ) . '" hidden>'
+			. self::CIRCLE_ALERT . '<div><strong></strong><ul>' . $items . '</ul></div></div>';
+	}
+
+	/**
+	 * An alert with its icon. moveFocus() can focus it as it is.
+	 *
+	 * @param string $type    danger, success or info.
+	 * @param string $content HTML, already escaped: a <p>, or a <div class="ish-stack"> with several parts.
+	 * @param string $id      Optional.
+	 * @param bool   $hidden  Printed hidden, for the script to fill and show.
+	 * @phpstan-param 'danger'|'success'|'info' $type
+	 */
+	public static function alert( string $type, string $content, string $id = '', bool $hidden = false ): string {
+		list( $classes, $role, $icon ) = self::ALERTS[ $type ];
+		return '<div' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . ' class="' . $classes . '"'
+			. ( '' === $role ? '' : ' role="' . $role . '"' ) . ( $hidden ? ' hidden' : '' ) . '>' . $icon . $content . '</div>';
 	}
 
 	/** The `website` field people never see: the API stores nothing when it is filled in. */
@@ -67,6 +117,6 @@ final class FormMarkup {
 	}
 
 	private static function error( string $id ): string {
-		return '<p id="' . esc_attr( $id ) . '-error" class="fo-error" hidden>' . self::ALERT . '<span></span></p>';
+		return '<p id="' . esc_attr( $id ) . '-error" class="fo-error" hidden>' . self::CIRCLE_ALERT . '<span></span></p>';
 	}
 }

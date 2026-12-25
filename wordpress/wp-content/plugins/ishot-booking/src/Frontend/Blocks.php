@@ -15,11 +15,26 @@ final class Blocks {
 
 	private const NAMES = array( 'booking-flow', 'my-bookings', 'manage-booking', 'contact-form' );
 
-	/** `init` callback. WordPress loads each block's view module only on pages that contain it. */
-	public static function register(): void {
+	/**
+	 * `init` callback. WordPress loads each block's view module only on pages that contain it.
+	 *
+	 * @param string $build The folder with the built blocks; '' (what `init` passes) is this plugin's own.
+	 */
+	public static function register( string $build = '' ): void {
+		$build = '' === $build ? dirname( __DIR__, 2 ) . '/build/blocks' : $build;
 		foreach ( self::NAMES as $name ) {
-			if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( "ishot/{$name}" ) ) {
-				register_block_type( dirname( __DIR__, 2 ) . "/build/blocks/{$name}" );
+			if ( \WP_Block_Type_Registry::get_instance()->is_registered( "ishot/{$name}" ) ) {
+				continue;
+			}
+			$folder = "{$build}/{$name}";
+			if ( ! file_exists( "{$folder}/block.json" ) || false === register_block_type( $folder ) ) {
+				/**
+				 * Fires when a booking block could not be registered, so pages using it miss it.
+				 *
+				 * @param string $folder Absolute path of its build folder.
+				 */
+				do_action( 'ishot_booking_block_skipped', $folder );
+				error_log( "iShot Booking: the block in {$folder} could not be registered. Rebuild the plugin (npm run build:blocks) and redeploy build/." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational: visitors only see that the form is missing.
 			}
 		}
 	}
@@ -28,7 +43,7 @@ final class Blocks {
 	 * What the browser needs to know, for this request's visitor. Texts are raw: escape where printed.
 	 * Studio details the studio has not confirmed are '' on a live site (Studio::details()).
 	 *
-	 * @return array{rest: string, nonce?: string, timezoneLabel: string, whatsapp: string, email: string, phone: string, privacyUrl: string, loginUrl: string}
+	 * @return array{rest: string, nonce?: string, timezoneLabel: string, whatsapp: string, email: string, phone: string, privacyUrl: string, loginUrl: string, locale: string, units: array{hour: string, hours: string, minutes: string}}
 	 */
 	public static function settings(): array {
 		$studio = Studio::details();
@@ -41,6 +56,16 @@ final class Blocks {
 			'phone'         => $studio['phone'],
 			'privacyUrl'    => get_privacy_policy_url(),
 			'loginUrl'      => wp_login_url( self::currentPage() ),
+			// For blocks/shared/format.js: the page's language and the words of a duration.
+			'locale'        => get_bloginfo( 'language' ),
+			'units'         => array(
+				/* translators: %s: 1. One hour, abbreviated. */
+				'hour'    => __( '%s hr', 'ishot-booking' ),
+				/* translators: %s: number of hours, 2 or more. Abbreviated. */
+				'hours'   => __( '%s hrs', 'ishot-booking' ),
+				/* translators: %s: number of minutes. Abbreviated. */
+				'minutes' => __( '%s min', 'ishot-booking' ),
+			),
 		);
 	}
 
