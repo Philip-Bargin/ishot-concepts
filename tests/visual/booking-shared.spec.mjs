@@ -14,12 +14,13 @@ const HTML = `<!doctype html><html lang="en"><head><title>t</title><style>${css}
 <div id="alert" class="fo-alert fo-alert--success" role="status" hidden><p>Text</p></div>
 <div id="summary" tabindex="-1" class="fo-alert fo-alert--danger" role="alert" hidden><div><strong>There is 1 problem to fix.</strong>
 <ul><li hidden id="item"><a href="#b-name">Full name: Enter your name.</a></li></ul></div></div>
+<div id="stack" class="ish-stack" hidden><p>Text</p></div>
 <input id="b-name"></body></html>`;
 
 test.beforeEach(async ({ page }) => {
   await page.route(`${ORIGIN}/**`, (route) =>
-    route.request().url().endsWith('/focus.js')
-      ? route.fulfill({ contentType: 'text/javascript', body: read('plugins/ishot-booking/blocks/shared/focus.js') })
+    /\/(focus|format)\.js$/.test(route.request().url())
+      ? route.fulfill({ contentType: 'text/javascript', body: read(`plugins/ishot-booking/blocks/shared${new URL(route.request().url()).pathname}`) })
       : route.fulfill({ contentType: 'text/html', body: HTML })
   );
   await page.goto(`${ORIGIN}/`);
@@ -28,10 +29,10 @@ test.beforeEach(async ({ page }) => {
 
 const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
 
-test('hidden really hides the error line, an alert, the summary and its items', async ({ page }) => {
-  for (const id of ['line', 'alert', 'summary', 'item']) await expect(page.locator(`#${id}`), id).toBeHidden();
+test('hidden really hides the error line, an alert, the summary and its items, and a stack', async ({ page }) => {
+  for (const id of ['line', 'alert', 'summary', 'item', 'stack']) await expect(page.locator(`#${id}`), id).toBeHidden();
   await page.evaluate(() => document.querySelectorAll('[hidden]').forEach((el) => el.removeAttribute('hidden')));
-  for (const id of ['line', 'alert', 'summary', 'item']) await expect(page.locator(`#${id}`), id).toBeVisible();
+  for (const id of ['line', 'alert', 'summary', 'item', 'stack']) await expect(page.locator(`#${id}`), id).toBeVisible();
 });
 
 test('moveFocus: a heading takes focus and does not become a tab stop', async ({ page }) => {
@@ -71,6 +72,34 @@ test('moveFocus: with nowhere to go it answers null and leaves focus where it is
   await page.locator('#button').focus();
   expect(await page.evaluate(() => window.moveFocus(null, document.getElementById('summary')))).toBeNull();
   expect(await focused(page)).toBe('button');
+});
+
+test('moveFocus: a target that had focus and was just hidden or disabled is passed over', async ({ page }) => {
+  for (const change of ['hidden', 'disabled']) {
+    await page.goto(`${ORIGIN}/`);
+    const taken = await page.evaluate(async (property) => {
+      const { moveFocus } = await import('/focus.js');
+      const button = document.getElementById('button');
+      button.focus();
+      button[property] = true; // The browser takes its focus away only later.
+      return moveFocus(button, document.getElementById('step'))?.id;
+    }, change);
+    expect(taken, change).toBe('step');
+    expect(await focused(page), change).toBe('step');
+  }
+});
+
+test.describe('a visitor whose browser is German', () => {
+  test.use({ locale: 'de-DE' });
+  test('a site language the browser has no data for gives English dates, not German ones', async ({ page }) => {
+    const [known, text] = await page.evaluate(async () => {
+      const { dateLong, setFormat } = await import('/format.js');
+      setFormat({ locale: 'arq' }); // Algerian Arabic, a WordPress language.
+      return [Intl.DateTimeFormat.supportedLocalesOf('arq'), dateLong('2026-12-14')];
+    });
+    expect(known).toEqual([]);
+    expect(text).toBe('Monday 14 December 2026');
+  });
 });
 
 test('announce: one polite region for all, and the same text twice is two announcements', async ({ page }) => {

@@ -24,5 +24,5 @@ test('one import gives the settings, a request() that knows the address, and for
   assert.deepEqual(urls, ['https://studio.test/wp-json/ishot/v1/services']);
   assert.match(shared.newKey(), /^[0-9a-f]{32}$/);
   assert.deepEqual([shared.dateLong('2026-12-14'), shared.duration(150)], ['lundi 14 décembre 2026', '2 h 30 min']);
-  for (const name of ['time', 'range', 'money']) assert.equal(typeof shared[name], 'function', name);
+  for (const name of ['time', 'range', 'money', 'dateShort', 'monthName']) assert.equal(typeof shared[name], 'function', name);
 });

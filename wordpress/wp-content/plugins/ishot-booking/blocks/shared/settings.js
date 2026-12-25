@@ -13,7 +13,7 @@ import { setRest } from './api.js';
 import { setFormat } from './format.js';
 
 export { newKey, request } from './api.js';
-export { dateLong, duration, money, range, time } from './format.js';
+export { dateLong, dateShort, duration, money, monthName, range, time } from './format.js';
 
 export const settings = getConfig( 'ishot/booking' );
 

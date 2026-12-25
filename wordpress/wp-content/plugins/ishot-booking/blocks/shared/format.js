@@ -8,21 +8,37 @@
  */
 const UNITS = { hour: '%s hr', hours: '%s hrs', minutes: '%s min' };
 /** Gregorian dates and Latin digits in every language, like the times beside them. */
-const DATE = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC', calendar: 'gregory', numberingSystem: 'latn' };
+const DATE = { timeZone: 'UTC', calendar: 'gregory', numberingSystem: 'latn' };
+const LONG = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+const SHORT = { weekday: 'short', day: 'numeric', month: 'short' };
+const MONTH = { month: 'long', year: 'numeric' };
 
-/** WordPress has locales that are not valid language tags (pt_PT_ao90): then the language alone, then English. */
-function formatter( locale ) {
+/**
+ * WordPress has locales that are not valid language tags (pt_PT_ao90): then the language alone, then English. A valid
+ * one the browser has no data for is English at once: without 'en-GB' in the list it would be the visitor's language.
+ */
+function intl( locale, options ) {
 	for ( const tag of [ locale, locale.split( '-' )[ 0 ] ] ) {
 		try {
-			return new Intl.DateTimeFormat( tag, DATE );
+			return new Intl.DateTimeFormat( [ tag, 'en-GB' ], { ...DATE, ...options } );
 		} catch {
 			// Try the next one.
 		}
 	}
-	return new Intl.DateTimeFormat( 'en-GB', DATE );
+	return new Intl.DateTimeFormat( 'en-GB', { ...DATE, ...options } );
+}
+
+/** English is joined here because browsers disagree on "Monday, 14 …" and "Monday 14 …"; the emails print no comma. */
+function formatter( locale, options ) {
+	const dates = intl( locale, options );
+	return dates.resolvedOptions().locale.startsWith( 'en' )
+		? ( date ) => dates.formatToParts( date ).filter( ( part ) => 'literal' !== part.type ).map( ( part ) => part.value ).join( ' ' )
+		: ( date ) => dates.format( date );
 }
 
 let long;
+let short;
+let month;
 let units;
 
 /**
@@ -33,23 +49,43 @@ let units;
 export function setFormat( { locale = 'en', units: translated = {} } = {} ) {
 	units = { ...UNITS, ...translated };
 	// All English sites use the prototype's order.
-	const dates = formatter( /^en\b/i.test( locale ) ? 'en-GB' : locale );
-	// English is joined here because browsers disagree on "Monday, 14 …" and "Monday 14 …"; the emails print no comma.
-	long = dates.resolvedOptions().locale.startsWith( 'en' )
-		? ( date ) => dates.formatToParts( date ).filter( ( part ) => 'literal' !== part.type ).map( ( part ) => part.value ).join( ' ' )
-		: ( date ) => dates.format( date );
+	const tag = /^en\b/i.test( locale ) ? 'en-GB' : locale;
+	long = formatter( tag, LONG );
+	short = formatter( tag, SHORT );
+	month = formatter( tag, MONTH );
 }
 setFormat();
+
+/** `format` of the day a string starts with. */
+function print( iso, format ) {
+	const day = /^\d{4}-\d{2}-\d{2}/.exec( iso ?? '' )?.[ 0 ];
+	const date = new Date( `${ day }T00:00:00Z` );
+	// An impossible day (30 February) is refused or rolls over: neither may be shown.
+	return Number.isNaN( date.getTime() ) || date.toISOString().slice( 0, 10 ) !== day ? '' : format( date );
+}
 
 /**
  * @param {string|null} iso A date, alone or with a time.
  * @return {string} 'Monday 14 December 2026', in the site's language.
  */
 export function dateLong( iso ) {
-	const day = /^\d{4}-\d{2}-\d{2}/.exec( iso ?? '' )?.[ 0 ];
-	const date = new Date( `${ day }T00:00:00Z` );
-	// An impossible day (30 February) is refused or rolls over: neither may be shown.
-	return Number.isNaN( date.getTime() ) || date.toISOString().slice( 0, 10 ) !== day ? '' : long( date );
+	return print( iso, long );
+}
+
+/**
+ * @param {string|null} iso A date, alone or with a time.
+ * @return {string} 'Mon 14 Dec', in the site's language.
+ */
+export function dateShort( iso ) {
+	return print( iso, short );
+}
+
+/**
+ * @param {string|null} yearMonth 'YYYY-MM'.
+ * @return {string} 'December 2026', in the site's language.
+ */
+export function monthName( yearMonth ) {
+	return print( `${ yearMonth }-01`, month );
 }
 
 /**

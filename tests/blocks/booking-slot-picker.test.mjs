@@ -1,0 +1,297 @@
+// Phase 3e Task 3: the slot picker's behaviour without a page (blocks/shared/slot-picker.js, slotPicker()). The API is
+// played by a fetch that answers when the test says so; request(), the calendar and the formats are the real ones.
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { setImmediate as tick } from 'node:timers/promises';
+
+const stand_in = 'export const getConfig = () => ({ rest: "https://studio.test/wp-json/ishot/v1/" });';
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === '@wordpress/interactivity' ? { url: `data:text/javascript,${encodeURIComponent(stand_in)}`, shortCircuit: true } : next(specifier, context),
+});
+const { slotPicker } = await import('../../wordpress/wp-content/plugins/ishot-booking/blocks/shared/slot-picker.js');
+
+/** Requests that wait for an answer, oldest first: { path, query, signal, answer( body, status ) }. */
+let asked;
+
+beforeEach((t) => {
+  asked = [];
+  t.mock.method(globalThis, 'fetch', (url, { signal }) => {
+    const { pathname, searchParams } = new URL(url);
+    return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason));
+      asked.push({
+        path: pathname.replace('/wp-json/ishot/v1', ''),
+        query: Object.fromEntries(searchParams),
+        signal,
+        async answer(body, status = 200) {
+          resolve(new Response(JSON.stringify(body), { status }));
+          await tick();
+          await tick();
+        },
+      });
+    });
+  });
+});
+
+const month = (name, days, limits = {}) => ({ month: name, today: '2026-12-10', first_month: '2026-12', last_month: '2027-02', open: days.map((d) => `${name}-${d}`), ...limits });
+const DECEMBER = month('2026-12', ['14', '15', '18', '21', '31']);
+const failure = [{ code: 'ishot_rate_limited', message: 'Please wait.', data: { status: 429 } }, 429];
+
+/** A picker whose December is there. */
+async function opened(options = {}) {
+  const picker = slotPicker({ serviceId: 5, month: '2026-12', ...options });
+  picker.open();
+  await asked.shift().answer(DECEMBER);
+  return picker;
+}
+
+test('nothing is asked before the picker is shown; then its month', async () => {
+  const picker = slotPicker({ serviceId: 5, month: '2026-12' });
+  assert.equal(asked.length, 0);
+  assert.deepEqual([picker.state.status, picker.state.date, picker.state.time], ['idle', '', '']);
+  picker.open();
+  assert.equal(picker.state.monthStatus, 'loading');
+  assert.deepEqual([asked[0].path, asked[0].query], ['/availability/month', { service: '5', month: '2026-12' }]);
+  await asked[0].answer(DECEMBER);
+  assert.equal(picker.state.monthStatus, 'ready');
+  assert.deepEqual(picker.state.open, DECEMBER.open);
+});
+
+test('choosing a day asks for its times; choosing a time keeps both', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  assert.deepEqual([picker.state.status, asked[0].path, asked[0].query], ['loading', '/availability', { service: '5', date: '2026-12-14' }]);
+  await asked[0].answer({ date: '2026-12-14', times: ['09:00', '10:00'] });
+  assert.deepEqual([picker.state.status, picker.state.times], ['ready', ['09:00', '10:00']]);
+  picker.chooseTime('10:00');
+  assert.deepEqual([picker.state.date, picker.state.time], ['2026-12-14', '10:00']);
+  picker.chooseDate('2026-12-14');
+  assert.deepEqual([picker.state.time, asked.length], ['10:00', 1], 'the chosen day again changes nothing');
+});
+
+test('a closed day or a time that is not offered cannot be chosen', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-16');
+  assert.deepEqual([picker.state.date, asked.length], ['', 0]);
+  picker.chooseDate('2026-12-14');
+  await asked[0].answer({ times: ['09:00'] });
+  picker.chooseTime('11:00');
+  assert.equal(picker.state.time, '');
+});
+
+test('ignores_a_late_answer', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  picker.chooseDate('2026-12-15');
+  assert.equal(asked[0].signal.aborted, true, 'the earlier request is given up');
+  await asked[1].answer({ times: ['12:00'] });
+  await asked[0].answer({ times: ['09:00'] });
+  assert.deepEqual([picker.state.date, picker.state.times, picker.state.status], ['2026-12-15', ['12:00'], 'ready']);
+  // Months, too: January's answer arrives after the person went back.
+  picker.showMonth(1);
+  picker.showMonth(1);
+  await asked[3].answer(month('2027-02', ['01']));
+  await asked[2].answer(month('2027-01', ['11']));
+  assert.deepEqual([picker.state.month, picker.state.open], ['2027-02', ['2027-02-01']]);
+});
+
+test('a month is kept for 60 seconds, a request under way included', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const picker = await opened();
+  picker.showMonth(1);
+  picker.showMonth(-1);
+  picker.showMonth(1);
+  assert.equal(asked.length, 1, 'January is asked for once');
+  await asked[0].answer(month('2027-01', ['11']));
+  assert.deepEqual(picker.state.open, ['2027-01-11']);
+  t.mock.timers.tick(59_999);
+  picker.showMonth(-1);
+  assert.deepEqual([asked.length, picker.state.monthStatus, picker.state.open], [1, 'ready', DECEMBER.open]);
+  t.mock.timers.tick(1);
+  picker.showMonth(1);
+  assert.equal(asked.length, 2);
+});
+
+test('a month that failed is not kept', async () => {
+  const picker = await opened();
+  picker.showMonth(1);
+  await asked[0].answer(...failure);
+  assert.deepEqual([picker.state.monthStatus, picker.state.monthMessage, picker.state.month], ['error', 'Please wait.', '2027-01']);
+  picker.retryMonth();
+  assert.equal(picker.state.monthRetry, true);
+  await asked[1].answer(month('2027-01', ['11']));
+  assert.deepEqual([picker.state.monthStatus, picker.state.monthRetry], ['ready', false]);
+});
+
+test('Previous and Next stop at the limits the API names', async () => {
+  const picker = await opened();
+  picker.showMonth(-1);
+  assert.deepEqual([picker.state.month, asked.length], ['2026-12', 0]);
+  picker.showMonth(1);
+  picker.showMonth(1);
+  picker.showMonth(1);
+  assert.deepEqual([picker.state.month, asked.length], ['2027-02', 2]);
+});
+
+test('a page left open over the turn of the month goes to the first one', async () => {
+  const picker = slotPicker({ serviceId: 5, month: '2026-11' });
+  picker.open();
+  await asked[0].answer(month('2026-11', []));
+  assert.deepEqual([picker.state.month, asked[1].query.month], ['2026-12', '2026-12']);
+});
+
+test('opens on the first month with an open day, one month ahead at most', async () => {
+  const picker = slotPicker({ serviceId: 5, month: '2026-12' });
+  picker.open();
+  await asked[0].answer(month('2026-12', []));
+  assert.equal(picker.state.month, '2027-01');
+  await asked[1].answer(month('2027-01', []));
+  assert.deepEqual([picker.state.month, asked.length], ['2027-01', 2]);
+  picker.showMonth(-1);
+  assert.deepEqual([picker.state.month, picker.state.monthStatus], ['2026-12', 'ready'], 'going back shows it, closed as it is');
+});
+
+test('keeps_the_date_after_an_error', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked[0].answer(...failure);
+  assert.deepEqual([picker.state.status, picker.state.date, picker.state.message], ['error', '2026-12-14', 'Please wait.']);
+  picker.retryTimes();
+  assert.deepEqual([picker.state.status, picker.state.retry, asked[1].query.date], ['loading', true, '2026-12-14']);
+  await asked[1].answer({ times: ['09:00'] });
+  assert.deepEqual([picker.state.status, picker.state.date], ['ready', '2026-12-14']);
+});
+
+test('an answer without the list it should have is an error, not a closed studio', async () => {
+  const picker = slotPicker({ serviceId: 5, month: '2026-12' });
+  picker.open();
+  await asked[0].answer({ hello: 1 });
+  assert.equal(picker.state.monthStatus, 'error');
+  asked = [];
+  const other = await opened();
+  other.chooseDate('2026-12-14');
+  await asked[0].answer({ hello: 1 });
+  assert.equal(other.state.status, 'error');
+});
+
+test('a day without free times is empty', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked[0].answer({ times: [] });
+  assert.equal(picker.state.status, 'empty');
+});
+
+test('the client\'s own time is never offered, whatever the API says', async () => {
+  const picker = await opened({ exclude: '2026-12-14T10:00:00+00:00' });
+  picker.chooseDate('2026-12-14');
+  await asked[0].answer({ times: ['09:00', '10:00'] });
+  assert.deepEqual([picker.state.times, picker.own], [['09:00'], { date: '2026-12-14', time: '10:00' }]);
+  picker.chooseTime('10:00');
+  assert.equal(picker.state.time, '');
+  picker.chooseDate('2026-12-15');
+  await asked[1].answer({ times: ['10:00'] });
+  assert.deepEqual(picker.state.times, ['10:00'], 'the same hour on another day is free');
+});
+
+test('"slow" only after 400 ms, and not once the answer is there', async (t) => {
+  const picker = await opened();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  picker.chooseDate('2026-12-14');
+  t.mock.timers.tick(399);
+  assert.equal(picker.state.slow, false);
+  t.mock.timers.tick(1);
+  assert.equal(picker.state.slow, true);
+  await asked[0].answer({ times: ['09:00'] });
+  assert.equal(picker.state.slow, false);
+  picker.chooseDate('2026-12-15');
+  await asked[1].answer({ times: ['09:00'] });
+  t.mock.timers.tick(1000);
+  assert.equal(picker.state.slow, false);
+});
+
+test('another service: the time goes, the date stays, and both lists are asked for again when shown', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked.shift().answer({ times: ['09:00'] });
+  picker.chooseTime('09:00');
+  picker.setService(7);
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.status, asked.length], ['2026-12-14', '', 'idle', 0]);
+  picker.open();
+  assert.deepEqual(asked.map((a) => a.query), [{ service: '7', month: '2026-12' }, { service: '7', date: '2026-12-14' }]);
+});
+
+test('showing it again asks for nothing that is still good', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked.shift().answer({ times: ['09:00'] });
+  picker.chooseTime('09:00');
+  picker.open();
+  assert.deepEqual([asked.length, picker.state.time], [0, '09:00']);
+});
+
+test('after a clash: refresh() forgets what was loaded, setStart() takes an alternative', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked.shift().answer({ times: ['09:00'] });
+  picker.chooseTime('09:00');
+  picker.refresh();
+  assert.deepEqual([picker.state.date, picker.state.time, asked.length], ['2026-12-14', '', 0]);
+  picker.setStart('2027-01-11T12:00:00+00:00');
+  assert.deepEqual([picker.state.month, picker.state.date, picker.state.time, asked.length], ['2027-01', '2027-01-11', '12:00', 0]);
+  picker.open();
+  await asked[0].answer(month('2027-01', ['11']));
+  await asked[1].answer({ times: ['12:00'] });
+  assert.deepEqual([picker.state.time, picker.state.status], ['12:00', 'ready']);
+  picker.refresh();
+  picker.setStart('2027-01-11T12:00');
+  picker.open();
+  await asked[2].answer(month('2027-01', ['11']));
+  await asked[3].answer({ times: ['13:00'] });
+  assert.equal(picker.state.time, '', 'a time that is gone does not stay chosen');
+});
+
+test('arrow_keys_skip_closed_days', async () => {
+  const picker = await opened();
+  const press = (...keys) => keys.map((key) => (picker.move(key), picker.state.cursor.slice(8)));
+  assert.equal(picker.state.cursor, '2026-12-14', 'the first open day is the tab stop');
+  assert.deepEqual(press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'), ['15', '18', '21', '18']);
+  // Monday 14 and 21, Thursday 31: up and down keep the weekday, Home and End stay in the week.
+  assert.deepEqual(press('Home', 'ArrowDown', 'ArrowUp', 'End', 'End'), ['14', '21', '14', '18', '18']);
+  assert.equal(asked.length, 0);
+  assert.equal(picker.move('Enter'), false, 'any other key is the browser\'s');
+  assert.equal(picker.move('Tab'), false);
+});
+
+test('keys go on into the next and the previous month, within the limits', async () => {
+  const picker = await opened();
+  assert.equal(picker.move('ArrowLeft'), true);
+  assert.deepEqual([picker.state.month, picker.state.cursor], ['2026-12', '2026-12-14'], 'no month before the first');
+  for (let i = 0; i < 5; i++) picker.move('ArrowRight');
+  assert.equal(picker.state.month, '2027-01');
+  picker.move('ArrowRight');
+  assert.equal(picker.state.month, '2027-01', 'no further while its days are unknown');
+  await asked[0].answer(month('2027-01', ['11', '29']));
+  assert.equal(picker.state.cursor, '2027-01-11');
+  picker.move('ArrowLeft');
+  assert.deepEqual([picker.state.month, picker.state.cursor], ['2026-12', '2026-12-31']);
+  picker.move('PageDown');
+  assert.equal(picker.state.cursor, '2027-01-29', 'the nearest open day');
+  picker.move('PageDown');
+  await asked[1].answer(month('2027-02', ['01']));
+  assert.equal(picker.state.cursor, '2027-02-01');
+  picker.move('PageDown');
+  assert.equal(picker.state.month, '2027-02');
+});
+
+test('the tab stop is the chosen day when it is in the month shown', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-18');
+  assert.equal(picker.state.cursor, '2026-12-18');
+  picker.showMonth(1);
+  await asked[1].answer(month('2027-01', ['11']));
+  assert.equal(picker.state.cursor, '2027-01-11');
+  picker.showMonth(-1);
+  assert.equal(picker.state.cursor, '2026-12-18');
+});

@@ -218,6 +218,10 @@ body { margin: 0; }
    beat [hidden] and show an error icon under every field. */
 .fo-error[hidden], .fo-alert[hidden] { display: none; }
 
+/* The slot picker and its start times (ishot-booking, Frontend\SlotPicker) are printed hidden until their script fills
+   them; app.css `.ish-stack { display: grid }` would otherwise beat [hidden]. */
+.ish-stack[hidden] { display: none; }
+
 /* Action rows (Task 2.3a): a Buttons block in `.ish-actions` (the recent-work heading's bound Instagram button,
    Home.jsx:127-135) generates no box, nor does its button wrapper, so the link is an .ish-actions flex item beside the
    paragraph links, as in the prototype (the `.ish-actions > p` rule above; Task 2.1c concern 1: the Buttons wrapper's

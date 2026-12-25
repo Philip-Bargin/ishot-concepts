@@ -9,7 +9,7 @@ const FORGET_AFTER = 5000;
 
 /**
  * Moves focus to the first target that can take it: a heading, an alert, an error summary, a control. One that is
- * missing, removed or hidden is passed over, so name a fallback after it (the step's heading, say); otherwise focus
+ * missing, removed, hidden or disabled is passed over, so name a fallback after it (the step's heading, say); otherwise focus
  * may drop to the top of the page. Show the target first: with the Interactivity API that is one frame after the
  * state change.
  *
@@ -18,7 +18,8 @@ const FORGET_AFTER = 5000;
  */
 export function moveFocus( ...targets ) {
 	for ( const target of targets ) {
-		if ( ! target?.isConnected ) {
+		// One that has focus and was hidden or disabled a moment ago still counts as focused until the browser notices.
+		if ( ! target?.isConnected || target.matches( ':disabled' ) || false === target.checkVisibility?.( { visibilityProperty: true } ) ) {
 			continue;
 		}
 		// A heading or a box takes focus from a script only with a tabindex; -1 adds no tab stop.
