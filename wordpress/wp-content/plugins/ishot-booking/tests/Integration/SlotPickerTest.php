@@ -24,11 +24,15 @@ final class SlotPickerTest extends WP_UnitTestCase {
 			. '<button type="button" class="fo-icon-btn" disabled aria-label="Previous month">' . $icons['chevron-left'] . '</button>'
 			. '<p class="h5 fo-display" aria-live="polite"></p>'
 			. '<button type="button" class="fo-icon-btn" disabled aria-label="Next month">' . $icons['chevron-right'] . '</button></div>'
-			. '<div class="ish-cal__grid" role="group"><span class="ish-cal__dow fo-eyebrow" aria-hidden="true">Mon</span>',
+			. '<div class="ish-cal__grid" role="group" aria-describedby="slots-keys"><span class="ish-cal__dow fo-eyebrow" aria-hidden="true">Mon</span>',
 			$html
 		);
 		preg_match_all( '#aria-hidden="true">(\w{3})</span>#', $html, $m );
 		$this->assertSame( array( 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ), $m[1] );
+	}
+
+	public function test_the_calendar_says_how_to_move_between_days(): void {
+		$this->assertStringContainsString( '</div><p class="fo-sr" id="slots-keys">Use the arrow keys to move between days.</p></div>', SlotPicker::markup( 'slots' ) );
 	}
 
 	public function test_the_times_have_the_prototype_markup_and_the_studio_zone(): void {
@@ -53,14 +57,20 @@ final class SlotPickerTest extends WP_UnitTestCase {
 
 	public function test_ids_follow_the_prefix_and_are_escaped(): void {
 		preg_match_all( '/\bid="([^"]*)"/', SlotPicker::markup( 'a"b' ), $m );
-		$this->assertSame( array( 'a&quot;b', 'a&quot;b-label', 'a&quot;b-zone' ), $m[1] );
+		$this->assertSame( array( 'a&quot;b', 'a&quot;b-keys', 'a&quot;b-label', 'a&quot;b-zone' ), $m[1] );
 	}
 
 	public function test_it_starts_in_the_studios_month_not_utc(): void {
+		// wp_date() at a fixed moment: still December in UTC, already January on Kiritimati.
+		$clock = static fn( string $date, string $format, int $now, \DateTimeZone $zone ): string => ( new \DateTimeImmutable( '2026-12-31T23:30:00Z' ) )->setTimezone( $zone )->format( $format );
+		add_filter( 'wp_date', $clock, 10, 4 );
+		$months = array();
 		foreach ( array( 'Pacific/Kiritimati', 'Pacific/Pago_Pago' ) as $zone ) {
 			update_option( 'timezone_string', $zone );
-			$this->assertSame( wp_date( 'Y-m' ), $this->element( SlotPicker::markup( 'slots' ), 'ish-stack--lg' )->get_attribute( 'data-month' ) );
+			$months[] = $this->element( SlotPicker::markup( 'slots' ), 'ish-stack--lg' )->get_attribute( 'data-month' );
 		}
+		remove_filter( 'wp_date', $clock );
+		$this->assertSame( array( '2027-01', '2026-12' ), $months );
 	}
 
 	/** The script has no words of its own: each one it uses is printed, translated. */

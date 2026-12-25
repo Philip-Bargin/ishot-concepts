@@ -13,7 +13,7 @@ final class SlotPicker {
 	private const CHEVRON_RIGHT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round" class="lucide lucide-chevron-right" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"></path></svg>';
 
 	/**
-	 * @param string $id_prefix The picker's own id; `{prefix}-label` and `{prefix}-zone` are inside. One per picker on a page.
+	 * @param string $id_prefix The picker's own id; `{prefix}-keys`, `{prefix}-label` and `{prefix}-zone` are inside. One per picker on a page.
 	 */
 	public static function markup( string $id_prefix ): string {
 		$id   = esc_attr( $id_prefix );
@@ -23,7 +23,8 @@ final class SlotPicker {
 			. '<button type="button" class="fo-icon-btn" disabled aria-label="' . esc_attr__( 'Previous month', 'ishot-booking' ) . '">' . self::CHEVRON_LEFT . '</button>'
 			. '<p class="h5 fo-display" aria-live="polite"></p>'
 			. '<button type="button" class="fo-icon-btn" disabled aria-label="' . esc_attr__( 'Next month', 'ishot-booking' ) . '">' . self::CHEVRON_RIGHT . '</button></div>'
-			. '<div class="ish-cal__grid" role="group">' . self::weekdays() . '</div></div>'
+			. '<div class="ish-cal__grid" role="group" aria-describedby="' . $id . '-keys">' . self::weekdays() . '</div>'
+			. '<p class="fo-sr" id="' . $id . '-keys">' . esc_html__( 'Use the arrow keys to move between days.', 'ishot-booking' ) . '</p></div>'
 			. $line . self::failure()
 			. '<div class="ish-stack" hidden><p class="fo-label" id="' . $id . '-label"></p>'
 			. '<p class="fo-help" id="' . $id . '-zone">' . esc_html( Blocks::settings()['timezoneLabel'] ) . '</p>'

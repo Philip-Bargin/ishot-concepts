@@ -14,8 +14,11 @@ import { dateLong, dateShort, monthName, request, time as clock } from './settin
 import { monthCells, moveDay } from './calendar.js';
 import { announce, moveFocus } from './focus.js';
 
-/** The API's allowance for reading is shared by days and times, so a month is not asked for twice within this time. */
-const KEEP_MONTH = 60000;
+/**
+ * How long an answer is good. The API's allowance for reading is shared by days and times, so nothing is asked for
+ * again within this time.
+ */
+const KEEP = 60000;
 /** A quick answer needs no "Loading". */
 const SLOW_AFTER = 400;
 
@@ -56,7 +59,7 @@ function target( from, key, open ) {
  * @property {string[]} open   Its open days, 'YYYY-MM-DD'.
  * @property {string}   cursor The day that is the calendar's tab stop; '' when there is none.
  * @property {'idle'|'loading'|'ready'|'error'} monthStatus
- * @property {string}   date   The chosen day; '' for none. Kept when its times fail to load.
+ * @property {string}   date   The chosen day; '' for none. Kept when its times fail to load, cleared when it has closed.
  * @property {string[]} times  Its free times, 'HH:MM'.
  * @property {string}   time   The chosen time; '' for none.
  * @property {'idle'|'loading'|'ready'|'empty'|'error'} status Of the times. `idle`: no day chosen, or not asked yet.
@@ -69,7 +72,8 @@ function target( from, key, open ) {
  * @param {Object} options
  * @param {number} [options.serviceId] The service's id; or setService() later.
  * @param {string} [options.exclude]   The client's current start when rescheduling (`start` of the booking): never offered.
- * @param {string} options.month       The month to begin with, 'YYYY-MM'.
+ * @param {string} options.month       Required: the month to begin with, 'YYYY-MM', in studio time. attachSlotPicker()
+ *                                     takes it from the markup.
  * @param {function(SlotState): void} [options.onChange] After every change of the state.
  */
 export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () => {} } ) {
@@ -84,6 +88,8 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 	let monthTurn = 0;
 	let timesTurn = 0;
 	let timesRequest = null;
+	/** When the times were asked for. */
+	let timesAt = 0;
 	/** Until the first month is there. */
 	let opening = true;
 
@@ -92,9 +98,22 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		onChange( state );
 	};
 
+	/** Gives up a request for times; the state without any. */
+	function noTimes() {
+		timesTurn++;
+		timesRequest?.abort();
+		return { times: [], status: 'idle', slow: false, retry: false };
+	}
+
+	/** Gives up a request for days; the state without any. */
+	function noDays() {
+		monthTurn++;
+		return { open: [], monthStatus: 'idle', monthSlow: false, monthRetry: false };
+	}
+
 	function askMonth( name ) {
 		const kept = months.get( name );
-		if ( kept && Date.now() - kept.at < KEEP_MONTH ) {
+		if ( kept && Date.now() - kept.at < KEEP ) {
 			return kept;
 		}
 		const entry = { at: Date.now() };
@@ -152,7 +171,19 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			return;
 		}
 		opening = false;
-		set( { first, last, open, cursor: nearest( open, direction ), monthStatus: 'ready', monthMessage: '', monthSlow: false, monthRetry: false } );
+		const chosen = monthOf( state.date );
+		const closed = state.date && ( chosen < first || chosen > last || ( chosen === state.month && ! open.includes( state.date ) ) );
+		set( {
+			...( closed ? { ...noTimes(), date: '', time: '' } : {} ),
+			first,
+			last,
+			open,
+			cursor: nearest( open, direction ),
+			monthStatus: 'ready',
+			monthMessage: '',
+			monthSlow: false,
+			monthRetry: false,
+		} );
 	}
 
 	function nearest( open, direction ) {
@@ -170,6 +201,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		const turn = ++timesTurn;
 		timesRequest?.abort();
 		timesRequest = new AbortController();
+		timesAt = Date.now();
 		set( { status: 'loading', times: [], slow: false, retry: again } );
 		const timer = setTimeout( () => turn === timesTurn && set( { slow: true } ), SLOW_AFTER );
 		const { kind, data, message } = await request( `/availability?service=${ serviceId }&date=${ state.date }`, { signal: timesRequest.signal } );
@@ -194,11 +226,8 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 
 	/** Forgets every answer. Nothing is asked before open(). */
 	function reset() {
-		monthTurn++;
-		timesTurn++;
-		timesRequest?.abort();
 		months.clear();
-		set( { open: [], monthStatus: 'idle', monthSlow: false, monthRetry: false, times: [], time: '', status: 'idle', slow: false, retry: false } );
+		set( { ...noDays(), ...noTimes(), time: '' } );
 	}
 
 	return {
@@ -207,10 +236,18 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		/** The client's current start: { date, time }, '' without `exclude`. */
 		own,
 
-		/** Call when the picker comes into view, each time: loads what is missing or too old, and nothing else. */
+		/**
+		 * Call when the picker comes into view, each time. Shows the chosen day's month and loads what is missing, has
+		 * failed or is older than 60 seconds, days and times alike. The choice stays while they load; a day that has
+		 * closed or a time that is no longer free is then cleared.
+		 */
 		open() {
+			if ( state.date ) {
+				Object.assign( state, { month: monthOf( state.date ), cursor: state.date } );
+			}
 			loadMonth();
-			if ( state.date && 'idle' === state.status ) {
+			const { date, status } = state;
+			if ( date && 'loading' !== status && ( [ 'idle', 'error' ].includes( status ) || Date.now() - timesAt >= KEEP ) ) {
 				loadTimes();
 			}
 		},
@@ -228,10 +265,11 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 
 		/** Takes one of the API's `alternatives` as the choice. Then open(), when the picker is in view. */
 		setStart( iso ) {
-			timesTurn++;
-			timesRequest?.abort();
 			const date = iso.slice( 0, 10 );
-			set( { month: monthOf( date ), cursor: date, date, time: clock( iso ), times: [], status: 'idle', slow: false, retry: false } );
+			const month = monthOf( date );
+			// The server has just named this time: days kept from before may not have it yet.
+			months.delete( month );
+			set( { ...noDays(), ...noTimes(), month, cursor: date, date, time: clock( iso ) } );
 		},
 
 		/** @param {number} step 1 or -1. */
@@ -254,6 +292,13 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		chooseTime( time ) {
 			if ( state.times.includes( time ) ) {
 				set( { time } );
+			}
+		},
+
+		/** An open day got the focus by other means than a key: it is the tab stop now, and keys start from it. */
+		focusDay( date ) {
+			if ( date !== state.cursor && state.open.includes( date ) ) {
+				set( { cursor: date } );
 			}
 		},
 
@@ -302,13 +347,15 @@ function button( css, attributes, ...content ) {
  * @param {number} [options.serviceId]
  * @param {string} [options.exclude]   See slotPicker().
  * @param {function(string, string): void} [options.onChange] With the chosen date and time whenever one changes; '' for none.
+ *                                     It runs from native listeners and after requests, outside the Interactivity API's
+ *                                     scope: wrap it in withScope() if it uses getContext() or getElement().
  * @return {ReturnType<typeof slotPicker>} The picker.
  */
 export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {} } = {} ) {
 	const texts = JSON.parse( root.dataset.texts );
 	const [ calendar, monthLine, monthAlert, times, timesLine, timesAlert ] = root.children;
 	const [ previous, title, next ] = calendar.firstElementChild.children;
-	const grid = calendar.lastElementChild;
+	const grid = calendar.children[ 1 ];
 	const weekdays = [ ...grid.children ];
 	const [ label, , slots ] = times.children;
 
@@ -336,18 +383,26 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		line.hidden = ! text;
 	}
 
-	/** An error stays in view, its button busy, while "Try again" is loading: the button has the focus. */
+	/**
+	 * An error stays in view, its button busy, while "Try again" is loading: the button has the focus. Its text is
+	 * written only when it differs: in an alert every writing is read out.
+	 *
+	 * @return {boolean} Whether the text was written.
+	 */
 	function drawAlert( alert, failed, again, text ) {
 		const [ reason ] = alert.getElementsByTagName( 'p' );
 		const [ retry ] = alert.getElementsByTagName( 'button' );
-		if ( failed ) {
+		const differs = failed && reason.textContent !== text;
+		if ( differs ) {
 			reason.textContent = text;
 		}
 		retry.setAttribute( 'aria-busy', String( again ) );
 		alert.hidden = ! failed && ! again;
+		return differs;
 	}
 
-	function drawCalendar( state ) {
+	/** @param {boolean} read The day in the calendar takes the focus next, and is read with the month's name. */
+	function drawCalendar( state, read ) {
 		const { month, monthStatus, monthRetry, monthSlow } = state;
 		const name = monthName( month );
 		if ( title.textContent !== name ) {
@@ -381,11 +436,14 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		const empty = 'ready' === monthStatus && ! state.open.length ? texts.monthEmpty : '';
 		const loading = monthSlow ? texts.monthLoading : '';
 		write( monthLine, empty || ( monthRetry ? '' : loading ) );
-		drawAlert( monthAlert, failed, monthRetry, text );
-		say( 'month', [ month, monthStatus, monthSlow ].join(), empty || loading || ( drawn.monthRetry ? text : '' ) );
+		const written = drawAlert( monthAlert, failed, monthRetry, text );
+		const again = drawn.monthRetry && ! written ? text : '';
+		const arrived = drawn.monthSlow && 'ready' === monthStatus && ! read ? grid.getAttribute( 'aria-label' ) : '';
+		say( 'month', [ month, monthStatus, monthSlow ].join(), empty || loading || again || arrived );
 	}
 
-	function drawTimes( state ) {
+	/** @param {boolean} read The heading, or the line in its place, takes the focus next. */
+	function drawTimes( state, read ) {
 		const { date, status, retry, slow } = state;
 		const ready = 'ready' === status;
 		const heading = ready ? texts.times.replace( '%s', () => dateShort( date ) ) : '';
@@ -419,8 +477,9 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		const empty = 'empty' === status ? texts.empty : '';
 		const loading = slow ? texts.loading : '';
 		write( timesLine, empty || ( retry ? '' : loading ) );
-		drawAlert( timesAlert, failed, retry, text );
-		say( 'times', [ date, status, slow ].join(), heading || empty || loading || ( drawn.retry ? text : '' ) );
+		const written = drawAlert( timesAlert, failed, retry, text );
+		const again = drawn.retry && ! written ? text : '';
+		say( 'times', [ date, status, slow ].join(), ( read ? '' : heading || empty ) || loading || again );
 	}
 
 	/** Whatever had the focus may be gone now, or disabled: it goes to the nearest thing that took its place. */
@@ -436,14 +495,16 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 			moveFocus( day, grid );
 		} else if ( timesAlert.hidden && timesAlert.contains( before ) ) {
 			moveFocus( label, timesLine );
+		} else if ( times.hidden && times.contains( before ) ) {
+			moveFocus( day, grid );
 		}
 	}
 
 	function draw( state ) {
 		const before = root.ownerDocument.activeElement;
 		const wasInGrid = grid.contains( before );
-		drawCalendar( state );
-		drawTimes( state );
+		drawCalendar( state, wasInGrid || monthAlert.contains( before ) );
+		drawTimes( state, timesAlert.contains( before ) );
 		placeFocus( before, wasInGrid );
 		const changed = drawn.date !== state.date || drawn.time !== state.time;
 		drawn = { ...state };
@@ -469,6 +530,8 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 			picker.retryTimes();
 		}
 	} );
+	// A screen reader's cursor can put the focus on any open day, not only on the tab stop.
+	grid.addEventListener( 'focusin', ( event ) => picker.focusDay( event.target.dataset.date ) );
 	grid.addEventListener( 'keydown', ( event ) => {
 		// With a modifier it is the browser's: Alt and an arrow is Back.
 		if ( ! event.altKey && ! event.ctrlKey && ! event.metaKey && ! event.shiftKey && picker.move( event.key ) ) {

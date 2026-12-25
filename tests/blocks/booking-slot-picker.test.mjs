@@ -86,6 +86,9 @@ test('ignores_a_late_answer', async () => {
   picker.chooseDate('2026-12-14');
   picker.chooseDate('2026-12-15');
   assert.equal(asked[0].signal.aborted, true, 'the earlier request is given up');
+  await tick();
+  await tick();
+  assert.equal(picker.state.status, 'loading', 'giving it up is not an error of the new day');
   await asked[1].answer({ times: ['12:00'] });
   await asked[0].answer({ times: ['09:00'] });
   assert.deepEqual([picker.state.date, picker.state.times, picker.state.status], ['2026-12-15', ['12:00'], 'ready']);
@@ -95,6 +98,35 @@ test('ignores_a_late_answer', async () => {
   await asked[3].answer(month('2027-02', ['01']));
   await asked[2].answer(month('2027-01', ['11']));
   assert.deepEqual([picker.state.month, picker.state.open], ['2027-02', ['2027-02-01']]);
+});
+
+test('a late answer for an earlier service is ignored', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  picker.showMonth(1);
+  picker.setService(7);
+  await asked[0].answer({ times: ['09:00'] });
+  await asked[1].answer(month('2027-01', ['11']));
+  const { status, times, monthStatus, open } = picker.state;
+  assert.deepEqual([status, times, monthStatus, open], ['idle', [], 'idle', []]);
+});
+
+test('setStart() during a month\'s request: its answer is not taken for the new month', async () => {
+  const picker = slotPicker({ serviceId: 5, month: '2026-12' });
+  picker.open();
+  picker.setStart('2027-01-11T12:00');
+  await asked[0].answer(DECEMBER);
+  const { month: shown, monthStatus, open, cursor } = picker.state;
+  assert.deepEqual([shown, monthStatus, open, cursor], ['2027-01', 'idle', [], '2027-01-11']);
+});
+
+test('setStart() trusts the server over the days it already had', async () => {
+  const picker = await opened();
+  picker.setStart('2026-12-16T12:00');
+  picker.open();
+  await asked[0].answer(month('2026-12', ['14', '16']));
+  await asked[1].answer({ times: ['12:00'] });
+  assert.deepEqual([picker.state.date, picker.state.time], ['2026-12-16', '12:00']);
 });
 
 test('a month is kept for 60 seconds, a request under way included', async (t) => {
@@ -231,6 +263,73 @@ test('showing it again asks for nothing that is still good', async () => {
   assert.deepEqual([asked.length, picker.state.time], [0, '09:00']);
 });
 
+/** 09:00 on 14 December is chosen; then the picker comes into view again, `later` ms after. */
+async function returned(t, later) {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked.shift().answer({ times: ['09:00', '10:00'] });
+  picker.chooseTime('09:00');
+  t.mock.timers.tick(later);
+  picker.open();
+  return picker;
+}
+
+test('back after 60 seconds: the times are asked for again, and a time still free stays chosen', async (t) => {
+  const picker = await returned(t, 60_000);
+  assert.deepEqual(asked.map((a) => a.path), ['/availability/month', '/availability']);
+  assert.equal(picker.state.time, '09:00', 'also while they load');
+  await asked[0].answer(DECEMBER);
+  await asked[1].answer({ times: ['09:00'] });
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.status], ['2026-12-14', '09:00', 'ready']);
+});
+
+test('back before that: nothing is asked for', async (t) => {
+  await returned(t, 59_999);
+  assert.equal(asked.length, 0);
+});
+
+test('back to a time that is gone: it is cleared, the day stays', async (t) => {
+  const picker = await returned(t, 60_000);
+  await asked[0].answer(DECEMBER);
+  await asked[1].answer({ times: ['10:00'] });
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.times], ['2026-12-14', '', ['10:00']]);
+});
+
+test('back to a day that has closed: day and time are cleared, whichever answer comes first', async (t) => {
+  const picker = await returned(t, 60_000);
+  await asked[0].answer(month('2026-12', ['15']));
+  await asked[1].answer({ times: ['09:00'] });
+  const { date, time, times, status, cursor } = picker.state;
+  assert.deepEqual([date, time, times, status, cursor], ['', '', [], 'idle', '2026-12-15']);
+});
+
+test('back to a day of a month that is over: cleared too', async (t) => {
+  const picker = await returned(t, 60_000);
+  const limits = { first_month: '2027-01', last_month: '2027-02' };
+  await asked[0].answer(month('2026-12', [], limits));
+  await asked[2].answer(month('2027-01', ['11'], limits));
+  assert.deepEqual([picker.state.month, picker.state.date, picker.state.time], ['2027-01', '', '']);
+});
+
+test('back after the times failed: they are asked for again', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked[0].answer(...failure);
+  picker.open();
+  assert.deepEqual([picker.state.status, asked[1].query.date], ['loading', '2026-12-14']);
+});
+
+test('back after looking at another month: the chosen day\'s month', async () => {
+  const picker = await opened();
+  picker.chooseDate('2026-12-18');
+  await asked[0].answer({ times: ['09:00'] });
+  picker.showMonth(1);
+  await asked[1].answer(month('2027-01', ['11']));
+  picker.open();
+  assert.deepEqual([picker.state.month, picker.state.cursor, asked.length], ['2026-12', '2026-12-18', 2]);
+});
+
 test('after a clash: refresh() forgets what was loaded, setStart() takes an alternative', async () => {
   const picker = await opened();
   picker.chooseDate('2026-12-14');
@@ -262,6 +361,15 @@ test('arrow_keys_skip_closed_days', async () => {
   assert.equal(asked.length, 0);
   assert.equal(picker.move('Enter'), false, 'any other key is the browser\'s');
   assert.equal(picker.move('Tab'), false);
+});
+
+test('keys start from the open day that has the focus, however it got there', async () => {
+  const picker = await opened();
+  picker.focusDay('2026-12-18');
+  picker.move('ArrowRight');
+  assert.equal(picker.state.cursor, '2026-12-21');
+  picker.focusDay('2026-12-16');
+  assert.equal(picker.state.cursor, '2026-12-21', 'a closed day is no tab stop');
 });
 
 test('keys go on into the next and the previous month, within the limits', async () => {
