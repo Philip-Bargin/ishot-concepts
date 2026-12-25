@@ -157,9 +157,11 @@ final class AccountPage {
 		);
 		$box       = static fn( string $content ): string => '<div class="fo-section"><div class="fo-container fo-container--content">' . $content . '</div></div>';
 		$news      = '<p data-wp-text="state.outcome.text"></p>';
+		// Without the role: a status that appears together with its text is often not read, so the script announces it, once.
+		$saved = str_replace( ' role="status"', '', FormMarkup::alert( 'success', $news, 'account-saved' ) );
 		return '<div id="bookings" data-wp-bind--hidden="state.isOpen">' . self::title( self::signedInAs( $user ), self::signOut() )
 			. '<noscript>' . $box( $no_script ) . '</noscript><div class="ish-book__wait" data-wp-bind--hidden="state.started">' . $box( $no_script ) . '</div>'
-			. '<div data-wp-bind--hidden="!state.isSaved">' . $box( FormMarkup::alert( 'success', $news, 'account-saved' ) ) . '</div>'
+			. '<div data-wp-bind--hidden="!state.isSaved">' . $box( $saved ) . '</div>'
 			. '<div data-wp-bind--hidden="!state.isUnsaved">' . $box( FormMarkup::alert( 'danger', $news, 'account-unsaved' ) ) . '</div>'
 			. '<div data-wp-bind--hidden="!state.isOutdated">' . $box( $outdated ) . '</div>'
 			. '<div data-wp-bind--hidden="!state.hasLists">'
@@ -206,6 +208,7 @@ final class AccountPage {
 				'past'     => $list,
 			),
 			'outcome'     => array(
+				'id'   => 0,
 				'kind' => '',
 				'text' => '',
 			),

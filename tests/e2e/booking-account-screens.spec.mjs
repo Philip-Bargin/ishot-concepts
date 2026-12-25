@@ -189,6 +189,7 @@ for (const [name, answer, box, text] of [
     await expect(title(page)).toHaveText('My bookings');
     expect(asked.filter((a) => /^\w+ 0$/.test(a))).toEqual([]);
     expect((await said(page)).join()).not.toContain("couldn't find");
+    if ('account-saved' === box) expect((await said(page)).filter((what) => what.includes(text)), 'read out once').toHaveLength(1);
   });
 }
 
@@ -218,6 +219,51 @@ test('the same booking opened again before its cancel is saved: it ends as cance
   give(json(booking(1, GONE)));
   await expect(badge).toHaveText('Cancelled');
   await expect.poll(async () => (await said(page)).join()).toContain('your change was saved.');
+});
+
+test('a message about an earlier cancel goes when a later one is answered', async ({ browser, baseURL }) => {
+  const { answer: patch, give } = held();
+  let calls = 0;
+  let done = false;
+  const { page } = await opened(browser, baseURL, { one: () => json(booking(1, done ? GONE : {})), patch: () => (1 === ++calls ? patch : ((done = true), json(booking(1, GONE)))) });
+  await cancelling(page);
+  await page.goBack();
+  await rows(page, 'upcoming').first().getByRole('link').click();
+  await expect(page.getByText('Reference #1')).toBeVisible();
+  give(wpError(409, 'ishot_stale'));
+  await expect.poll(async () => (await said(page)).join()).toContain('your change was not saved.');
+  await press(page, 'Cancel booking');
+  await press(page, 'Yes, cancel booking');
+  await expect(page.locator('#m-success')).toBeFocused();
+  await backLink(page).click();
+  await expect(title(page)).toHaveText('My bookings');
+  await expect(rows(page, 'upcoming')).toHaveCount(1);
+  await expect(page.locator('#account-unsaved')).toBeHidden();
+});
+
+test('back after the answer, before the booking could say it: the lists say it', async ({ browser, baseURL }) => {
+  const { answer: look, give } = held();
+  let changed = false;
+  const { page, asked } = await opened(browser, baseURL, { one: () => (changed ? look : json(booking(1))), patch: () => ((changed = true), wpError(409, 'ishot_stale')) });
+  await cancelling(page);
+  await expect.poll(() => asked.filter((a) => 'GET 1' === a).length).toBe(2);
+  await page.goBack();
+  await expect(page.locator('#account-unsaved')).toContainText('your change was not saved.');
+  give(json(booking(1)));
+  await page.waitForTimeout(300);
+  await expect(title(page)).toHaveText('My bookings');
+});
+
+test('refused after a lost cancel: nobody says that it was not saved', async ({ browser, baseURL }) => {
+  const { answer: second, give } = held();
+  let calls = 0;
+  const { page, asked } = await opened(browser, baseURL, { patch: () => (1 === ++calls ? { status: 502, body: 'x' } : second) });
+  await cancelling(page);
+  await press(page, 'Try again');
+  await expect.poll(() => asked.filter((a) => 'PATCH 1' === a).length).toBe(2);
+  await page.goBack();
+  give(wpError(409, 'ishot_stale'));
+  await expect(page.locator('#account-unsaved')).toContainText("we couldn't confirm that your change was saved.");
 });
 
 test('one booking, then another before the first is there: the second is shown', async ({ browser, baseURL }) => {

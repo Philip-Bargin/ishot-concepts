@@ -10,6 +10,7 @@ import { bookingIn, bookingList } from './lists.js';
 
 const { location } = window;
 const NAMES = [ 'upcoming', 'past' ];
+const NO_OUTCOME = { id: 0, kind: '', text: '' };
 
 let root;
 let panel;
@@ -22,6 +23,10 @@ let visit = 0;
 let refreshes = 0;
 /** What had the focus in the lists when they last changed. */
 let focused = null;
+/** The last answer to a change of the open booking: the panel may still be looking what to say about it. */
+let answered = null;
+/** Bookings of which a change was lost: it may still be saved, whatever a later answer says. */
+const doubted = new Set();
 
 /** After the sign-in has ended only a reload helps, whatever the server calls it. */
 async function ask( path, options ) {
@@ -202,25 +207,47 @@ async function change( body ) {
 	const { booking } = panel.state;
 	const mine = visit;
 	isStale = true;
+	answered = null;
 	const outcome = await ask( `/${ id }`, { method: 'PATCH', body } );
 	isStale = true;
+	const result = resultOf( id, outcome );
 	if ( mine !== visit ) {
-		tellLate( id, booking, outcome );
+		tellLate( id, booking, result );
+		return outcome;
+	}
+	answered = { booking, result };
+	if ( id === state.outcome.id ) {
+		state.outcome = NO_OUTCOME; // About an earlier change to it: the panel now says more.
 	}
 	return outcome;
 }
 
-/** The person has left the booking before its change was answered: the panel says nothing about it any more. */
-async function tellLate( id, booking, { kind, code } ) {
-	let result = 'notSaved';
+/** What an answer to a change means for somebody who is not looking at the booking. */
+function resultOf( id, { kind, code } ) {
 	if ( 'ok' === kind || 'ishot_unconfirmed' === code ) {
-		result = 'saved';
-	} else if ( [ 'unknown', 'invalid' ].includes( kind ) ) {
-		result = 'notKnown';
+		doubted.delete( id );
+		return 'saved';
 	}
+	if ( [ 'unknown', 'invalid' ].includes( kind ) ) {
+		doubted.add( id );
+	}
+	return doubted.has( id ) ? 'notKnown' : 'notSaved';
+}
+
+/** For the lists: shown now, or when the person comes back to them. */
+function keepOutcome( id, booking, result ) {
 	const text = fill( state.texts[ result ], booking.service.title || state.texts.session, dateLong( booking.start ) );
-	state.outcome = { kind: result, text }; // On the lists: now, or when the person comes back to them.
+	state.outcome = { id, kind: result, text };
+	return text;
+}
+
+/** The person has left the booking before its change was answered: the panel says nothing about it any more. */
+async function tellLate( id, booking, result ) {
+	const text = keepOutcome( id, booking, result );
 	if ( ! state.id ) {
+		if ( state.isSaved ) {
+			announce( text ); // The other box is an alert, which is read when it appears.
+		}
 		refresh( true );
 		return;
 	}
@@ -239,12 +266,16 @@ async function follow( isMove ) {
 	if ( id === before || ( ! id && ! [ '', '#bookings' ].includes( hash ) ) ) {
 		return;
 	}
+	if ( id && ! before ) {
+		state.outcome = NO_OUTCOME; // It has been read.
+	}
+	if ( answered && panel.state.busy ) {
+		keepOutcome( before, answered.booking, answered.result ); // Left before the panel could say it.
+	}
+	answered = null;
 	visit++;
 	state.id = id;
 	if ( id ) {
-		if ( ! before ) {
-			state.outcome = { kind: '', text: '' }; // It has been read.
-		}
 		panel.open();
 		await drawn();
 		if ( isMove && id === state.id ) {
@@ -260,6 +291,6 @@ async function follow( isMove ) {
 		moveFocus( wasStale ? null : linkTo( before ), find( '#account-title' ) );
 	}
 	if ( await shown ) {
-		announce( state.texts.loaded );
+		announce( state.isSaved ? `${ state.outcome.text } ${ state.texts.loaded }` : state.texts.loaded );
 	}
 }

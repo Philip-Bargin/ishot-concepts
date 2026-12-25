@@ -315,8 +315,9 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 			if ( state.busy || ! state.booking ) {
 				return false;
 			}
-			if ( ! [ 'reload', 'lostReload' ].includes( state.notice?.kind ) ) {
-				set( { mode: 'view', notice: { kind: unsure ? 'lostReload' : 'reload' } } );
+			const isTold = [ 'reload', 'lostReload' ].includes( state.notice?.kind );
+			if ( ! isTold || 'view' !== state.mode ) {
+				set( { mode: 'view', notice: isTold ? state.notice : { kind: unsure ? 'lostReload' : 'reload' } } );
 			}
 			return true;
 		},

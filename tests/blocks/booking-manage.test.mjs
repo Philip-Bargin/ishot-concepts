@@ -465,3 +465,25 @@ test('expire: leaves the question and says why; not during a change, nor without
   panel.close();
   assert.equal(panel.expire(), false);
 });
+
+test('expire: false while a change is on its way, and nothing is said for it', async () => {
+  let answer;
+  const panel = managePanel({ load: async () => ok(BOOKING), change: () => new Promise((resolve) => { answer = resolve; }) });
+  await panel.open();
+  panel.ask('cancel');
+  const sent = panel.apply(CANCEL);
+  assert.equal(panel.expire(), false);
+  assert.deepEqual([panel.state.mode, panel.state.notice], ['cancel', null]);
+  answer(ok(CANCELLED));
+  await sent;
+  assert.equal(panel.state.notice.kind, 'cancelled');
+});
+
+test('expire: after a change was answered with an old nonce, the question goes and the notice stays', async () => {
+  const { panel, state } = await opened({ changes: [no('reload')] });
+  panel.ask('reschedule');
+  await panel.apply(MOVE);
+  assert.deepEqual([state.mode, state.notice], ['reschedule', { kind: 'reload' }]);
+  assert.equal(panel.expire(), true);
+  assert.deepEqual([state.mode, state.notice], ['view', { kind: 'reload' }]);
+});
