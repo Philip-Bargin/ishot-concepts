@@ -8,9 +8,11 @@ import AxeBuilder from '@axe-core/playwright';
 import { AXE_TAGS } from '../visual/axe-config.mjs';
 import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
 
-const MINE = 'booking-manage';
+/** The axe tests book nothing: with E2E_PART=-light or -dark they can run (-g "axe and overflow, light") beside the others. */
+const PART = process.env.E2E_PART ?? '';
+const MINE = `booking-manage${PART}`;
 const MAILPIT = 'http://localhost:8026/api/v1';
-const EMAIL = 'e2e-manage@client.test';
+const EMAIL = `e2e-manage${PART}@client.test`;
 const SERVICES = `get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '${MARKER}', 'meta_value' => '${MINE}' ) )`;
 const LIMITS = `global $wpdb; foreach ( $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name REGEXP '^_transient_ishot_rl_(book|manage|read)_'" ) as $name ) { delete_transient( substr( $name, 11 ) ); }`;
 /** Only bookings of the marked services AND of this file's client; then the services themselves. */
@@ -24,7 +26,7 @@ const CLEAR = `${LIMITS} $gone = 0;
     }
   }
   ${clearMarked(MINE)}`;
-const clearMail = () => fetch(`${MAILPIT}/search?query=${encodeURIComponent('"E2E manage"')}`, { method: 'DELETE' }).catch(() => {});
+const clearMail = () => fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:"${EMAIL}"`)}`, { method: 'DELETE' }).catch(() => {});
 
 let made;
 test.beforeAll(async ({ baseURL }) => {

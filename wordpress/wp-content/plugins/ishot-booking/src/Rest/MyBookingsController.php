@@ -11,7 +11,8 @@ use WP_REST_Server;
 
 /**
  * The signed-in client's own bookings ("My bookings"): GET /me/bookings lists them, GET and
- * PATCH /me/bookings/{id} open and change one under the same rules as the emailed link.
+ * PATCH /me/bookings/{id} open and change one under the same rules as the emailed link, and
+ * GET /me/bookings/{id}/availability[/month] says where it can move to.
  *
  * Only accounts with read_own_ishot_bookings (the client role) may call them, and every query is
  * scoped to the caller: there is no parameter that names another user. Somebody else's booking
@@ -67,6 +68,22 @@ final class MyBookingsController {
 				),
 			)
 		);
+
+		foreach ( array(
+			'availability'       => ClientChange::dayArgs(),
+			'availability/month' => ClientChange::monthArgs(),
+		) as $route => $args ) {
+			register_rest_route(
+				PublicController::NAMESPACE,
+				'/me/bookings/(?P<id>\d+)/' . $route,
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'times' ),
+					'permission_callback' => array( self::class, 'canRead' ),
+					'args'                => $args,
+				)
+			);
+		}
 	}
 
 	public static function canRead(): bool|WP_Error {
@@ -119,6 +136,18 @@ final class MyBookingsController {
 		}
 		$row = self::owned( $request, $bookings, $now );
 		return null === $row ? UnconfirmedError::create() : self::response( self::item( $row, $bookings, $now ) ); // the change is saved: never "not found"
+	}
+
+	/** Where the booking can move to; see ClientChange::times(). */
+	public function times( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$limited = PublicController::readsLimited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$now      = new DateTimeImmutable( 'now' );
+		$bookings = ClientBookings::fromSettings();
+		$row      = self::owned( $request, $bookings, $now );
+		return null === $row ? self::notFound() : ClientChange::times( $bookings, $row, $request, $now );
 	}
 
 	/** @return array<string, mixed>|null The booking in the URL, when it is the caller's. */

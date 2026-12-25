@@ -327,8 +327,15 @@ For signed-in client accounts (`read_own_ishot_bookings`).
   - Only the id in the URL counts. A booking that isn't the caller's, a staff block, an erased booking and an unknown id all give the same 404 `ishot_not_found`.
   - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503 `ishot_busy`) leaves the booking and its time as they were. 503 `ishot_unconfirmed` means it was saved but could not be read back.
   - Rate limit: 30 requests per 10 minutes per account (not per address: many clients share one mobile-carrier address), separate from the emailed link's (filter `ishot_booking_my_booking_rate_limit`).
+- **`GET /me/bookings/{id}/availability?date=`, `GET /me/bookings/{id}/availability/month?month=`:** where that booking can move to, as `GET /manage/availability` for the emailed link: by its own length and buffers. They share the reading allowance of `/availability`.
 - **Signed in by cookie:** send `X-WP-Nonce`; without it WordPress treats the request as signed out (401).
 - **Response:** each booking has its `id` and the same fields as `GET /manage`. The list has totals in the `X-WP-Total` and `X-WP-TotalPages` headers, `Cache-Control: no-store, private`. No token hashes, idempotency keys or versions.
+
+## The My bookings page (`/account/`)
+
+The block `ishot/my-bookings` prints the page for this visitor (`Frontend\AccountPage`): the ways to sign in, a client's lists, or a link to the dashboard for staff. Sign-in, password and session are WordPress's own.
+- **Clients** (accounts whose only role is `ishot_client`) return from the login page to where they were, or to My bookings; never into wp-admin and never to another site. In wp-admin they are sent to My bookings (`admin-ajax.php` and `admin-post.php` excepted), and they see no admin bar.
+- **Never cache it:** the page has the visitor's nonce. It is sent with `Cache-Control: no-store, private` and sets `DONOTCACHEPAGE`. Exclude these from every page cache and CDN: `/account/*`, `/book/*`, `/manage-booking/*`, `/wp-json/ishot/*` and `/wp-login.php`.
 
 ## Optional client account at booking time
 

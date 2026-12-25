@@ -1,34 +1,11 @@
-// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`: the account page is still a shell: the
-// prototype's title block and the sample notice, no booking UI yet (Phase 3e). /book/ has its flow since Task 4 (booking-flow.spec.mjs), /manage-booking/ since Task 6
-// (booking-manage.spec.mjs); here only that using the theme's own parts of it loads nothing from another origin.
+// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`. The booking pages are no shells any more: /book/ has
+// its flow since Phase 3e Task 4 (booking-flow.spec.mjs), /manage-booking/ since Task 6 (booking-manage.spec.mjs) and /account/
+// since Task 7 (booking-account.spec.mjs). Here only that using the theme's own parts of /manage-booking/ loads nothing from
+// another origin.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-shells.spec.mjs --workers=1
-import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
-const saveShot = (page, testInfo, name) =>
-  page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
-
 test.use({ viewport: { width: 1440, height: 900 } });
-
-for (const [slug, eyebrow, title] of [
-  ['account', 'Your account', 'My bookings'],
-]) {
-  test(`/${slug}/ is its title block with the sample notice and no booking UI`, async ({ page }, testInfo) => {
-    const errors = [];
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    page.on('pageerror', (e) => errors.push(e.message));
-    const response = await page.goto(`/${slug}/`);
-    expect(response.status()).toBe(200);
-    await expect(page).toHaveTitle(`${title} · iShot Concept`);
-    await expect(page.locator('h1')).toHaveText([title]);
-    const main = page.locator('main#main');
-    await expect(main.locator('.fo-eyebrow')).toHaveText([eyebrow]);
-    await expect(main.locator('.fo-alert')).toHaveText(['Sample content.']);
-    await expect(main.locator('form, input, button, iframe')).toHaveCount(0);
-    expect(errors).toEqual([]);
-    await saveShot(page, testInfo, `${slug}-1440.png`);
-  });
-}
 
 test('/manage-booking/ sends its privacy headers and loads nothing from elsewhere', async ({ page, baseURL }) => {
   const hash = `#token=${'0a1b2c3d'.repeat(8)}`;

@@ -22,13 +22,14 @@ final class ManagePanel {
 		'clock'        => '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>',
 	);
 
-	public static function markup(): string {
-		wp_interactivity_state( self::STORE, self::state() );
+	/** @param bool $account On the client's account page, below its list, instead of behind an emailed link. */
+	public static function markup( bool $account = false ): string {
+		wp_interactivity_state( self::STORE, self::state( $account ) );
 		$no_script = FormMarkup::contact( __( 'Managing a booking online needs JavaScript. To change or cancel without it, contact us:', 'ishot-booking' ) );
 		return '<div data-wp-interactive="' . self::STORE . '" data-wp-watch="callbacks.arrive">'
-			. self::head( $no_script ) . self::title()
+			. ( $account ? self::accountHead() : self::head( $no_script ) ) . self::title( $account )
 			. '<section class="fo-section" aria-label="' . esc_attr__( 'Booking details', 'ishot-booking' ) . '" data-wp-bind--hidden="!state.isReady"><div class="fo-container fo-container--content ish-book">'
-			. '<div class="ish-stack ish-stack--lg">' . self::notice() . self::boxes() . self::view() . self::reschedule() . self::cancel() . '</div>'
+			. '<div class="ish-stack ish-stack--lg">' . self::notice( $account ) . self::boxes() . self::view() . self::reschedule() . self::cancel() . '</div>'
 			. self::details() . '</div></section></div>';
 	}
 
@@ -48,14 +49,36 @@ final class ManagePanel {
 			. '</div>' . self::hint( 'm-head-wait', 'waitHint' ) . '</div></section>';
 	}
 
-	private static function title(): string {
+	/** The same on the account page. Its list has the words for a browser without the script. */
+	private static function accountHead(): string {
+		$button = static fn( string $shown, string $action, string $label ): string => '<button type="button" class="fo-btn fo-btn--primary" aria-describedby="m-head-wait" data-wp-bind--hidden="!state.' . $shown . '" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.' . $action . '">' . esc_html( $label ) . '</button>';
+		return '<section class="fo-section ish-title" aria-labelledby="manage-head" data-wp-bind--hidden="state.isReady"><div class="fo-container ish-stack ish-stack--lg">'
+			. '<p class="fo-eyebrow">' . esc_html__( 'Your account', 'ishot-booking' ) . '</p>'
+			. '<h1 id="manage-head" tabindex="-1" class="fo-h1 ish-step-title" data-wp-text="state.headTitle"></h1>'
+			. '<p class="lead fo-muted ish-measure" data-wp-text="state.headLead"></p>'
+			. '<div class="ish-actions">' . $button( 'isFailed', 'reload', __( 'Try again', 'ishot-booking' ) ) . $button( 'isOutdated', 'reloadPage', __( 'Reload page', 'ishot-booking' ) ) . self::back( 'fo-btn--outline' ) . '</div>'
+			. self::hint( 'm-head-wait', 'waitHint' ) . '</div></section>';
+	}
+
+	/** To the list of the account page, by its address: the browser's Back works too. */
+	private static function back( string $css ): string {
+		return '<a class="fo-btn ' . $css . '" href="#bookings">' . esc_html__( 'Back to my bookings', 'ishot-booking' ) . '</a>';
+	}
+
+	private static function title( bool $account ): string {
+		return '<section class="fo-section ish-title ish-title--compact" aria-labelledby="manage-title" data-wp-bind--hidden="!state.isReady"><div class="fo-container fo-container--content ish-stack ish-stack--lg">'
+			. '<p class="fo-eyebrow" data-wp-text="state.reference"></p>'
+			. '<h1 id="manage-title" tabindex="-1" class="fo-h1 ish-step-title">' . esc_html__( 'Your booking', 'ishot-booking' ) . '</h1>' . self::statusBadges()
+			. ( $account ? '<div class="ish-actions">' . self::back( 'fo-btn--text' ) . '</div>' : '' ) . '</div></section>';
+	}
+
+	/** One badge per status; the `isStatus` of the store around them shows the one that applies. */
+	public static function statusBadges(): string {
 		$badges = '';
 		foreach ( self::badges() as $status => list( $label, $icon, $css ) ) {
 			$badges .= '<span class="fo-badge' . ( '' === $css ? '' : ' ' . $css ) . '" ' . self::context( 'status', $status ) . ' data-wp-bind--hidden="!state.isStatus">' . self::icon( $icon, 12 ) . esc_html( $label ) . '</span>';
 		}
-		return '<section class="fo-section ish-title ish-title--compact" aria-labelledby="manage-title" data-wp-bind--hidden="!state.isReady"><div class="fo-container fo-container--content ish-stack ish-stack--lg">'
-			. '<p class="fo-eyebrow" data-wp-text="state.reference"></p>'
-			. '<h1 id="manage-title" tabindex="-1" class="fo-h1 ish-step-title">' . esc_html__( 'Your booking', 'ishot-booking' ) . '</h1>' . $badges . '</div></section>';
+		return $badges;
 	}
 
 	/** @return array<string, array{string, string, string}> Status => label, icon, class (StatusBadge in src/components/ui.jsx). */
@@ -72,14 +95,16 @@ final class ManagePanel {
 	}
 
 	/** What became of the last change. It takes the focus when it appears. */
-	private static function notice(): string {
+	private static function notice( bool $account ): string {
+		// Only there does a reload keep the booking: the emailed link would be forgotten.
+		$reload = $account ? '<div class="ish-actions" data-wp-bind--hidden="!state.canReload"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-on--click="actions.reloadPage">' . esc_html__( 'Reload page', 'ishot-booking' ) . '</button></div>' : '';
 		return '<div data-wp-bind--hidden="!state.hasSuccess">' . FormMarkup::alert( 'success', '<p data-wp-text="state.successText"></p>', 'm-success' ) . '</div>'
 			. '<div data-wp-bind--hidden="!state.hasProblem">' . FormMarkup::alert(
 				'danger',
 				'<div class="ish-stack"><strong data-wp-text="state.problemTitle"></strong><p data-wp-text="state.problemText"></p>'
 				. '<div class="ish-actions" data-wp-bind--hidden="!state.hasAlternatives">'
 				. '<template data-wp-each--start="state.alternatives" data-wp-each-key="context.start"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-text="state.alternative" data-wp-on--click="actions.takeAlternative"></button></template></div>'
-				. '<div class="ish-actions" data-wp-bind--hidden="!state.canRetry"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" aria-describedby="m-wait" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div>' . self::hint( 'm-wait', 'waitHint' ) . '</div>',
+				. '<div class="ish-actions" data-wp-bind--hidden="!state.canRetry"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" aria-describedby="m-wait" data-wp-bind--aria-busy="state.panel.busy" data-wp-bind--aria-disabled="state.mustWait" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div>' . self::hint( 'm-wait', 'waitHint' ) . $reload . '</div>',
 				'm-problem'
 			) . '</div>';
 	}
@@ -162,8 +187,8 @@ final class ManagePanel {
 	}
 
 	/** @return array<string, mixed> While the booking loads. */
-	private static function state(): array {
-		$texts = self::texts();
+	private static function state( bool $account ): array {
+		$texts = self::texts( $account );
 		return array(
 			'texts'           => $texts,
 			'bookUrl'         => home_url( '/book/' ),
@@ -183,6 +208,7 @@ final class ManagePanel {
 			'isReady'         => false,
 			'isLoading'       => true,
 			'isFailed'        => false,
+			'isOutdated'      => false,
 			'headTitle'       => $texts['heads']['loading'][0],
 			'headLead'        => '',
 			'isStatus'        => false,
@@ -199,6 +225,7 @@ final class ManagePanel {
 			'hasAlternatives' => false,
 			'alternative'     => '',
 			'canRetry'        => false,
+			'canReload'       => false,
 			'isRequested'     => false,
 			'needsDeposit'    => false,
 			'heldUntil'       => '',
@@ -232,9 +259,9 @@ final class ManagePanel {
 	}
 
 	/** @return array<string, mixed> Plain texts for the script. */
-	private static function texts(): array {
+	private static function texts( bool $account ): array {
 		return array(
-			'heads'     => self::heads(),
+			'heads'     => self::heads( $account ),
 			'notices'   => self::notices(),
 			/* translators: %s: the booking's reference, such as #123. */
 			'reference' => __( 'Reference %s', 'ishot-booking' ),
@@ -283,14 +310,19 @@ final class ManagePanel {
 	 *
 	 * @return array<string, array{string, string}>
 	 */
-	private static function heads(): array {
+	private static function heads( bool $account ): array {
 		$failed = __( 'We couldn\'t load your booking', 'ishot-booking' );
-		return array(
+		$heads  = $account ? array(
+			'loading' => array( __( 'My bookings', 'ishot-booking' ), __( 'Loading your booking', 'ishot-booking' ) ),
+			'gone'    => array( __( 'We couldn\'t find that booking', 'ishot-booking' ), __( 'It may be booked under another email address. Your list has every booking of this account.', 'ishot-booking' ) ),
+		) : array();
+		return $heads + array(
 			'loading' => array( __( 'Manage booking', 'ishot-booking' ), __( 'Loading your booking', 'ishot-booking' ) ),
 			'gone'    => array( __( 'This link isn\'t valid', 'ishot-booking' ), __( 'It may have expired, or the booking was changed. Use the newest email from us, or get in touch.', 'ishot-booking' ) ),
 			'none'    => array( __( 'Open the link in your email again', 'ishot-booking' ), __( 'To keep your booking private, this page forgets your link when you reload or leave it.', 'ishot-booking' ) ),
 			'failed'  => array( $failed, __( 'Check your connection and try again.', 'ishot-booking' ) ),
 			'limited' => array( $failed, __( 'Too many requests. Please wait a few minutes, then try again.', 'ishot-booking' ) ),
+			'reload'  => array( __( 'This page has been open too long', 'ishot-booking' ), __( 'Please reload the page. You may have to sign in again.', 'ishot-booking' ) ),
 		);
 	}
 

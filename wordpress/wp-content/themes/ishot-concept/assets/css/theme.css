@@ -237,7 +237,9 @@ body { margin: 0; }
 /* An email address or a link is one long word: without this it would widen the summary, and the page on small screens. */
 .fo-summary dd,
 .fo-alert > :not(svg),
-.ish-book .body { min-width: 0; overflow-wrap: anywhere; }
+.ish-book .body,
+.ish-booking > .ish-stack,
+.ish-title .lead { min-width: 0; overflow-wrap: anywhere; }
 .ish-book > * { min-width: 0; }
 
 /* The message on how to book without the script: above the services in <noscript>, below them until the script starts. */

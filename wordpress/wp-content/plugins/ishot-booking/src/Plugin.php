@@ -47,6 +47,12 @@ final class Plugin {
 		// Manage-booking links: /manage-booking/#token=… (see Frontend\ManageUrl).
 		add_action( 'template_redirect', array( Frontend\ManageUrl::class, 'redirectLegacy' ), 1 );
 		add_action( 'send_headers', array( Frontend\ManageUrl::class, 'protectManagePage' ) );
+
+		// My bookings: never cached, and where clients land instead of wp-admin.
+		add_action( 'template_redirect', array( Frontend\AccountPage::class, 'noStore' ), 1 );
+		add_filter( 'login_redirect', array( Frontend\AccountPage::class, 'redirectAfterLogin' ), 10, 3 );
+		add_action( 'admin_init', array( Frontend\AccountPage::class, 'leaveAdmin' ), 1 );
+		add_filter( 'show_admin_bar', array( Frontend\AccountPage::class, 'showAdminBar' ) );
 		add_action( 'init', array( ServiceCatalog::class, 'register' ) );
 		add_action( 'init', array( Frontend\Blocks::class, 'register' ) );
 

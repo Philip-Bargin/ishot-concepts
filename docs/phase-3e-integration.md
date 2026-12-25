@@ -32,6 +32,7 @@ The backend for all of it is built and tested; this is the contract the front en
   - `rest_cookie_invalid_nonce`: the page has been open too long, or came from a cache, and its nonce is out of date. The account is fine: ask the person to reload the page (they may have to sign in again). Never say it isn't a client account. WordPress answers this before the plugin runs, on every `ishot/v1` route that is sent an old `X-WP-Nonce`, public ones included.
 - **Explain the guest-booking rule:** guest bookings made under the same email appear once the client has set a password from an email link. That's how ownership of the address is proved, so the page should say so.
 - **Open and change a booking:** `GET /me/bookings/{id}` and `PATCH /me/bookings/{id}`, same body, rules and errors as `/manage` (section 3), with the `X-WP-Nonce` header.
+  - Where it can move to: `GET /me/bookings/{id}/availability/month?month=` and `GET /me/bookings/{id}/availability?date=`, as `/manage/availability` in section 3.
   - 404 `ishot_not_found`: not this client's booking, or it doesn't exist (the answer never says which).
   - 409 has two meanings: `ishot_slot_taken` (show `data.alternatives`) and `ishot_stale` (it was changed elsewhere: load it again, then let the person decide).
   - 503 `ishot_unconfirmed`: the change **was saved** but the booking could not be read back. Load the booking again and show its state (section 3).

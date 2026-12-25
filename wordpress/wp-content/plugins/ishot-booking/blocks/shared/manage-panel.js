@@ -29,8 +29,8 @@ export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone',
  * @typedef {Object} Change `{ action: 'cancel' }` or `{ action: 'reschedule', start: 'YYYY-MM-DDTHH:MM' }`, as the API takes it.
  *
  * @typedef {Object} PanelState
- * @property {'loading'|'ready'|'gone'|'none'|'failed'} status `gone`: no such booking, or no longer. `none`: load() had nothing
- *                                    to ask for. `failed`: it may be there.
+ * @property {'loading'|'ready'|'gone'|'none'|'failed'|'reload'} status `gone`: no such booking, or no longer. `none`: load() had nothing
+ *                                    to ask for. `failed`: it may be there. `reload`: only after a reload of the page.
  * @property {boolean}     limited    Failed because of too many requests.
  * @property {Object|null} booking    The API's last answer, when ready.
  * @property {'view'|'reschedule'|'cancel'} mode
@@ -100,7 +100,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 	function fail( { kind, retryAfter } ) {
 		const limited = 'limited' === kind;
 		wait( limited ? LIMITED_WAIT : retryAfter ?? 0 );
-		Object.assign( state, { status: 'failed', limited, booking: null, mode: 'view', notice: null } );
+		Object.assign( state, { status: 'reload' === kind ? kind : 'failed', limited, booking: null, mode: 'view', notice: null } );
 		unsure = null;
 	}
 
@@ -330,7 +330,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 }
 
 /** '%1$s' or '%s' in a translated text. */
-const fill = ( text, ...values ) => text.replace( /%(?:(\d)\$)?s/g, ( all, number = 1 ) => values[ number - 1 ] );
+export const fill = ( text, ...values ) => text.replace( /%(?:(\d)\$)?s/g, ( all, number = 1 ) => values[ number - 1 ] );
 const when = ( iso ) => `${ dateLong( iso ) }, ${ clock( iso ) }`;
 
 let root;
@@ -358,6 +358,10 @@ const { state } = store( 'ishot/manage-panel', {
 		},
 		get isFailed() {
 			return 'failed' === state.panel.status;
+		},
+		/** The sign-in of the account page has ended. */
+		get isOutdated() {
+			return 'reload' === state.panel.status;
 		},
 		get headTitle() {
 			return state.isReady ? '' : state.texts.heads[ state.panel.status ][ 0 ];
@@ -411,6 +415,9 @@ const { state } = store( 'ishot/manage-panel', {
 		},
 		get canRetry() {
 			return Boolean( state.panel.notice?.retry );
+		},
+		get canReload() {
+			return 'reload' === state.panel.notice?.kind;
 		},
 
 		get isRequested() {
@@ -536,6 +543,7 @@ const { state } = store( 'ishot/manage-panel', {
 		},
 	},
 	actions: {
+		reloadPage: () => window.location.reload(),
 		reload() {
 			if ( ! state.panel.busy && ! state.panel.waiting ) {
 				reloading = true;
