@@ -252,6 +252,9 @@ body { margin: 0; }
 
 /* Without JavaScript the message at the top of the flow is enough, and the services are shown also where the address
    names one: its page begins with the dates, which need the script. */
+/* The browser draws the date field's calendar icon itself: dark on the dark field without this. */
+[data-theme="dark"] .fo-input[type="date"] { color-scheme: dark; }
+
 @media (scripting: none) {
 	/* The enquiry form (ishot-booking, Frontend\ContactForm) can send nothing: only its title and message are shown. */
 	.ish-enquiry .ish-form > :not(h2, noscript) { display: none; }

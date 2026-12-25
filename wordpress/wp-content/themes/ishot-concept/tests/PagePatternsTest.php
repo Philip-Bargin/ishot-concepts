@@ -720,7 +720,7 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( array( "Let's talk" ), self::texts( $html, '//h1' ), 'one h1' );
 	}
 
-	public function test_contact_without_the_form_block_still_shows_the_contact_details(): void {
+	public function test_contact_without_the_form_block_has_no_form_and_keeps_the_rest(): void {
 		\IShot\Booking\Settings::update(
 			array(
 				'studio_phone'        => '0881405259',

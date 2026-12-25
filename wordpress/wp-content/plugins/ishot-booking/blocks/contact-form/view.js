@@ -25,14 +25,24 @@ const field = ( name ) => form.querySelector( `#f-${ name }` );
 /** The fields as they are now; a browser may have filled some in itself. */
 function typed() {
 	const texts = [ 'name', 'email', 'phone', 'enquiry', 'date', 'message' ].map( ( name ) => [ name, field( name ).value.trim() ] );
-	return { ...Object.fromEntries( texts ), consent: field( 'consent' ).checked, website: field( 'website' ).value };
+	return { ...Object.fromEntries( texts ), consent: field( 'consent' ).checked, website: field( 'botcheck' ).value };
 }
 
 /** The date is optional, but half a date, which the browser gives as none, must not be lost without a word. */
 function check() {
-	const { badInput, rangeUnderflow } = field( 'date' ).validity;
-	const wrong = ( badInput && state.texts.date ) || ( rangeUnderflow && state.texts.datePast );
+	const { value, min, validity } = field( 'date' );
+	// Not left to the browser alone: one without a date field gives any text.
+	const partial = validity.badInput || ( value && ! /^\d{4}-\d\d-\d\d$/.test( value ) );
+	const wrong = ( partial && state.texts.date ) || ( value && value < min && state.texts.datePast );
 	return { ...validate( typed(), REQUIRED, state.texts.messages ), ...( wrong ? { date: wrong } : {} ) };
+}
+
+/** Emptying half a date again changes no value, so the browser sends no event for it, and its error would stay. */
+function recheckDate() {
+	const line = form.querySelector( '#f-date-error' );
+	if ( ! line.hidden && line.textContent === state.texts.date && ! check().date ) {
+		field( 'date' ).dispatchEvent( new Event( 'input', { bubbles: true } ) );
+	}
 }
 
 /** Changes what is shown, and moves the focus after that. */
@@ -45,6 +55,7 @@ function show( change, arrival ) {
 /** Shows what became of the message: see Result in send.js. */
 function tell( { kind, fields = [] } ) {
 	if ( 'sent' === kind ) {
+		form.reset(); // Else Back or a reload can bring a sent message into the form again.
 		show( { sent: true, problem: '' }, () => moveFocus( root.querySelector( '#f-sent' ) ) );
 		return;
 	}
@@ -69,9 +80,15 @@ async function send( event ) {
 	}
 	state.sending = true;
 	announce( state.texts.sending );
-	const after = await sendEnquiry( typed(), attempt, { request, newKey } );
+	const message = typed();
+	const after = await sendEnquiry( message, attempt, { request, newKey } );
 	attempt = after.attempt;
 	state.sending = false;
+	if ( 'sent' === after.result.kind && JSON.stringify( typed() ) !== JSON.stringify( message ) ) {
+		// Changed meanwhile: the studio has the earlier version. The focus stays where the person is typing.
+		show( { problem: state.texts.problems.reused }, null );
+		return;
+	}
 	tell( after.result );
 }
 
@@ -85,10 +102,8 @@ const { state } = store( 'ishot/contact-form', {
 		},
 	},
 	actions: {
-		/** "Send another message": an empty form, as in the prototype. */
+		/** "Send another message": the form, empty since the last was sent, as in the prototype. */
 		again() {
-			form.reset();
-			errors.show( {} );
 			show( { sent: false }, () => moveFocus( field( 'name' ) ) );
 		},
 	},
@@ -99,6 +114,9 @@ const { state } = store( 'ishot/contact-form', {
 			errors = formErrors( form, check );
 			// Not a directive: those may run after the browser has already begun to send the form itself.
 			form.addEventListener( 'submit', send );
+			for ( const name of [ 'keyup', 'focusout' ] ) {
+				field( 'date' ).addEventListener( name, recheckDate );
+			}
 			state.ready = true;
 		},
 		arrive() {

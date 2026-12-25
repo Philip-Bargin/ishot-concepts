@@ -72,7 +72,7 @@ final class ContactFormBlockTest extends WP_UnitTestCase {
 	public function test_the_fields_are_the_prototypes_in_its_order(): void {
 		$x = self::page();
 		$this->assertSame(
-			array( 'f-name', 'f-email', 'f-phone', 'f-enquiry', 'f-date', 'f-message', 'f-consent', 'f-website' ),
+			array( 'f-name', 'f-email', 'f-phone', 'f-enquiry', 'f-date', 'f-message', 'f-consent', 'f-botcheck' ),
 			array_map( static fn( $node ): string => $node->getAttribute( 'id' ), iterator_to_array( $x->query( '//form//*[self::input or self::select or self::textarea]' ), false ) )
 		);
 		$expected = array(
@@ -132,6 +132,19 @@ final class ContactFormBlockTest extends WP_UnitTestCase {
 		$this->assertTrue( self::one( $x, '//*[@id="f-problem"]' )->hasAttribute( 'hidden' ) );
 	}
 
+	public function test_with_no_way_to_reach_the_studio_it_does_not_link_to_the_page_itself(): void {
+		Settings::update(
+			array(
+				'studio_whatsapp'     => '',
+				'studio_phone'        => '',
+				'studio_public_email' => '',
+			)
+		);
+		$x = self::page();
+		$this->assertSame( 'This form needs JavaScript.', trim( self::one( $x, '//noscript' )->textContent ) );
+		$this->assertSame( 0, $x->query( '//noscript//a | //div[@class="ish-enquiry__wait"]//a' )->length );
+	}
+
 	public function test_the_enquiry_types_are_the_published_services_then_general_question(): void {
 		self::service( 'Second', array( 'menu_order' => 2 ) );
 		self::service( 'Fish & <b>"chips"</b>', array( 'menu_order' => 1 ) );
@@ -179,10 +192,9 @@ final class ContactFormBlockTest extends WP_UnitTestCase {
 			$this->assertStringEndsWith( ' Or email us at studio@example.com.', $text );
 		}
 		Settings::update( array( 'studio_public_email' => '' ) );
-		if ( '' === Studio::details()['email'] ) {
-			foreach ( self::texts_of_the_script()['problems'] as $text ) {
-				$this->assertStringNotContainsString( 'mail us', $text );
-			}
+		$this->assertSame( '', Studio::details()['email'] );
+		foreach ( self::texts_of_the_script()['problems'] as $text ) {
+			$this->assertStringNotContainsString( 'mail us', $text );
 		}
 	}
 }

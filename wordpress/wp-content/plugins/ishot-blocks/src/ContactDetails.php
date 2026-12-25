@@ -16,7 +16,7 @@ namespace IShot\Blocks;
 final class ContactDetails {
 
 	/**
-	 * Markup for the studio's details, or '' when the booking plugin (which owns them) is not loaded.
+	 * Markup for the studio's details. The booking plugin owns them; while it is not loaded, the saved ones are printed.
 	 *
 	 * @param string               $variant      Block variant.
 	 * @param string               $studio_class The Studio class to read (a test seam for "plugin not active").
@@ -25,9 +25,29 @@ final class ContactDetails {
 	public static function fromStudio( string $variant = 'footer', string $studio_class = 'IShot\Booking\Studio', array $notes = array() ): string {
 		$details = array( $studio_class, 'details' );
 		if ( ! class_exists( $studio_class ) || ! is_callable( $details ) ) {
-			return '';
+			return self::render( self::saved(), $variant, $notes );
 		}
 		return self::render( (array) $details(), $variant, $notes );
+	}
+
+	/**
+	 * The details as iShot Booking stored them, for a site on which it is switched off: people must still be able to reach
+	 * the studio. Stricter than Studio::details(): what the studio has not confirmed is left out on every site, and the
+	 * phone number is not linked.
+	 *
+	 * @return array{phone: string, email: string, address: string}
+	 */
+	private static function saved(): array {
+		$stored = get_option( 'ishot_booking_settings', array() );
+		$stored = is_array( $stored ) ? $stored : array();
+		$held   = is_array( $stored['studio_unconfirmed'] ?? null ) ? $stored['studio_unconfirmed'] : array();
+		$get    = static fn( string $name, string $key ): string => is_string( $stored[ $key ] ?? null ) && ! in_array( $name, $held, true ) ? $stored[ $key ] : '';
+		$email  = $get( 'email', 'studio_public_email' );
+		return array(
+			'phone'   => $get( 'phone', 'studio_phone' ),
+			'email'   => is_email( $email ) ? $email : '',
+			'address' => $get( 'address', 'studio_address' ),
+		);
 	}
 
 	/**

@@ -116,9 +116,9 @@ final class ContactDetailsBlockTest extends WP_UnitTestCase {
 		$this->assertSame( self::prototype(), ContactDetails::render( self::details(), 'nope' ) );
 	}
 
-	public function test_without_the_booking_plugin_the_block_prints_nothing(): void {
+	public function test_without_the_booking_plugin_the_footer_has_the_saved_details(): void {
 		self::fillStudio();
-		$this->assertSame( '', ContactDetails::fromStudio( 'footer', 'IShot\\Booking\\NoSuchStudio' ) );
+		$this->assertStringContainsString( self::EMAIL, ContactDetails::fromStudio( 'footer', 'IShot\\Booking\\NoSuchStudio' ), 'the saved details' );
 		$this->assertSame( self::prototype(), ContactDetails::fromStudio( 'footer' ) );
 	}
 
@@ -275,8 +275,18 @@ final class ContactDetailsBlockTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( self::PHONE, trim( do_blocks( '<!-- wp:ishot/contact-details {"variant":"contact"} /-->' ) ), 'shown again on this development site' );
 	}
 
-	public function test_without_the_booking_plugin_the_contact_variant_prints_nothing(): void {
+	public function test_without_the_booking_plugin_the_saved_and_confirmed_details_are_printed(): void {
 		self::fillStudio();
+		$html = ContactDetails::fromStudio( 'contact', 'IShot\\Booking\\NoSuchStudio', self::notes() );
+		foreach ( array( self::PHONE, self::EMAIL, self::ADDRESS ) as $value ) {
+			$this->assertStringContainsString( $value, $html );
+		}
+		Settings::update( array( 'studio_unconfirmed' => array( 'phone', 'address' ) ) );
+		$html = ContactDetails::fromStudio( 'contact', 'IShot\\Booking\\NoSuchStudio', self::notes() );
+		$this->assertStringContainsString( self::EMAIL, $html );
+		$this->assertStringNotContainsString( self::PHONE, $html, 'an unconfirmed value is held back, on this development site too' );
+		$this->assertStringNotContainsString( self::ADDRESS, $html );
+		update_option( Settings::OPTION, 'broken' );
 		$this->assertSame( '', ContactDetails::fromStudio( 'contact', 'IShot\\Booking\\NoSuchStudio', self::notes() ) );
 	}
 }

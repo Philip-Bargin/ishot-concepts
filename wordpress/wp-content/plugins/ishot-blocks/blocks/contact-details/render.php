@@ -1,7 +1,7 @@
 <?php
 /**
  * Contact details: the Visit lines of the prototype's Footer (src/components/Footer.jsx), or the Contact page's list
- * (src/pages/Contact.jsx:200-218), from Studio::details(). Prints nothing when the iShot Booking plugin (which holds
+ * (src/pages/Contact.jsx:200-218), from Studio::details(), or as saved when the iShot Booking plugin (which holds
  * them) is not active.
  *
  * @package IShot\Blocks

@@ -52,7 +52,9 @@ final class ContactForm {
 		$message = __( 'Message', 'ishot-booking' );
 		$max     = FormMarkup::MAX;
 		// Printed twice, as in BookingFlow: a script that is blocked or broken is not seen by <noscript>.
-		$no_script = FormMarkup::contact( __( 'This form needs JavaScript. To reach us without it:', 'ishot-booking' ) );
+		$no_script = FormMarkup::hasStudioLinks()
+			? FormMarkup::contact( __( 'This form needs JavaScript. To reach us without it:', 'ishot-booking' ) )
+			: FormMarkup::alert( 'info', '<p>' . esc_html__( 'This form needs JavaScript.', 'ishot-booking' ) . '</p>' );
 
 		// The controls have no `name`, so the browser never puts what was typed into an address by itself.
 		return '<form class="ish-form" novalidate aria-labelledby="form-title">'
@@ -80,7 +82,7 @@ final class ContactForm {
 			. FormMarkup::field( 'f-date', $date, static fn( string $a ): string => "<input {$a} class=\"fo-input\" type=\"date\" min=\"" . esc_attr( (string) wp_date( 'Y-m-d' ) ) . '">', false, __( "Optional. We'll confirm availability.", 'ishot-booking' ) )
 			. FormMarkup::field( 'f-message', $message, static fn( string $a ): string => "<textarea {$a} class=\"fo-textarea\" placeholder=\"" . esc_attr__( 'Tell us about your moment or idea', 'ishot-booking' ) . "\" maxlength=\"{$max['message']}\"></textarea>", true )
 			. FormMarkup::consent( 'f-consent', FormMarkup::consentLabel( __( 'I agree to iShot Concept using these details to reply to my enquiry.', 'ishot-booking' ) ) )
-			. FormMarkup::honeypot( 'f-website' )
+			. FormMarkup::honeypot( 'f-botcheck' )
 			. '<div class="ish-enquiry__wait" data-wp-bind--hidden="state.ready">' . $no_script . '</div>'
 			. '<div id="f-problem" class="fo-alert fo-alert--danger" role="alert" data-wp-bind--hidden="!state.hasProblem">' . FormMarkup::icon( 'danger' ) . '<p data-wp-text="state.problem"></p></div>'
 			. '<div class="ish-actions" data-wp-bind--hidden="!state.ready"><button type="submit" class="fo-btn fo-btn--primary" data-wp-bind--disabled="!state.ready" data-wp-bind--aria-busy="state.busy">' . esc_html__( 'Send message', 'ishot-booking' ) . '</button>'
@@ -118,7 +120,7 @@ final class ContactForm {
 			static fn( string $text ): string => $text . $or,
 			array(
 				'invalid'  => __( 'Your message was not accepted. Please check your details and send it again.', 'ishot-booking' ),
-				'limited'  => __( 'Too many messages. Please wait a few minutes and send it again.', 'ishot-booking' ),
+				'limited'  => __( 'Too many messages. Please wait up to 30 minutes and send it again.', 'ishot-booking' ),
 				'notSaved' => __( 'We could not save your message. Please send it again in a moment.', 'ishot-booking' ),
 				'reused'   => __( 'This message was not sent, because an earlier version had already arrived. To send this one too, press Send message again.', 'ishot-booking' ),
 				'refused'  => __( "We couldn't send your message.", 'ishot-booking' ),

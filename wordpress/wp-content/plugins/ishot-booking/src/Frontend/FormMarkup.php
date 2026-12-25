@@ -144,8 +144,22 @@ final class FormMarkup {
 		return self::alert( 'info', '<div><p>' . esc_html( $lead ) . '</p>' . self::studioLinks() . '</div>', '', false, 'ish-measure' );
 	}
 
+	/** Whether the studio has confirmed any way to reach it. */
+	public static function hasStudioLinks(): bool {
+		return array() !== self::confirmedLinks();
+	}
+
 	/** The ways to reach the studio: those it has confirmed, else the contact page. */
 	public static function studioLinks(): string {
+		$links = self::confirmedLinks();
+		if ( array() === $links ) {
+			$links[] = '<a href="' . esc_url( home_url( '/contact/' ) ) . '">' . esc_html__( 'Contact', 'ishot-booking' ) . '</a>';
+		}
+		return '<ul><li>' . implode( '</li><li>', $links ) . '</li></ul>';
+	}
+
+	/** @return list<string> HTML. */
+	private static function confirmedLinks(): array {
 		$studio = Studio::details();
 		$links  = array();
 		if ( null !== $studio['phone_href'] ) {
@@ -157,10 +171,7 @@ final class FormMarkup {
 		if ( '' !== $studio['email'] ) {
 			$links[] = esc_html__( 'Email:', 'ishot-booking' ) . ' <a href="' . esc_url( 'mailto:' . $studio['email'] ) . '">' . esc_html( $studio['email'] ) . '</a>';
 		}
-		if ( array() === $links ) {
-			$links[] = '<a href="' . esc_url( home_url( '/contact/' ) ) . '">' . esc_html__( 'Contact', 'ishot-booking' ) . '</a>';
-		}
-		return '<ul><li>' . implode( '</li><li>', $links ) . '</li></ul>';
+		return $links;
 	}
 
 	/** The `website` field people never see: the API stores nothing when it is filled in. */

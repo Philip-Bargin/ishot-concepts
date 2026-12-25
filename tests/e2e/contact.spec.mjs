@@ -169,8 +169,11 @@ test('a day gone by and half a date are named; the date can be left empty', asyn
   await send(page).click();
   await expect(summary(page).locator('li:visible')).toHaveText(['Preferred date: Enter a full date, or leave it empty.']);
   expect(posts).toHaveLength(0);
-  await page.locator('#f-date').fill('2030-01-01');
-  await page.locator('#f-date').fill('');
+  await page.locator('#f-date').focus();
+  for (const key of ['Backspace', 'Backspace']) await page.keyboard.press(key);
+  await page.locator('#f-message').focus();
+  await expect(page.locator('#f-date-error'), 'emptied by keyboard').toBeHidden();
+  await expect(page.locator('#f-date')).not.toHaveAttribute('aria-invalid');
   await send(page).click();
   await expect(sent(page)).toBeFocused();
 });
@@ -238,10 +241,39 @@ test('a double press sends once, the button says it is busy, and no nonce or add
   expect(new URL(page.url()).search).toBe('');
 });
 
+test('what is changed while the message is on its way is not called sent', async ({ page }) => {
+  let release;
+  const held = new Promise((done) => (release = done));
+  const posts = await open(page, { replies: [async (route) => { await held; await route.fulfill(RECEIVED); }, RECEIVED] });
+  await fill(page);
+  await send(page).click();
+  await page.getByLabel('Phone number').fill('0881');
+  release();
+  await expect(problem(page)).toContainText('an earlier version had already arrived');
+  await expect(page.getByLabel('Phone number')).toBeFocused();
+  await expect(sent(page)).toBeHidden();
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+  expect(posts[1].body.phone).toBe('0881');
+  expect(posts[1].key).not.toBe(posts[0].key);
+});
+
+test('a sent message does not come back into the form', async ({ page }) => {
+  await open(page, { replies: [RECEIVED] });
+  await fill(page);
+  await send(page).click();
+  await expect(sent(page)).toBeFocused();
+  await expect(page.locator('#f-message')).toHaveValue('');
+  await page.reload();
+  await expect(send(page)).toBeEnabled();
+  await expect(page.locator('#f-message')).toHaveValue('');
+  await expect(page.locator('#f-email')).toHaveValue('');
+});
+
 test('what a bot puts in the hidden field is sent along, for the server to drop', async ({ page }) => {
   const posts = await open(page, { replies: [RECEIVED] });
   await fill(page);
-  await page.locator('#f-website').evaluate((el) => (el.value = 'https://spam.example'));
+  await page.locator('#f-botcheck').evaluate((el) => (el.value = 'https://spam.example'));
   await send(page).click();
   await expect(sent(page)).toBeFocused();
   expect(posts[0].body.website).toBe('https://spam.example');
