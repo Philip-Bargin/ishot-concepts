@@ -2,7 +2,8 @@
 /**
  * Task 3.6 (R-3-14): the booking pages' shells `page-book.html`, `page-account.html` and `page-manage-booking.html`:
  * the prototype's title block (src/pages/Book.jsx:197-211, Account.jsx:38, ManageBooking.jsx:107-113 at eafae59) with
- * the sample notice, and no booking UI, block, script or mount point (Phase 3e).
+ * the sample notice, and no booking UI, block, script or mount point (Phase 3e). Phase 3e Task 4 put the booking flow on
+ * `page-book.html` in place of the notice; the other two are still shells.
  *
  * @package IShot\Theme
  */
@@ -16,6 +17,7 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 	use ValidBlockMarkup;
 
 	private const NOTICE = 'Sample content.';
+	private const BOOK   = array( 'book', 'Book a session', 'fo-container ish-stack', array( 'p|Booking', 'h1|Book a session', 'p|Choose a service, a date and a time. No account needed.' ) );
 
 	/** @var array<string, mixed> The script registries as the test found them; WP_UnitTestCase does not restore them. */
 	private array $registries = array();
@@ -39,7 +41,6 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 	/** @return array<string, array{string, string, string, list<string>}> slug, page title, container classes, stack (tag|text) */
 	public static function shells(): array {
 		return array(
-			'book'           => array( 'book', 'Book a session', 'fo-container ish-stack', array( 'p|Booking', 'h1|Book a session', 'p|Choose a service, a date and a time. No account needed.', 'div|' . self::NOTICE ) ),
 			'account'        => array( 'account', 'My bookings', 'fo-container ish-stack', array( 'p|Your account', 'h1|My bookings', 'div|' . self::NOTICE ) ),
 			'manage-booking' => array( 'manage-booking', 'Manage booking', 'fo-container fo-container--content ish-stack ish-stack--lg', array( 'div|' . self::NOTICE, 'p|Manage booking', 'h1|Manage booking' ) ),
 		);
@@ -60,8 +61,14 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 	 */
 	public function test_the_shell_is_the_title_block_alone( string $slug, string $title, string $container, array $stack ): void {
 		$xpath = $this->request( $slug, $title );
-		$this->assertSame( 1, $xpath->query( '//h1' )->length );
 		$this->assertSame( 1, $xpath->query( '//main/*' )->length, 'nothing but the title section' );
+		$this->assertTitleBlock( $xpath, $container, $stack );
+		$this->assertSame( 0, $xpath->query( '//main//*[self::form or self::input or self::button or self::script or self::iframe]' )->length, 'no booking UI' );
+	}
+
+	/** @param list<string> $stack Title block children. */
+	private function assertTitleBlock( DOMXPath $xpath, string $container, array $stack ): void {
+		$this->assertSame( 1, $xpath->query( '//h1' )->length );
 		$this->assertSame( 1, $xpath->query( '//main/section[contains(@class,"fo-section") and contains(@class,"ish-title--compact")]' )->length );
 		$box = $xpath->query( '//main/section/div' )->item( 0 );
 		$this->assertSame( $container, trim( (string) preg_replace( '/\s*\b(wp-\S+|is-layout-\S+)/', '', $box->getAttribute( 'class' ) ) ) );
@@ -70,7 +77,21 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 			$found[] = $el->nodeName . '|' . trim( (string) preg_replace( '/\s+/', ' ', $el->textContent ) );
 		}
 		$this->assertSame( $stack, $found );
-		$this->assertSame( 0, $xpath->query( '//main//*[self::form or self::input or self::button or self::script or self::iframe]' )->length, 'no booking UI' );
+	}
+
+	/** Phase 3e Task 4: the flow comes right after the title block, with no notice, whatever the page's status. */
+	public function test_the_book_page_is_its_title_block_and_the_booking_flow(): void {
+		foreach ( array( 'placeholder', 'approved' ) as $status ) {
+			$xpath = $this->request( self::BOOK[0], self::BOOK[1], $status );
+			$this->assertTitleBlock( $xpath, self::BOOK[2], self::BOOK[3] );
+			$this->assertSame( 2, $xpath->query( '//main/*' )->length );
+			$this->assertSame( 1, $xpath->query( '//main/section[1]/following-sibling::*[1][@data-wp-interactive="ishot/booking-flow"]' )->length );
+			$this->assertSame( 0, $xpath->query( '//main//*[contains(., "' . self::NOTICE . '")]' )->length );
+			wp_delete_post( get_queried_object_id(), true );
+		}
+		$content = (string) file_get_contents( get_theme_file_path( 'templates/page-book.html' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
+		$this->assertValidBlockMarkup( $content, 'book' );
+		$this->assertStringNotContainsString( 'ishot/notice', $content );
 	}
 
 	public function test_book_and_manage_booking_are_labelled_by_their_titles(): void {
@@ -133,11 +154,11 @@ final class BookingShellTemplatesTest extends WP_UnitTestCase {
 
 	/** Review 3.6 r0, m-4: text the owner typed into one of these pages is not dropped; an empty page adds nothing. */
 	public function test_the_shell_prints_the_page_text_when_there_is_any(): void {
-		foreach ( self::shells() as $slug => $shell ) {
+		foreach ( array( 'book' => self::BOOK ) + self::shells() as $slug => $shell ) {
 			$id = self::factory()->post->create( array( 'post_type' => 'page', 'post_name' => $slug, 'post_title' => $shell[1], 'post_content' => '<!-- wp:paragraph --><p>Owner text.</p><!-- /wp:paragraph -->' ) );
 			$this->go_to( get_permalink( $id ) );
 			get_page_template();
-			$this->assertSame( array( 'Owner text.' ), self::texts( self::xpath( (string) get_the_block_template_html() ), '//main/section[1]/following-sibling::*//p' ), $slug );
+			$this->assertSame( array( 'Owner text.' ), self::texts( self::xpath( (string) get_the_block_template_html() ), '//main/section[1]/following-sibling::*[not(@data-wp-interactive)]//p' ), $slug );
 			wp_delete_post( $id, true );
 		}
 	}

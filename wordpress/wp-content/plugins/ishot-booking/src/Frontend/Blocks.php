@@ -69,10 +69,16 @@ final class Blocks {
 		);
 	}
 
-	/** Prints the settings into the page (with the view module) and returns the block's empty root element. */
-	public static function shell( string $block ): string {
+	/**
+	 * Prints the settings into the page (with the view module) and returns the block's root element.
+	 *
+	 * @param string $block      Its name, which is also its Interactivity API namespace.
+	 * @param string $content    HTML, already escaped.
+	 * @param string $directives More attributes of the root, escaped.
+	 */
+	public static function shell( string $block, string $content = '', string $directives = '' ): string {
 		wp_interactivity_config( self::STORE, self::settings() );
-		return '<div data-wp-interactive="' . esc_attr( $block ) . '"></div>';
+		return '<div data-wp-interactive="' . esc_attr( $block ) . '"' . ( '' === $directives ? '' : ' ' . $directives ) . '>' . $content . '</div>';
 	}
 
 	/** The page's own permalink, never the requested address: that can hold a query nobody should repeat. */

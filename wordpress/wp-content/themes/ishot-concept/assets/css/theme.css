@@ -218,9 +218,27 @@ body { margin: 0; }
    beat [hidden] and show an error icon under every field. */
 .fo-error[hidden], .fo-alert[hidden] { display: none; }
 
+/* Links under each other in an alert, such as those of the error summary: at the alert's 20px line they would be closer
+   than WCAG 2.2's 24px target size. */
+.fo-alert li + li { margin-top: var(--space-0-5); }
+
 /* The slot picker and its start times (ishot-booking, Frontend\SlotPicker) are printed hidden until their script fills
    them; app.css `.ish-stack { display: grid }` would otherwise beat [hidden]. */
 .ish-stack[hidden] { display: none; }
+
+/* The booking flow (ishot-booking, Frontend\BookingFlow) prints all its steps, and hides the parts that are not due or
+   wait for its script; the display of these classes would otherwise beat [hidden]. */
+.ish-bookbar[hidden],
+.ish-stepnav[hidden],
+.ish-stepnav .fo-btn[hidden],
+.ish-stepnav .ish-actions[hidden],
+.fo-badge[hidden] { display: none; }
+
+/* Its bar lies over the bottom of small screens (app.css .ish-bookbar): whatever takes the focus is scrolled clear of it,
+   as app.css does for the header at the top. The bar is a control and its padding high, with room for a third line. */
+@media (max-width: 1023px) {
+	html:has(.ish-bookbar:not([hidden])) { scroll-padding-bottom: calc(var(--control-height) + var(--space-6)); }
+}
 
 /* Action rows (Task 2.3a): a Buttons block in `.ish-actions` (the recent-work heading's bound Instagram button,
    Home.jsx:127-135) generates no box, nor does its button wrapper, so the link is an .ish-actions flex item beside the

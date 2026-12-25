@@ -3,8 +3,9 @@ namespace IShot\Booking\Frontend;
 
 /**
  * Field markup shared by the booking and contact forms: the prototype's Field and ErrorSummary
- * (src/components/ui.jsx), alerts, consent check and honeypot. Each error line is printed empty and `hidden`; the script fills its <span>, shows it, and then adds its
- * id to the control's aria-describedby with aria-invalid.
+ * (src/components/ui.jsx), alerts, consent check and honeypot. Each error line is
+ * printed empty and `hidden`; blocks/shared/errors.js fills its <span>, shows it, and then adds its id to the control's
+ * aria-describedby with aria-invalid.
  */
 final class FormMarkup {
 
@@ -63,9 +64,20 @@ final class FormMarkup {
 	}
 
 	/**
-	 * The error summary, printed hidden with one hidden item per field. On a failed submit the script puts each error in
-	 * its item's <span> and shows the item, sets the <strong> to `data-titles[ number of errors - 1 ]`, shows the summary
-	 * and moves focus to it.
+	 * An optional check, unticked: a choice, so it has no marker and no error line.
+	 *
+	 * @param string $id    The checkbox's id; the help line is `{id}-help`.
+	 * @param string $label Plain text.
+	 * @param string $help  Plain text.
+	 */
+	public static function check( string $id, string $label, string $help ): string {
+		return '<div class="fo-field"><label class="fo-check" for="' . esc_attr( $id ) . '"><input id="' . esc_attr( $id ) . '" type="checkbox" aria-describedby="' . esc_attr( $id ) . '-help">'
+			. '<span>' . esc_html( $label ) . '</span></label><p id="' . esc_attr( $id ) . '-help" class="fo-help">' . esc_html( $help ) . '</p></div>';
+	}
+
+	/**
+	 * The error summary, printed hidden with one hidden item per field. blocks/shared/errors.js fills it and
+	 * shows it on a failed submit.
 	 *
 	 * @param string                $id     The summary's id.
 	 * @param array<string, string> $fields Control id => label (plain text), in the form's order.
@@ -90,11 +102,12 @@ final class FormMarkup {
 	 * @param string $content HTML, already escaped: a <p>, or a <div class="ish-stack"> with several parts.
 	 * @param string $id      Optional.
 	 * @param bool   $hidden  Printed hidden, for the script to fill and show.
+	 * @param string $css     More classes, such as `ish-measure`.
 	 * @phpstan-param 'danger'|'success'|'info' $type
 	 */
-	public static function alert( string $type, string $content, string $id = '', bool $hidden = false ): string {
+	public static function alert( string $type, string $content, string $id = '', bool $hidden = false, string $css = '' ): string {
 		list( $classes, $role, $icon ) = self::ALERTS[ $type ];
-		return '<div' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . ' class="' . $classes . '"'
+		return '<div' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . ' class="' . $classes . ( '' === $css ? '' : ' ' . esc_attr( $css ) ) . '"'
 			. ( '' === $role ? '' : ' role="' . $role . '"' ) . ( $hidden ? ' hidden' : '' ) . '>' . $icon . $content . '</div>';
 	}
 

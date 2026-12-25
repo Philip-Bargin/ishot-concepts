@@ -19,7 +19,7 @@ const HTML = `<!doctype html><html lang="en"><head><title>t</title><style>${css}
 
 test.beforeEach(async ({ page }) => {
   await page.route(`${ORIGIN}/**`, (route) =>
-    /\/(focus|format)\.js$/.test(route.request().url())
+    /\/(focus|format|errors)\.js$/.test(route.request().url())
       ? route.fulfill({ contentType: 'text/javascript', body: read(`plugins/ishot-booking/blocks/shared${new URL(route.request().url()).pathname}`) })
       : route.fulfill({ contentType: 'text/html', body: HTML })
   );
@@ -119,4 +119,122 @@ test('announce: one polite region for all, and the same text twice is two announ
   await expect(region).toHaveClass('fo-sr');
   // Announced texts do not stay behind for someone reading the page.
   await expect(region).toBeEmpty({ timeout: 10000 });
+});
+
+// Task 4: the errors of a form (shared/errors.js), drawn into FormMarkup's own structure.
+const FORM = `<div id="form" class="ish-form">
+<div id="f-errors" tabindex="-1" class="fo-alert fo-alert--danger" role="alert" data-titles='["There is 1 problem to fix.","There are 2 problems to fix.","There are 3 problems to fix."]' hidden><div><strong></strong><ul>
+<li hidden><a href="#f-name">Full name: <span></span></a></li><li hidden><a href="#f-email">Email address: <span></span></a></li><li hidden><a href="#f-consent">Consent: <span></span></a></li></ul></div></div>
+<div class="fo-field"><label for="f-name">Full name</label><input id="f-name"><p id="f-name-error" class="fo-error" hidden><span></span></p></div>
+<div class="fo-field"><label for="f-email">Email address</label><input id="f-email" aria-describedby="f-email-help"><p id="f-email-help">Help</p><p id="f-email-error" class="fo-error" hidden><span></span></p></div>
+<div class="fo-field"><label for="f-phone">Phone</label><input id="f-phone"></div>
+<div class="fo-field"><label for="f-consent"><input id="f-consent" type="checkbox">I agree</label><p id="f-consent-error" class="fo-error" hidden><span></span></p></div></div>
+<button id="send" type="button">Continue</button>`;
+
+test.describe('form errors', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.evaluate(async (html) => {
+      const { formErrors } = await import('/errors.js');
+      document.body.innerHTML = html;
+      const value = (id) => document.getElementById(id).value.trim();
+      window.errors = formErrors(document.getElementById('form'), () => ({
+        ...(value('f-name') ? {} : { name: 'Enter your name.' }),
+        ...(/@/.test(value('f-email')) ? {} : { email: value('f-email') ? 'Enter an email address like name@example.com.' : 'Enter your email address.' }),
+        ...(document.getElementById('f-consent').checked ? {} : { consent: 'Tick the box.' }),
+      }));
+      document.getElementById('send').addEventListener('click', () => (window.sent = window.errors.submit()));
+    }, FORM);
+  });
+  const shown = (page) => page.locator('.fo-error:visible').allTextContents();
+
+  test('an error appears on blur, never while typing, and goes as soon as it is put right', async ({ page }) => {
+    const email = page.locator('#f-email');
+    await email.pressSequentially('ada');
+    expect(await shown(page)).toEqual([]);
+    await page.keyboard.press('Tab');
+    expect(await shown(page)).toEqual(['Enter an email address like name@example.com.']);
+    await expect(email).toHaveAttribute('aria-invalid', 'true');
+    await expect(email).toHaveAttribute('aria-describedby', 'f-email-help f-email-error');
+    await expect(page.locator('#f-errors')).toBeHidden();
+    await email.fill('');
+    expect(await shown(page), 'not rewritten while typing').toEqual(['Enter an email address like name@example.com.']);
+    await email.blur();
+    expect(await shown(page)).toEqual(['Enter your email address.']);
+    await email.focus();
+    await page.keyboard.type('ada@');
+    expect(await shown(page)).toEqual([]);
+    await expect(email).not.toHaveAttribute('aria-invalid');
+    await expect(email).toHaveAttribute('aria-describedby', 'f-email-help');
+  });
+
+  test('a check is wrong when left unticked and right once ticked', async ({ page }) => {
+    await page.locator('#f-consent').focus();
+    await page.keyboard.press('Tab');
+    expect(await shown(page)).toEqual(['Tick the box.']);
+    await page.locator('#f-consent').press('Space');
+    expect(await shown(page)).toEqual([]);
+    await expect(page.locator('#f-consent')).not.toHaveAttribute('aria-describedby');
+  });
+
+  test('submit shows every error, and the summary takes the focus and leads to the fields', async ({ page }) => {
+    await page.locator('#send').click();
+    expect(await page.evaluate(() => window.sent)).toBe(false);
+    const summary = page.locator('#f-errors');
+    await expect(summary).toBeFocused();
+    await expect(summary.locator('strong')).toHaveText('There are 3 problems to fix.');
+    await expect(summary.locator('li:visible')).toHaveText(['Full name: Enter your name.', 'Email address: Enter your email address.', 'Consent: Tick the box.']);
+    expect(await shown(page)).toHaveLength(3);
+    await summary.getByRole('link', { name: /Email address/ }).press('Enter');
+    await expect(page.locator('#f-email')).toBeFocused();
+    expect(new URL(page.url()).hash, 'the address stays as it is').toBe('');
+    // The summary follows when a field is left, not on each key.
+    await page.keyboard.type('ada@example.com');
+    await expect(summary.locator('strong')).toHaveText('There are 3 problems to fix.');
+    await page.keyboard.press('Tab');
+    await expect(summary.locator('strong')).toHaveText('There are 2 problems to fix.');
+    await page.locator('#f-name').fill('Ada');
+    await page.locator('#f-consent').check();
+    await page.locator('#send').click();
+    await expect(summary).toBeHidden();
+    expect(await page.evaluate(() => window.sent)).toBe(true);
+  });
+
+  test('errors from the server are shown the same way, and stay until that field changes', async ({ page }) => {
+    await page.locator('#f-name').fill('Ada');
+    await page.locator('#f-email').fill('ada@b');
+    await page.locator('#f-consent').check();
+    await page.evaluate(() => window.errors.show({ email: 'Enter an email address like name@example.com.', unknown: 'x' }));
+    await expect(page.locator('#f-errors')).toBeFocused();
+    await expect(page.locator('#f-errors li:visible')).toHaveText(['Email address: Enter an email address like name@example.com.']);
+    await page.locator('#f-email').focus();
+    await page.locator('#f-name').focus();
+    await page.locator('#f-email').focus();
+    expect(await shown(page)).toHaveLength(1);
+    await page.keyboard.type('c');
+    expect(await shown(page)).toEqual([]);
+  });
+
+  test('a press on a button below reaches it although the field it leaves gets an error', async ({ page }) => {
+    await page.locator('#f-name').focus();
+    const box = await page.locator('#send').boundingBox();
+    await page.mouse.move(box.x + 5, box.y + 2); // Its upper edge: an error line above would push it away.
+    await page.mouse.down();
+    expect(await shown(page)).toEqual([]);
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.sent)).toBe(false);
+    expect(await shown(page)).toHaveLength(3);
+  });
+
+  test('a press elsewhere shows the error once it is over', async ({ page }) => {
+    await page.locator('#f-name').focus();
+    await page.mouse.click(600, 500);
+    await expect(page.locator('#f-name-error')).toBeVisible();
+  });
+});
+
+test('the parts of the booking page that wait for its script are hidden by the theme', async ({ page }) => {
+  const html = '<div class="ish-bookbar" hidden>x</div><span class="fo-badge fo-badge--success" hidden>x</span><div class="ish-stepnav" hidden>x</div><div class="ish-stepnav"><button class="fo-btn fo-btn--text" hidden>x</button><div class="ish-actions" hidden>x</div></div>';
+  await page.evaluate((body) => (document.body.innerHTML = body), html);
+  for (const part of await page.locator('[hidden]').all()) await expect(part).toBeHidden();
+  await expect(page.locator('[hidden]')).toHaveCount(5);
 });

@@ -62,6 +62,8 @@ function target( from, key, open ) {
  * @property {string}   date   The chosen day; '' for none. Kept when its times fail to load, cleared when it has closed.
  * @property {string[]} times  Its free times, 'HH:MM'.
  * @property {string}   time   The chosen time; '' for none.
+ * @property {''|'date'|'time'} lost What the last change took away because it is no longer free: the date (with its
+ *                             time) or the time alone. '' when the person changed the choice.
  * @property {'idle'|'loading'|'ready'|'empty'|'error'} status Of the times. `idle`: no day chosen, or not asked yet.
  * @property {string}   message, monthMessage The server's sentence for an error; may be ''.
  * @property {boolean}  slow, monthSlow Loading for longer than 400 ms.
@@ -80,7 +82,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 	const own = { date: ( exclude ?? '' ).slice( 0, 10 ), time: clock( exclude ) };
 	const state = {
 		month, first: '', last: '', open: [], cursor: '', monthStatus: 'idle', monthMessage: '', monthSlow: false, monthRetry: false,
-		date: '', times: [], time: '', status: 'idle', message: '', slow: false, retry: false,
+		date: '', times: [], time: '', lost: '', status: 'idle', message: '', slow: false, retry: false,
 	};
 	/** 'YYYY-MM' => { at, answer (a promise), data (once it is there) } of the current service. */
 	const months = new Map();
@@ -94,7 +96,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 	let opening = true;
 
 	const set = ( changes ) => {
-		Object.assign( state, changes );
+		Object.assign( state, { lost: '' }, changes );
 		onChange( state );
 	};
 
@@ -174,7 +176,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		const chosen = monthOf( state.date );
 		const closed = state.date && ( chosen < first || chosen > last || ( chosen === state.month && ! open.includes( state.date ) ) );
 		set( {
-			...( closed ? { ...noTimes(), date: '', time: '' } : {} ),
+			...( closed ? { ...noTimes(), date: '', time: '', lost: 'date' } : {} ),
 			first,
 			last,
 			open,
@@ -218,6 +220,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			status: times.length ? 'ready' : 'empty',
 			times,
 			time: times.includes( state.time ) ? state.time : '',
+			lost: state.time && ! times.includes( state.time ) ? 'time' : '',
 			message: '',
 			slow: false,
 			retry: false,
@@ -346,7 +349,8 @@ function button( css, attributes, ...content ) {
  * @param {Object} [options]
  * @param {number} [options.serviceId]
  * @param {string} [options.exclude]   See slotPicker().
- * @param {function(string, string): void} [options.onChange] With the chosen date and time whenever one changes; '' for none.
+ * @param {function(string, string, string): void} [options.onChange] With the chosen date and time whenever one changes; '' for
+ *                                     none. The third is SlotState.lost: tell the person what the picker cleared itself.
  *                                     It runs from native listeners and after requests, outside the Interactivity API's
  *                                     scope: wrap it in withScope() if it uses getContext() or getElement().
  * @return {ReturnType<typeof slotPicker>} The picker.
@@ -494,7 +498,8 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		} else if ( monthAlert.hidden && monthAlert.contains( before ) ) {
 			moveFocus( day, grid );
 		} else if ( timesAlert.hidden && timesAlert.contains( before ) ) {
-			moveFocus( label, timesLine );
+			// The times or the line in their place; neither when the day has closed or they are asked for again.
+			moveFocus( label, timesLine, day, grid );
 		} else if ( times.hidden && times.contains( before ) ) {
 			moveFocus( day, grid );
 		}
@@ -509,7 +514,7 @@ export function attachSlotPicker( root, { serviceId, exclude, onChange = () => {
 		const changed = drawn.date !== state.date || drawn.time !== state.time;
 		drawn = { ...state };
 		if ( changed ) {
-			onChange( state.date, state.time );
+			onChange( state.date, state.time, state.lost );
 		}
 	}
 

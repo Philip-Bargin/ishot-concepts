@@ -1,5 +1,5 @@
-// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`: the three booking pages are shells: the
-// prototype's title block and the sample notice, no booking UI yet (Phase 3e). /manage-booking/ carries the booking's
+// Task 3.6 (R-3-14) on the wp-env dev site, after `wp ishot-theme setup`: two booking pages are still shells: the
+// prototype's title block and the sample notice, no booking UI yet (Phase 3e; /book/ has its flow since Task 4: booking-flow.spec.mjs). /manage-booking/ carries the booking's
 // secret token in its fragment, so the theme must leave it alone and the page must load nothing from another origin.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-shells.spec.mjs --workers=1
 import path from 'node:path';
@@ -11,7 +11,6 @@ const saveShot = (page, testInfo, name) =>
 test.use({ viewport: { width: 1440, height: 900 } });
 
 for (const [slug, eyebrow, title] of [
-  ['book', 'Booking', 'Book a session'],
   ['account', 'Your account', 'My bookings'],
   ['manage-booking', 'Manage booking', 'Manage booking'],
 ]) {

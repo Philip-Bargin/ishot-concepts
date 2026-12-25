@@ -296,12 +296,52 @@ test('back to a time that is gone: it is cleared, the day stays', async (t) => {
   assert.deepEqual([picker.state.date, picker.state.time, picker.state.times], ['2026-12-14', '', ['10:00']]);
 });
 
-test('back to a day that has closed: day and time are cleared, whichever answer comes first', async (t) => {
+for (const [first, order] of [['the days', [0, 1]], ['the times', [1, 0]]]) {
+  test(`back to a day that has closed: day and time are cleared, also when ${first} come first`, async (t) => {
+    const picker = await returned(t, 60_000);
+    const answers = [month('2026-12', ['15']), { times: ['09:00'] }];
+    for (const i of order) await asked[i].answer(answers[i]);
+    const { date, time, times, status, cursor, lost } = picker.state;
+    assert.deepEqual([date, time, times, status, cursor, lost], ['', '', [], 'idle', '2026-12-15', 'date']);
+  });
+}
+
+test('says what it cleared itself, and nothing for a choice of the person', async (t) => {
   const picker = await returned(t, 60_000);
-  await asked[0].answer(month('2026-12', ['15']));
+  assert.equal(picker.state.lost, '');
+  await asked[0].answer(DECEMBER);
+  await asked[1].answer({ times: ['10:00'] });
+  assert.equal(picker.state.lost, 'time');
+  picker.chooseTime('10:00');
+  assert.equal(picker.state.lost, '');
+  picker.chooseDate('2026-12-15');
+  assert.deepEqual([picker.state.time, picker.state.lost], ['', '']);
+  await asked[2].answer({ times: ['10:00'] });
+  assert.equal(picker.state.lost, '', 'no time was chosen on this day');
+  picker.chooseTime('10:00');
+  picker.setService(8);
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.lost], ['2026-12-15', '', '']);
+});
+
+test('the same day pressed again after its times failed is the person\'s own change', async (t) => {
+  const picker = await returned(t, 60_000);
+  await asked[1].answer(...failure);
+  assert.deepEqual([picker.state.status, picker.state.time], ['error', '09:00']);
+  await asked[0].answer(DECEMBER);
+  picker.chooseDate('2026-12-14');
+  assert.deepEqual([picker.state.time, picker.state.lost], ['', '']);
+});
+
+test('a chosen day that has closed is also noticed by Previous and Next', async (t) => {
+  const picker = await returned(t, 60_000);
+  await asked[0].answer(DECEMBER);
   await asked[1].answer({ times: ['09:00'] });
-  const { date, time, times, status, cursor } = picker.state;
-  assert.deepEqual([date, time, times, status, cursor], ['', '', [], 'idle', '2026-12-15']);
+  picker.showMonth(1);
+  await asked[2].answer(month('2027-01', ['11']));
+  t.mock.timers.tick(60_000);
+  picker.showMonth(-1);
+  await asked[3].answer(month('2026-12', ['15']));
+  assert.deepEqual([picker.state.date, picker.state.time, picker.state.lost], ['', '', 'date']);
 });
 
 test('back to a day of a month that is over: cleared too', async (t) => {

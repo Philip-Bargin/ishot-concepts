@@ -60,7 +60,8 @@ async function open(page, { api = {}, options = {}, real = false, theme = 'light
     const both = printed.html + (second ? printed.second : '');
     const html = real ? both : both.replace(/data-month="[^"]*"/g, 'data-month="2026-12"');
     const context = JSON.stringify({ away: false, time: '' });
-    let body = (await response.text()).replace(
+    // The page's own booking form (Task 4) makes room: the picker is tested alone here.
+    let body = (await response.text()).replace(/<div[^>]*data-wp-interactive="ishot\/booking-flow"[\s\S]*(?=<\/main>)/, '').replace(
       '</main>',
       `<section class="fo-section" aria-label="Test" data-wp-interactive="ishot/slots-test" data-wp-context='${context}' data-wp-init="callbacks.start"><div class="fo-container fo-container--content">
       <button type="button" id="toggle" class="fo-btn fo-btn--text" data-wp-on--click="actions.toggle">Toggle</button><output data-wp-text="context.time"></output><div class="ish-stack" data-wp-bind--hidden="context.away">${html}</div></div></section></main>`
@@ -226,6 +227,34 @@ test('after a failure the date stays, and Try again keeps the focus in the picke
   await expect(alert).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await said(page), 'the heading is read because it has the focus, not said as well').toHaveLength(1);
+});
+
+test('focus on "Try again" for the times goes to the calendar when that alert goes', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-10T12:00:00Z');
+  let days = DAYS['2026-12'];
+  let answer = () => LIMITED;
+  await open(page, { api: { times: () => answer(), month: (m) => json({ month: m, first_month: '2026-12', last_month: '2027-02', open: days.map((d) => `${m}-${d}`) }) } });
+  const retry = page.locator('#slots [role="alert"]:visible button');
+
+  // The day has closed: found out while the focus is on the button.
+  await day(page, DEC14).click();
+  await retry.focus();
+  days = ['15'];
+  answer = never;
+  await page.clock.setFixedTime('2026-12-10T13:00:00Z');
+  await page.evaluate(() => window.picker.showMonth(1)); // January, empty of the kept answer's December
+  await page.evaluate(() => window.picker.showMonth(-1));
+  await expect.poll(async () => (await page.evaluate(() => window.chosen)).at(-1)).toEqual(['', '']);
+  expect(await focused(page)).toBe('Tuesday 15 December 2026');
+
+  // open() asks for the times again without the alert.
+  answer = () => LIMITED;
+  await day(page, 'Tuesday 15 December 2026').click();
+  await retry.focus();
+  answer = never;
+  await page.evaluate(() => window.picker.open());
+  await expect(retry).toHaveCount(0);
+  expect(await focused(page)).toBe('Tuesday 15 December 2026');
 });
 
 test('a visible error is not written again while the person moves on', async ({ page }) => {

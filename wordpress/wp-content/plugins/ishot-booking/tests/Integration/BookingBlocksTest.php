@@ -90,7 +90,9 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "/{$module}.js", $tags );
 		$this->assertStringContainsString( Blocks::STORE, $data );
 		$this->assertStringContainsString( 'data-wp-interactive="' . $name . '"', $html );
-		$this->assertSame( '', trim( wp_strip_all_tags( $html ) ), 'an empty shell says nothing yet' );
+		if ( 'ishot/booking-flow' !== $name ) { // Task 4: BookingFlowBlockTest.
+			$this->assertSame( '', trim( wp_strip_all_tags( $html ) ), 'an empty shell says nothing yet' );
+		}
 	}
 
 	/** @dataProvider names */
@@ -242,6 +244,19 @@ final class BookingBlocksTest extends WP_UnitTestCase {
 		$icons = require dirname( __DIR__, 3 ) . '/ishot-blocks/src/Icons/lucide-data.php';
 		$this->assertSame( "<div class=\"{$classes}\"{$role}>{$icons[ $icon ]}<p>Text</p></div>", FormMarkup::alert( $type, '<p>Text</p>' ) );
 		$this->assertStringStartsWith( "<div id=\"b-failure\" class=\"{$classes}\"{$role} hidden>", FormMarkup::alert( $type, '<p></p>', 'b-failure', true ) );
+	}
+
+	public function test_an_alert_can_have_a_class_of_its_own(): void {
+		$this->assertStringStartsWith( '<div class="fo-alert ish-alert--info ish-measure"><svg', FormMarkup::alert( 'info', '<p></p>', '', false, 'ish-measure' ) );
+		$this->assertStringStartsWith( '<div class="fo-alert ish-alert--info &quot;&gt;">', FormMarkup::alert( 'info', '<p></p>', '', false, '">' ) );
+	}
+
+	/** A choice, not a condition: no marker, no error line. */
+	public function test_an_optional_check_has_a_help_line_and_no_marker(): void {
+		$this->assertSame(
+			'<div class="fo-field"><label class="fo-check" for="b-account"><input id="b-account" type="checkbox" aria-describedby="b-account-help"><span>A &amp; b</span></label><p id="b-account-help" class="fo-help">Help &amp; more</p></div>',
+			FormMarkup::check( 'b-account', 'A & b', 'Help & more' )
+		);
 	}
 
 	public function test_the_honeypot_is_the_field_the_api_checks_hidden_from_people(): void {
