@@ -1,7 +1,7 @@
 // Builds the editor/front-end assets of every block package with `wp-scripts build`.
 //
 // A block package is a folder with a `blocks/<name>/block.json` source tree and a committed
-// `build/blocks/` output (the theme and the ishot-blocks plugin). One `wp-scripts build` runs per
+// `build/blocks/` output (the theme and the ishot-blocks and ishot-booking plugins). One `wp-scripts build` runs per
 // package, with the source folder and output folder passed explicitly, so a package without
 // blocks is never touched. With no blocks anywhere the script says so and exits 0.
 //
@@ -15,7 +15,7 @@
 //                                                 rebuilding into <package>/build/blocks on change; if one
 //                                                 watcher exits the others are stopped, and signals are
 //                                                 forwarded (--watch with --check is an error)
-//        --package <dir>  (repeatable) build these packages instead of the default two
+//        --package <dir>  (repeatable) build these packages instead of the default three
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +36,7 @@ if (packages.length === 0) {
   packages.push(
     join(root, "wordpress", "wp-content", "themes", "ishot-concept"),
     join(root, "wordpress", "wp-content", "plugins", "ishot-blocks"),
+    join(root, "wordpress", "wp-content", "plugins", "ishot-booking"),
   );
 }
 

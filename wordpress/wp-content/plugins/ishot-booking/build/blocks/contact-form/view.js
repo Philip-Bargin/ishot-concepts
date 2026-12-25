@@ -1,0 +1,1 @@
+import{getConfig as t}from"@wordpress/interactivity";let i="";i=t("ishot/booking").rest;

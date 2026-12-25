@@ -48,6 +48,7 @@ final class Plugin {
 		add_action( 'template_redirect', array( Frontend\ManageUrl::class, 'redirectLegacy' ), 1 );
 		add_action( 'send_headers', array( Frontend\ManageUrl::class, 'protectManagePage' ) );
 		add_action( 'init', array( ServiceCatalog::class, 'register' ) );
+		add_action( 'init', array( Frontend\Blocks::class, 'register' ) );
 
 		// Content: projects, testimonials, categories (and every content field, services included).
 		add_action( 'init', array( ContentTypes::class, 'register' ) );

@@ -36,7 +36,7 @@ The backend for all of it is built and tested; this is the contract the front en
   - 409 has two meanings: `ishot_slot_taken` (show `data.alternatives`) and `ishot_stale` (it was changed elsewhere: load it again, then let the person decide).
   - 503 `ishot_unconfirmed`: the change **was saved** but the booking could not be read back. Load the booking again and show its state (section 3).
   - 429: 30 requests per 10 minutes per signed-in client, whatever address they use.
-  - With any 4xx or `ishot_busy`, the original booking and its time are kept.
+  - With `ishot_busy` or a 4xx, this request changed nothing. That is the original booking and its time, unless an earlier attempt had already been saved: a cancel that went through and is sent again answers 422 `ishot_not_changeable`, and the booking is cancelled. So after an attempt whose answer was lost or not confirmed, load the booking again before saying what its state is.
 
 ## 3. Manage-booking page (`/manage-booking/`)
 

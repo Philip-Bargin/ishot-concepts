@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "ishot/manage-booking",
+  "title": "Manage booking",
+  "category": "widgets",
+  "description": "What the link in a booking email opens: see, move or cancel that booking. One per page.",
+  "keywords": [
+    "booking",
+    "cancel",
+    "reschedule"
+  ],
+  "supports": {
+    "html": false,
+    "className": false,
+    "customClassName": false,
+    "multiple": false,
+    "reusable": false,
+    "interactivity": true
+  },
+  "textdomain": "ishot-booking",
+  "editorScript": "file:./index.js",
+  "render": "file:./render.php",
+  "viewScriptModule": "file:./view.js"
+}

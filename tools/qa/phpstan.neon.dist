@@ -11,6 +11,7 @@ parameters:
 	paths:
 		- ../../wordpress/wp-content/plugins/ishot-booking/ishot-booking.php
 		- ../../wordpress/wp-content/plugins/ishot-booking/src
+		- ../../wordpress/wp-content/plugins/ishot-booking/blocks
 		- ../../wordpress/wp-content/plugins/ishot-blocks/ishot-blocks.php
 		- ../../wordpress/wp-content/plugins/ishot-blocks/src
 		- ../../wordpress/wp-content/plugins/ishot-blocks/blocks

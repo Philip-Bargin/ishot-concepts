@@ -137,6 +137,23 @@ test("build, --check and --watch all pass --experimental-modules to wp-scripts",
   }
 });
 
+test("the default packages are the theme, ishot-blocks and ishot-booking", () => {
+  const rec = mkdtempSync(join(tmpdir(), "ishot-blocks-recorder-"));
+  try {
+    const { stub, calls } = makeRecorder(rec);
+    // --check never writes into a package; the stub builds nothing, so the verdict (stale) is irrelevant here.
+    spawnSync(process.execPath, [script, "--check"], { encoding: "utf8", env: { ...process.env, ISHOT_WP_SCRIPTS: stub } });
+    const sources = calls().map((args) => args.find((a) => a.startsWith("--webpack-src-dir=")).split("=")[1].split("\\").join("/"));
+    assert.deepEqual(sources, [
+      "wordpress/wp-content/themes/ishot-concept/blocks",
+      "wordpress/wp-content/plugins/ishot-blocks/blocks",
+      "wordpress/wp-content/plugins/ishot-booking/blocks",
+    ]);
+  } finally {
+    rmSync(rec, { recursive: true, force: true });
+  }
+});
+
 test("--watch skips a package with no blocks", () => {
   const pkg = makePackage(false);
   const rec = mkdtempSync(join(tmpdir(), "ishot-blocks-recorder-"));
