@@ -76,6 +76,7 @@ final class ManageIcsTest extends TestCase {
 		$file = str_replace( "\r\n ", '', self::get()->get_data() );
 		$this->assertStringNotContainsString( self::TOKEN, $file );
 		$this->assertStringNotContainsString( 'ada@example.com', $file );
+		$this->assertStringNotContainsString( 'Ada Test', $file );
 		$this->assertStringNotContainsString( 'ATTENDEE', $file );
 	}
 

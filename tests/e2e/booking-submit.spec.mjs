@@ -132,6 +132,13 @@ test('main path: a real booking, its calendar file, email and link', async ({ pa
   // The token is nowhere but in memory.
   expect(saved.token).toMatch(/^[0-9a-f]{64}$/);
   const kept = await page.evaluate(() => [document.documentElement.outerHTML, document.cookie, JSON.stringify(localStorage), JSON.stringify(sessionStorage), location.href].join('\n'));
+  const inStore = await page.evaluate(async () => {
+    // Every value that is no getter: those need a scope, and can only repeat these.
+    const { state } = (await import('@wordpress/interactivity')).store('ishot/booking-flow');
+    return JSON.stringify(Object.entries(Object.getOwnPropertyDescriptors(state)).filter(([, d]) => !d.get).map(([name, d]) => [name, d.value]));
+  });
+  expect(inStore).toContain(saved.reference);
+  expect(inStore.includes(saved.token)).toBe(false);
   expect(kept.includes(saved.token)).toBe(false);
   expect(seen.filter((s) => s.includes(saved.token) || s.startsWith('ERROR'))).toEqual([]);
 
@@ -210,6 +217,47 @@ test('two visitors, one time: one gets it, the other an alternative', async ({ b
   expect(rows).toHaveLength(2);
   expect(new Set(rows.map((r) => r.start_utc)).size).toBe(2);
   for (const context of contexts) await context.close();
+});
+
+test('after a lost answer another time is not sent without a warning', async ({ page }) => {
+  const posts = await toConfirm(page, { replies: [(route) => route.abort(), CREATED] });
+  const warning = page.locator('main').getByText('Your earlier request may have been saved.');
+  await expect(warning).toBeHidden();
+  await send(page).click();
+  await expect(problem(page)).toBeFocused();
+  await expect(warning, 'the alert says it').toBeHidden();
+  // Their own request holds the time now.
+  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json({ date: '2026-12-14', times: ['11:00'] })));
+  await page.evaluate(() => (Date.now = ((now) => () => now() + 61_000)(Date.now)));
+  for (const step of ['03 · Your details', '02 · Date & time']) {
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(heading(page)).toHaveText(step);
+    await expect(heading(page)).toBeFocused();
+    await expect(warning).toBeVisible();
+  }
+  await expect(page.locator('main')).toContainText('It may be held by your earlier request.');
+  await expect(page.getByText('The time you chose is no longer free.')).toHaveCount(0);
+  await page.locator('.fo-slot', { hasText: '11:00' }).click();
+  await next(page).click();
+  await expect(heading(page)).toBeFocused();
+  await next(page).click();
+  await expect(heading(page)).toHaveText('04 · Confirm');
+  await expect(warning).toBeVisible();
+  await send(page).click();
+  await expect(done(page)).toBeFocused();
+  await expect(page.getByText('An earlier request of yours may have been saved too.')).toBeVisible();
+  expect(posts[0].key).not.toBe(posts[1].key);
+});
+
+test('a calendar file that cannot be had: the reason, as an alert', async ({ page }) => {
+  await toConfirm(page, { replies: [CREATED] });
+  await page.route('**/manage/calendar.ics', (route) => route.fulfill(wpError(422, 'ishot_not_changeable', {}, 'This booking no longer holds a time.')));
+  await send(page).click();
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This booking no longer holds a time.' })).toBeVisible();
+  await page.route('**/manage/calendar.ics', (route) => route.abort());
+  await page.getByRole('button', { name: 'Add to calendar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: "We couldn't get the calendar file. Please try again." })).toBeVisible();
 });
 
 test('while it is sending: once, busy, and Back waits', async ({ page }) => {
@@ -301,9 +349,15 @@ test('429: Send again after 30 seconds', async ({ page }) => {
   await send(page).click();
   await expect(problem(page)).toContainText('Too many requests. Please wait a few minutes.');
   await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
-  await page.clock.runFor(29_000);
+  // The reason stays with the button, also after going back and forth.
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.clock.runFor(100);
+  await next(page).click();
+  await page.clock.runFor(100);
+  await expect(send(page)).toHaveAccessibleDescription('You can send again in a moment.');
+  await page.clock.runFor(28_000);
   await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
-  await page.clock.runFor(2_000);
+  await page.clock.runFor(4_000);
   await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true');
   expect(posts, 'nothing is sent by itself').toHaveLength(1);
   await send(page).click();

@@ -48,7 +48,7 @@ function goTo( flow, arrival = null ) {
 const isRepeated = ( { detail } ) => detail > 1 || state.flow.step !== arrivedAt;
 
 /** '%1$s' or '%s' in a translated text. */
-const fill = ( text, ...values ) => values.reduce( ( done, value, i ) => done.replace( i || ! done.includes( '%s' ) ? `%${ i + 1 }$s` : '%s', () => value ), text );
+const fill = ( text, ...values ) => text.replace( /%(?:(\d)\$)?s/g, ( all, number = 1 ) => values[ number - 1 ] );
 
 /** Until the wait is over, a press on Send or "Try again" does nothing. */
 function wait( seconds ) {
@@ -60,18 +60,18 @@ function wait( seconds ) {
 }
 
 /** Shows what became of the request: see Result in submit.js. */
-function show( { kind, step, clear: gone, title, fields = [], alternatives = [], wait: seconds = 0, retry = false, booking, token: secret } ) {
+function show( { kind, step, timeGone, title, fields = [], alternatives = [], wait: seconds = 0, retry = false, booking, token: secret, earlier } ) {
 	if ( 'done' === kind ) {
 		token = secret;
 		state.canManage = Boolean( secret );
-		state.booking = { ...booking, title: state.title, email: state.flow.details.email };
+		state.booking = { ...booking, earlier, title: state.title, email: state.flow.details.email };
 		state.problem = NO_PROBLEM;
 		// The page's own title belongs to the steps, as in the prototype.
 		document.getElementById( 'book-title' )?.closest( 'section' )?.setAttribute( 'hidden', '' );
 		goTo( { ...state.flow }, () => moveFocus( root.querySelector( '#done-title' ) ) );
 		return;
 	}
-	if ( gone ) {
+	if ( timeGone ) {
 		// The picker holds the date and time as well: only through it do both change. The date stays.
 		picker.refresh();
 	}
@@ -146,7 +146,21 @@ const { state } = store( 'ishot/booking-flow', {
 		},
 		get notice() {
 			// Not beside the services: no time can be chosen there.
-			return state.lost && ! state.atService ? state.texts.lost[ state.lost ] : '';
+			if ( ! state.lost || state.atService ) {
+				return '';
+			}
+			return state.texts.lost[ state.doubt ? 'own' : state.lost ];
+		},
+		/** Whether to say that an earlier request may have been saved: not where the problem says it itself. */
+		get hasDoubt() {
+			const { kind } = state.problem;
+			return 'own' === state.doubt ? ! kind.startsWith( 'conflictOwn' ) : Boolean( state.doubt ) && 'unknown' !== kind;
+		},
+		get sendHint() {
+			return state.waiting ? state.texts.waiting : '';
+		},
+		get sendHintId() {
+			return state.waiting ? 'send-hint' : null;
 		},
 		get service() {
 			return chosenService( state.flow )?.short ?? state.texts.notChosen;
@@ -216,6 +230,9 @@ const { state } = store( 'ishot/booking-flow', {
 			const { status, hold_expires_at: until } = state.booking ?? {};
 			return until && 'confirmed' !== status ? fill( state.texts.until, dateLong( until ), clock( until ) ) : '';
 		},
+		get doneEarlier() {
+			return Boolean( state.booking?.earlier );
+		},
 		get doneAccount() {
 			return Boolean( state.booking?.account );
 		},
@@ -272,6 +289,7 @@ const { state } = store( 'ishot/booking-flow', {
 			const website = root.querySelector( '#b-website' ).value;
 			const after = await submitBooking( { flow: state.flow, attempt }, { request, newKey, nonce: settings.nonce, website } );
 			attempt = after.attempt;
+			state.doubt = ( attempt?.own && 'own' ) || ( attempt?.unsure && 'unsure' ) || '';
 			state.sending = false;
 			show( after.result );
 		},
@@ -289,11 +307,11 @@ const { state } = store( 'ishot/booking-flow', {
 				return;
 			}
 			state.fetching = true;
-			state.noCalendar = false;
-			const { kind, data } = await request( '/manage/calendar.ics', { headers: { 'X-Ishot-Manage-Token': token } } );
+			state.calendarError = '';
+			const { kind, data, message } = await request( '/manage/calendar.ics', { headers: { 'X-Ishot-Manage-Token': token } } );
 			state.fetching = false;
 			if ( 'ok' !== kind || 'string' !== typeof data ) {
-				state.noCalendar = true;
+				state.calendarError = message || state.texts.calendar;
 				return;
 			}
 			const href = URL.createObjectURL( new Blob( [ data ], { type: 'text/calendar;charset=utf-8' } ) );
@@ -346,6 +364,9 @@ const { state } = store( 'ishot/booking-flow', {
 			}
 			if ( SERVICE === before ) {
 				announce( state.notice ); // Of what was lost meanwhile.
+			}
+			if ( CONFIRM === before && state.hasDoubt ) {
+				announce( state.texts.doubt );
 			}
 			if ( DATE === step ) {
 				picker.open();

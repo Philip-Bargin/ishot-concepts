@@ -645,14 +645,9 @@ final class BookingRepository {
 	}
 
 	/**
-	 * After this request's own attempt was rolled back: the booking another request saved under the key.
+	 * The booking another request saved under this key: an earlier one, or one that won while this one was rolled back.
 	 *
-	 * @throws BookingUnconfirmed When the lookup fails. (wpdb answers a failed read exactly like "none".)
-	 */
-	/**
-	 * The booking an earlier request saved under this key.
-	 *
-	 * @throws BookingUnconfirmed It could not be looked up, so there may be one.
+	 * @throws BookingUnconfirmed When the lookup fails, so there may be one. (wpdb answers a failed read exactly like "none".)
 	 */
 	public function savedEarlier( string $key ): ?StoredBooking {
 		$id = $this->idForKey( $key );

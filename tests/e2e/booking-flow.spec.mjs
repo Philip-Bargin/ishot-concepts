@@ -123,7 +123,7 @@ test('main path with the site\'s own API: from a service to Confirm', async ({ p
   await expect(review(page, 'Email')).toHaveText('ada@example.com');
   await expect(next(page)).toHaveCount(0);
   expect(asked.filter(([method]) => 'GET' !== method), 'nothing is sent').toEqual([]);
-  expect(asked.filter(([, url]) => /ada|Ada/.test(url))).toEqual([]);
+  expect(asked.filter(([, url]) => /ada(\W|%20|_)*test|ada(@|%40)|example\.com/i.test(url))).toEqual([]);
   expect(errors).toEqual([]);
 });
 

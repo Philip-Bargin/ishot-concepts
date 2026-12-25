@@ -2,7 +2,7 @@
 // more than the server's answer guarantees (docs/phase-3e-integration.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { submitBooking } from '../../wordpress/wp-content/plugins/ishot-booking/blocks/booking-flow/submit.js';
+import { PROBLEMS, submitBooking } from '../../wordpress/wp-content/plugins/ishot-booking/blocks/booking-flow/submit.js';
 import { CONFIRM, DATE, DETAILS, SERVICE } from '../../wordpress/wp-content/plugins/ishot-booking/blocks/booking-flow/state.js';
 
 const TOKEN = 'ab'.repeat(32);
@@ -60,7 +60,7 @@ test('without a service, a time or valid details nothing is sent', async () => {
 
 test('201: the booking with its token', async () => {
   const { result } = await run([flow(), CREATED]);
-  assert.deepEqual(result, { kind: 'done', booking: { ...SAVED, account: false }, token: TOKEN });
+  assert.deepEqual(result, { kind: 'done', booking: { ...SAVED, account: false }, token: TOKEN, earlier: false });
 });
 
 test('201: account answers all show the one neutral sentence; none for a linked account', async () => {
@@ -86,7 +86,7 @@ for (const status of ['expired', 'cancelled', 'completed', 'no_show']) {
     assert.equal(result.kind, 'done');
     assert.deepEqual(keys, ['key-1', 'key-2']);
     const first = (await run([flow(), answer('ok', { data: { ...SAVED, status, replayed: true } })])).result;
-    assert.deepEqual([first.kind, first.step, first.clear], ['lapsed', DATE, true]);
+    assert.deepEqual([first.kind, first.step, first.timeGone], ['lapsed', DATE, true]);
   });
 }
 
@@ -97,13 +97,13 @@ test('a 2xx without a reference is no success (the answer to a filled-in honeypo
 test('409: the alternatives, at Confirm; the time is cleared', async () => {
   const alternatives = ['2026-12-14T11:00:00+00:00', '2026-12-15T09:00:00+00:00'];
   const { result } = await run([flow(), answer('conflict', { alternatives })]);
-  assert.deepEqual(result, { kind: 'conflict', step: CONFIRM, clear: true, alternatives });
+  assert.deepEqual(result, { kind: 'conflict', step: CONFIRM, timeGone: true, alternatives });
   assert.equal((await run([flow(), answer('conflict')])).result.kind, 'conflictNone');
 });
 
 test('422: the server\'s message, back at the dates; at the services when the service is the reason', async () => {
   const late = (await run([flow(), answer('refused', { code: 'ishot_too_soon', message: 'Too soon.' })])).result;
-  assert.deepEqual(late, { kind: 'refused', step: DATE, clear: true, title: 'Too soon.' });
+  assert.deepEqual(late, { kind: 'refused', step: DATE, timeGone: true, title: 'Too soon.' });
   assert.equal((await run([flow(), answer('refused', { code: 'ishot_unknown_service', message: 'Gone.' })])).result.step, SERVICE);
 });
 
@@ -158,6 +158,37 @@ test('a clash after an unconfirmed request with other details may be with that r
   assert.equal((await run([flow(), UNKNOWN], [flow({}, { phone: '1' }), clash])).result.kind, 'conflictOwn');
   assert.equal((await run([flow(), UNKNOWN], [flow(), clash])).result.kind, 'conflict', 'the same key: it was not saved');
   assert.equal((await run([flow(), UNKNOWN], [flow(), clash], [flow({ time: '11:00' }), clash])).result.kind, 'conflict', 'cleared up');
+});
+
+test('a booking saved after an unconfirmed request with other details says that there may be two', async () => {
+  assert.equal((await run([flow(), UNKNOWN], [flow({ time: '11:00' }), CREATED])).result.earlier, true);
+  assert.equal((await run([flow(), UNKNOWN], [flow(), CREATED])).result.earlier, false, 'the same key: it is that one');
+  const lapsed = answer('ok', { data: { ...SAVED, status: 'expired', replayed: true } });
+  assert.equal((await run([flow(), UNKNOWN], [flow({ time: '11:00' }), lapsed], [flow({ time: '13:00' }), CREATED])).result.earlier, true, 'the first is still open');
+});
+
+test('a clash settles its own key only: the earlier request stays open', async () => {
+  const other = flow({}, { phone: '1' });
+  assert.equal((await run([flow(), UNKNOWN], [other, answer('conflict')], [other, answer('conflict')])).result.kind, 'conflictOwnNone');
+});
+
+test('a repeated request says the account sentence when an account was asked for', async () => {
+  const again = answer('ok', { data: { ...SAVED, replayed: true } });
+  assert.equal((await run([flow({}, { account: true }), again])).result.booking.account, true);
+  assert.equal((await run([flow(), again])).result.booking.account, false);
+});
+
+test('no wait is longer than 30 seconds, whatever a proxy says', async () => {
+  for (const kind of ['busy', 'unknown']) assert.equal((await run([flow(), answer(kind, { retryAfter: 600 })])).result.wait, 30);
+});
+
+test('every kind that is not done is in PROBLEMS', async () => {
+  const clash = answer('conflict', { alternatives: ['2026-12-14T11:00:00+00:00'] });
+  const kinds = [];
+  for (const reply of [clash, ...['conflict', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'reload'].map((kind) => answer(kind)), answer('ok', { data: { ...SAVED, status: 'expired' } })]) {
+    kinds.push((await run([flow(), reply])).result.kind, (await run([flow(), UNKNOWN], [flow({ time: '11:00' }), reply])).result.kind);
+  }
+  assert.deepEqual([...new Set(kinds)].sort(), [...PROBLEMS].sort());
 });
 
 test('the token is only in the result', async () => {

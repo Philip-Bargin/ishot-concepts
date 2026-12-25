@@ -2,6 +2,6 @@
 	'dependencies' => array(
 		'@wordpress/interactivity'
 	),
-	'version' => '0fc3d5f6daadbc8559c0',
+	'version' => '1909060d38716bf8a7ca',
 	'type' => 'module'
 );

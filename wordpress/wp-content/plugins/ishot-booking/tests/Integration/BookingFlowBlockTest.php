@@ -402,16 +402,17 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 	}
 
 	/** Every kind of answer blocks/booking-flow/submit.js can name has its two sentences. */
-	public function test_every_problem_the_script_names_has_a_text(): void {
+	public function test_every_problem_of_the_script_has_a_text(): void {
 		$this->service( 'Portrait' );
 		$this->html();
 		$problems = self::state()['texts']['problems'];
 		$js       = (string) file_get_contents( dirname( __DIR__, 2 ) . '/blocks/booking-flow/submit.js' );
-		preg_match_all( "/(?:case|\?|:) '([a-z][a-zA-Z]+)'/", $js, $m );
-		foreach ( array_diff( array_unique( $m[1] ), array( 'ok', 'done' ) ) as $kind ) {
-			$this->assertCount( 2, array_filter( $problems[ $kind ] ?? array() ), $kind );
+		preg_match( '/PROBLEMS = \[ (.*?) \];/s', $js, $m );
+		preg_match_all( "/'(\w+)'/", $m[1], $kinds );
+		$this->assertSame( $kinds[1], array_keys( $problems ) );
+		foreach ( $problems as $kind => $texts ) {
+			$this->assertCount( 2, array_filter( $texts ), $kind );
 		}
-		$this->assertCount( 11, $problems );
 	}
 
 	public function test_no_prototype_notice_and_every_id_once(): void {
