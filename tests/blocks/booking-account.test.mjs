@@ -48,12 +48,30 @@ test('a failed page keeps the bookings, and the same page is asked for again', a
   assert.deepEqual([t.state.status, t.state.items, t.asked], ['ready', items(1, 2), [1, 2, 2]]);
 });
 
-test('an old nonce or an ended sign-in asks for a reload; any other refusal does not', async () => {
-  for (const [kind, isOutdated] of [['reload', true], ['signin', true], ['forbidden', false], ['limited', false], ['ok', false]]) {
+test('an old nonce asks for a reload; any other refusal does not', async () => {
+  for (const [kind, isOutdated] of [['reload', true], ['forbidden', false], ['limited', false], ['ok', false]]) {
     const t = list({ kind, data: { code: 'x' } });
     await t.list.load();
-    assert.deepEqual([t.state.status, t.state.isOutdated], ['failed', isOutdated], kind);
+    assert.deepEqual([t.state.status, t.state.isOutdated, t.state.limited], ['failed', isOutdated, 'limited' === kind], kind);
   }
+});
+
+test('a page with nothing new asks for the next one', async () => {
+  const t = list(page([1, 2], 3), page([1, 2], 3), page([3], 3));
+  await t.list.load();
+  assert.equal(await t.list.more(), 3);
+  assert.deepEqual([t.state.items, t.state.hasMore, t.asked], [items(1, 2, 3), false, [1, 2, 3]]);
+});
+
+test('loaded again while it is read: the bookings stay until the answer, and go when it fails', async () => {
+  const t = list(page([1, 2], 2), page([2], 1), { kind: 'unknown', data: null });
+  await t.list.load();
+  const again = t.list.load(true);
+  assert.deepEqual([t.state.status, t.state.items], ['ready', items(1, 2)]);
+  await again;
+  assert.deepEqual([t.state.items, t.state.hasMore], [items(2), false]);
+  await t.list.load(true);
+  assert.deepEqual([t.state.status, t.state.items, t.state.hasMore], ['failed', [], false]);
 });
 
 test('a second press while a page is on its way asks nothing', async () => {

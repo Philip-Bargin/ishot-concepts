@@ -43,13 +43,18 @@ const press = (page, name) => page.getByRole('button', { name, exact: true }).an
 const rows = (page, list) => page.locator(`section[aria-labelledby="${list}-title"] .ish-booking`);
 
 /** My bookings of the signed-in client. `upcoming` and `past` answer a page number; `one` and `patch` the booking. */
-async function opened(browser, baseURL, { upcoming = pages([booking(1)]), past = pages([booking(2, GONE)]), one = () => json(booking(1)), patch, hash = '', theme = 'light' } = {}) {
+async function opened(browser, baseURL, { upcoming = pages([booking(1)]), past = pages([booking(2, GONE)]), one = () => json(booking(1)), patch, month = () => json({ first_month: '2026-12', last_month: '2027-01', open: [] }), hash = '', theme = 'light' } = {}) {
   const context = await browser.newContext({ baseURL, storageState: signedIn, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const asked = [];
+  await page.addInitScript(() => { // What the live region says.
+    window.said = [];
+    new MutationObserver((all) => all.forEach(({ target, addedNodes }) => target.ariaLive === 'polite' && addedNodes.forEach((node) => window.said.push(node.textContent)))).observe(document, { childList: true, subtree: true });
+  });
   await page.addInitScript((choice) => localStorage.setItem('ishot-theme', choice), theme);
   await page.route('**/ishot/v1/me/bookings**', async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.includes('/availability')) return route.fulfill(await month());
     const [, id] = url.pathname.match(/bookings\/(\d+)/) ?? [];
     const when = url.searchParams.get('when');
     asked.push(`${route.request().method()} ${id ?? `${when} ${url.searchParams.get('page')}`}`);
@@ -147,6 +152,134 @@ test('an old nonce: reload the page, in the lists, on opening and after a change
   await expect(change.page.getByRole('button', { name: 'Reload page' }).and(change.page.locator(':visible'))).toHaveCount(1);
 });
 
+/** An answer that waits until it is let go. */
+function held() {
+  let give;
+  const answer = new Promise((resolve) => { give = resolve; });
+  return { answer, give };
+}
+const backLink = (page) => page.getByRole('link', { name: 'Back to my bookings' }).and(page.locator(':visible'));
+const said = (page) => page.evaluate(() => window.said);
+async function cancelling(page) {
+  await rows(page, 'upcoming').first().getByRole('link').click();
+  await press(page, 'Cancel booking');
+  await press(page, 'Yes, cancel booking');
+}
+
+for (const [name, answer, box, text] of [
+  ['saved', json(booking(1, GONE)), 'account-saved', 'your change was saved.'],
+  ['saved, answer missing', wpError(503, 'ishot_unconfirmed'), 'account-saved', 'your change was saved.'],
+  ['stale', wpError(409, 'ishot_stale'), 'account-unsaved', 'your change was not saved.'],
+  ['lost', { status: 502, body: 'x' }, 'account-unsaved', "we couldn't confirm that your change was saved."],
+]) {
+  test(`back while a cancel is on its way (${name}): the lists say what became of it, and the focus stays`, async ({ browser, baseURL }) => {
+    const { answer: patch, give } = held();
+    const { page, asked } = await opened(browser, baseURL, { upcoming: pages([booking(1), booking(3)]), patch: () => patch });
+    await cancelling(page);
+    await page.goBack();
+    await expect(title(page)).toHaveText('My bookings');
+    const link = rows(page, 'upcoming').nth(1).getByRole('link');
+    await link.focus();
+    const before = asked.length;
+    give(answer);
+    await expect(page.locator(`#${box}`)).toContainText(`Session 1 on Monday 14 December 2026: ${text}`);
+    await expect.poll(() => asked.length).toBe(before + 2); // Both lists again.
+    await page.waitForTimeout(300);
+    await expect(link).toBeFocused();
+    await expect(title(page)).toHaveText('My bookings');
+    expect(asked.filter((a) => /^\w+ 0$/.test(a))).toEqual([]);
+    expect((await said(page)).join()).not.toContain("couldn't find");
+  });
+}
+
+test('the booking under the focus goes from the list: the focus goes to the title', async ({ browser, baseURL }) => {
+  const { answer: patch, give } = held();
+  let done = false;
+  const { page } = await opened(browser, baseURL, { upcoming: () => pages(done ? [] : [booking(1)])(1), patch: () => patch });
+  await cancelling(page);
+  await page.goBack();
+  await rows(page, 'upcoming').getByRole('link').focus();
+  done = true;
+  give(json(booking(1, GONE)));
+  await expect(page.getByText('No upcoming sessions yet.')).toBeVisible();
+  await expect(title(page)).toBeFocused();
+});
+
+test('the same booking opened again before its cancel is saved: it ends as cancelled', async ({ browser, baseURL }) => {
+  const { answer: patch, give } = held();
+  let done = false;
+  const { page } = await opened(browser, baseURL, { one: () => json(booking(1, done ? GONE : {})), patch: () => patch });
+  await cancelling(page);
+  await page.goBack();
+  await rows(page, 'upcoming').first().getByRole('link').click();
+  const badge = page.locator('section[aria-labelledby="manage-title"] .fo-badge:visible');
+  await expect(badge).toHaveText('Confirmed');
+  done = true;
+  give(json(booking(1, GONE)));
+  await expect(badge).toHaveText('Cancelled');
+  await expect.poll(async () => (await said(page)).join()).toContain('your change was saved.');
+});
+
+test('one booking, then another before the first is there: the second is shown', async ({ browser, baseURL }) => {
+  const { answer: first, give } = held();
+  const { page } = await opened(browser, baseURL, { one: (id) => (1 === id ? first : json(booking(id))) });
+  await rows(page, 'upcoming').getByRole('link').click();
+  await page.evaluate(() => { location.hash = '#booking-2'; });
+  await expect(page.getByText('Reference #2')).toBeVisible();
+  give(json(booking(1)));
+  await page.waitForTimeout(300);
+  await expect(page.getByText('Reference #2')).toBeVisible();
+});
+
+test('lists that fail after Back are not announced as shown', async ({ browser, baseURL }) => {
+  let fails = false;
+  const answer = (id, more) => () => (fails ? wpError(500, 'x') : pages([booking(id, more)])(1));
+  const { page } = await opened(browser, baseURL, { upcoming: answer(1), past: answer(2, GONE), patch: () => json(booking(1, GONE)) });
+  await cancelling(page);
+  await expect(page.locator('#m-success')).toBeFocused();
+  fails = true;
+  await backLink(page).click();
+  await expect(page.locator('#upcoming-failed')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect((await said(page)).join()).not.toContain('Your bookings are shown.');
+});
+
+test('an old nonce on "Load more": the focus goes to the way out', async ({ browser, baseURL }) => {
+  const { page } = await opened(browser, baseURL, { upcoming: (n) => (2 === n ? EXPIRED : pages(range(1, 10), range(11, 11))(n)) });
+  await press(page, 'Load more');
+  await expect(page.locator('#account-outdated')).toBeFocused();
+});
+
+test('an old nonce when a new time is chosen: reload the page, and no other way that cannot work', async ({ browser, baseURL }) => {
+  const { page } = await opened(browser, baseURL, { hash: '#booking-1', month: () => EXPIRED });
+  await press(page, 'Reschedule');
+  await expect(page.locator('#m-problem')).toBeFocused();
+  await expect(page.locator('#m-problem')).toContainText('Please reload the page.');
+  await expect(page.locator('#resched')).toBeHidden();
+  await expect(page.locator('button:visible', { hasText: 'Try again' })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('rest_cookie_invalid_nonce');
+});
+
+test('a lost cancel, then an old nonce: a reload, without a claim about the booking', async ({ browser, baseURL }) => {
+  let ended = false;
+  const { page } = await opened(browser, baseURL, { hash: '#booking-1', one: () => (ended ? EXPIRED : json(booking(1))), patch: () => ((ended = true), { status: 502, body: 'x' }) });
+  await press(page, 'Cancel booking');
+  await press(page, 'Yes, cancel booking');
+  await press(page, 'Try again');
+  await expect(page.locator('#m-problem')).toContainText("We couldn't confirm that your change was saved.");
+  await expect(page.getByRole('button', { name: 'Reload page' }).and(page.locator(':visible'))).toHaveCount(1);
+  await expect(page.locator('#m-problem')).not.toContainText('unchanged');
+});
+
+test('without JavaScript nothing says that it is loading', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: signedIn, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/account/');
+  await expect(page.locator('noscript .fo-alert p')).toBeVisible();
+  await expect(page.getByText('Loading your bookings').and(page.locator(':visible'))).toHaveCount(0);
+  await context.close();
+});
+
 const LONG = booking(3, { service: { id: 5, title: 'Familienfotografieversicherungsgesellschaftsangebote' } });
 const SCREENS = {
   lists: { upcoming: pages([booking(1), LONG, ...range(4, 9)], range(10, 11)) },
@@ -154,6 +287,7 @@ const SCREENS = {
   failed: { upcoming: () => wpError(500, 'x') },
   outdated: { upcoming: () => EXPIRED },
   booking: { hash: '#booking-1' },
+  'left behind': { act: async (page) => { await cancelling(page); await page.goBack(); await expect(page.locator('#account-unsaved')).toBeVisible(); }, patch: async () => { await new Promise((resolve) => setTimeout(resolve, 1000)); return wpError(409, 'ishot_stale'); } },
   'not found': { hash: '#booking-1', one: () => wpError(404, 'ishot_not_found') },
 };
 for (const theme of ['light', 'dark']) {
@@ -167,6 +301,7 @@ for (const theme of ['light', 'dark']) {
       } else {
         ({ page } = await opened(browser, baseURL, { ...SCREENS[name], theme }));
         await expect(page.getByText(/^Loading your booking/).and(page.locator(':visible'))).toHaveCount(0);
+        await SCREENS[name].act?.(page);
       }
       for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
         await page.setViewportSize({ width, height });

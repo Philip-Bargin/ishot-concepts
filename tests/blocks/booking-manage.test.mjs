@@ -407,3 +407,61 @@ test('every notice of the script has its texts, in the same order', () => {
   const body = php.slice(php.indexOf('function notices()'));
   assert.deepEqual([...body.matchAll(/^\t\t\t'(\w+)'\s*=> array\(/gm)].map(([, kind]) => kind), NOTICES);
 });
+
+// Phase 3e Task 7, fix round 1: the panel on the account page.
+test('open: an ended sign-in asks for a reload of the page', async () => {
+  const panel = managePanel({ load: async () => no('reload'), change: async () => assert.fail() });
+  await panel.open();
+  assert.deepEqual([panel.state.status, panel.state.busy], ['reload', false]);
+});
+
+test('a lost change, then an ended sign-in: only a reload helps, and nothing says that the booking is unchanged', async () => {
+  const { panel, log, state } = await opened({ loads: [no('reload'), no('reload')], changes: [no('unknown')] });
+  await panel.apply(CANCEL);
+  await panel.retry();
+  assert.deepEqual(state.notice, { kind: 'lostReload' });
+  await panel.apply(CANCEL); // Still not sent over what is not known.
+  assert.deepEqual([state.notice, log], [{ kind: 'lostReload' }, [CANCEL, 'load', 'load']]);
+});
+
+for (const [name, answer] of [['saved, answer missing', no('unknown', 'ishot_unconfirmed', { retryAfter: 0 })], ['stale', no('stale')], ['closed', no('refused', 'ishot_past_cutoff')], ['lost', no('unknown')], ['saved', ok(CANCELLED)]]) {
+  test(`close during a change (${name}): nothing is asked or shown any more`, async () => {
+    let settle;
+    const log = [];
+    const panel = managePanel({ load: async () => (log.push('load'), ok(BOOKING)), change: () => new Promise((resolve) => { settle = resolve; }) });
+    await panel.open();
+    const done = panel.apply(CANCEL);
+    panel.close();
+    settle(answer);
+    await done;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(log, ['load']);
+    assert.deepEqual([panel.state.status, panel.state.booking, panel.state.notice, panel.state.busy], ['loading', null, null, false]);
+  });
+}
+
+test('close during the look before "Try again": the change is not sent', async () => {
+  let look;
+  const loads = [async () => ok(BOOKING), () => new Promise((resolve) => { look = resolve; })];
+  const sent = [];
+  const panel = managePanel({ load: () => loads.shift()(), change: async (body) => (sent.push(body), no('unknown')) });
+  await panel.open();
+  await panel.apply(CANCEL);
+  const done = panel.retry();
+  panel.close();
+  look(ok(BOOKING));
+  await done;
+  assert.equal(sent.length, 1);
+});
+
+test('expire: leaves the question and says why; not during a change, nor without a booking', async () => {
+  const { panel, state } = await opened({ changes: [no('unknown')] });
+  panel.ask('reschedule');
+  assert.equal(panel.expire(), true);
+  assert.deepEqual([state.mode, state.notice], ['view', { kind: 'reload' }]);
+  await panel.apply(CANCEL);
+  assert.equal(panel.expire(), true);
+  assert.deepEqual(state.notice, { kind: 'lostReload' });
+  panel.close();
+  assert.equal(panel.expire(), false);
+});

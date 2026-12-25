@@ -16,8 +16,18 @@ let panel;
 let lists;
 /** What the lists show is no longer so, or was never asked for. */
 let isStale = true;
+/** Counts every opening and leaving of a booking. */
+let visit = 0;
+/** Counts refresh(). */
+let refreshes = 0;
+/** What had the focus in the lists when they last changed. */
+let focused = null;
 
-const ask = ( path, options ) => request( `/me/bookings${ path }`, { ...options, nonce: settings.nonce } );
+/** After the sign-in has ended only a reload helps, whatever the server calls it. */
+async function ask( path, options ) {
+	const outcome = await request( `/me/bookings${ path }`, { ...options, nonce: settings.nonce } );
+	return 'signin' === outcome.kind ? { ...outcome, kind: 'reload' } : outcome;
+}
 const find = ( selector ) => root.querySelector( selector );
 /** After the page shows the new state. */
 const drawn = () => new Promise( ( resolve ) => window.requestAnimationFrame( () => setTimeout( resolve ) ) );
@@ -34,6 +44,13 @@ const { state } = store( 'ishot/my-bookings', {
 		get hasLists() {
 			return ! state.isOutdated;
 		},
+		/** What became of a change after the person had left the booking. */
+		get isSaved() {
+			return 'saved' === state.outcome.kind;
+		},
+		get isUnsaved() {
+			return Boolean( state.outcome.kind ) && ! state.isSaved;
+		},
 		/** Of the list around the element. */
 		get list() {
 			return state.lists[ getContext().list ];
@@ -45,13 +62,16 @@ const { state } = store( 'ishot/my-bookings', {
 			return state.items.length > 0;
 		},
 		get isLoading() {
-			return 'loading' === state.list.status;
+			return state.started && 'loading' === state.list.status;
 		},
 		get isEmpty() {
 			return 'ready' === state.list.status && ! state.hasItems;
 		},
 		get hasFailed() {
 			return 'failed' === state.list.status;
+		},
+		get failure() {
+			return state.hasFailed ? state.texts[ state.list.limited ? 'limited' : 'failed' ] : '';
 		},
 		get canLoadMore() {
 			return state.list.hasMore && ! state.hasFailed;
@@ -80,26 +100,8 @@ const { state } = store( 'ishot/my-bookings', {
 	},
 	actions: {
 		reloadPage: () => location.reload(),
-		/** The button goes with the last page, so the focus goes to the first booking that is new. */
-		async more() {
-			const { list } = getContext();
-			const added = await lists[ list ].more();
-			await drawn();
-			if ( null === added ) {
-				moveFocus( find( `#${ list }-failed button:not([hidden])` ) );
-			} else if ( ! moveFocus( linkTo( added ) ) ) {
-				moveFocus( find( `#${ list }-title` ) );
-				announce( state.texts.noMore );
-			}
-		},
-		async retry() {
-			const { list } = getContext();
-			const added = await lists[ list ].more();
-			await drawn();
-			if ( null !== added ) {
-				moveFocus( linkTo( added ), find( `#${ list }-title` ) );
-			}
-		},
+		more: readMore,
+		retry: readMore,
 	},
 	callbacks: {
 		start() {
@@ -111,6 +113,9 @@ const { state } = store( 'ishot/my-bookings', {
 			lists = Object.fromEntries( NAMES.map( ( name ) => [ name, bookingList( {
 				ask: ( page ) => ask( `?when=${ name }&page=${ page }` ),
 				onChange: ( next ) => {
+					if ( root.contains( document.activeElement ) ) {
+						focused = document.activeElement;
+					}
 					state.lists[ name ] = next;
 				},
 			} ) ] ) );
@@ -127,12 +132,61 @@ const { state } = store( 'ishot/my-bookings', {
 	},
 } );
 
-function refresh() {
-	isStale = false;
-	return Promise.all( NAMES.map( ( name ) => lists[ name ].load() ) );
+/**
+ * "Load more" and "Try again" of the list around the button. The button may go with the answer: the focus then goes to the
+ * first booking that is new, or to what is said instead. Not when the person has gone on meanwhile.
+ */
+async function readMore() {
+	const { list } = getContext();
+	const { ref } = getElement();
+	const { busy, status } = state.lists[ list ];
+	if ( busy ) {
+		return;
+	}
+	const added = await lists[ list ].more();
+	await drawn();
+	if ( state.id || ! [ document.body, ref ].includes( document.activeElement ) ) {
+		return;
+	}
+	const isAgain = 'failed' === status;
+	if ( state.isOutdated ) {
+		moveFocus( find( '#account-outdated' ) );
+	} else if ( null !== added ) {
+		if ( ! moveFocus( linkTo( added ) ) ) {
+			moveFocus( find( `#${ list }-title` ) );
+			announce( isAgain ? '' : state.texts.noMore );
+		}
+	} else if ( 'failed' === state.lists[ list ].status ) {
+		if ( isAgain ) {
+			announce( state.texts[ state.lists[ list ].limited ? 'limited' : 'failed' ] ); // The alert is the same as before: it is not read again.
+		}
+		moveFocus( find( `#${ list }-failed button` ) );
+	}
 }
 
-/** The panel's booking. After the sign-in has ended only a reload helps, whatever the server calls it. */
+/**
+ * Loads both lists again.
+ *
+ * @param {boolean} keep They are being read: they stay until the answers come, and so does the focus.
+ * @return {Promise<boolean>} Whether they are shown now, by this very call.
+ */
+async function refresh( keep = false ) {
+	const mine = ++refreshes;
+	isStale = false;
+	focused = null;
+	await Promise.all( NAMES.map( ( name ) => lists[ name ].load( keep ) ) );
+	await drawn();
+	if ( mine !== refreshes || state.id ) {
+		return false;
+	}
+	if ( focused && ! focused.checkVisibility() && document.body === document.activeElement ) {
+		const link = focused.getAttribute( 'href' );
+		moveFocus( state.isOutdated ? find( '#account-outdated' ) : null, link ? find( `.ish-booking a[href="${ link }"]` ) : null, find( '#account-title' ) );
+	}
+	return NAMES.every( ( name ) => 'ready' === state.lists[ name ].status );
+}
+
+/** The panel's booking. */
 async function load() {
 	const outcome = await ask( `/${ state.id }` );
 	if ( 'ok' === outcome.kind ) {
@@ -140,17 +194,41 @@ async function load() {
 		const listed = NAMES.flatMap( ( name ) => state.lists[ name ].items ).find( ( item ) => item.id === id );
 		isStale ||= listed?.status !== status || listed.start !== start;
 	}
-	return 'signin' === outcome.kind ? { ...outcome, kind: 'reload' } : outcome;
+	return outcome;
 }
 
 async function change( body ) {
+	const { id } = state;
+	const { booking } = panel.state;
+	const mine = visit;
 	isStale = true;
-	const outcome = await ask( `/${ state.id }`, { method: 'PATCH', body } );
+	const outcome = await ask( `/${ id }`, { method: 'PATCH', body } );
 	isStale = true;
-	if ( ! state.id ) {
-		refresh(); // The person went back to the lists meanwhile.
+	if ( mine !== visit ) {
+		tellLate( id, booking, outcome );
 	}
 	return outcome;
+}
+
+/** The person has left the booking before its change was answered: the panel says nothing about it any more. */
+async function tellLate( id, booking, { kind, code } ) {
+	let result = 'notSaved';
+	if ( 'ok' === kind || 'ishot_unconfirmed' === code ) {
+		result = 'saved';
+	} else if ( [ 'unknown', 'invalid' ].includes( kind ) ) {
+		result = 'notKnown';
+	}
+	const text = fill( state.texts[ result ], booking.service.title || state.texts.session, dateLong( booking.start ) );
+	state.outcome = { kind: result, text }; // On the lists: now, or when the person comes back to them.
+	if ( ! state.id ) {
+		refresh( true );
+		return;
+	}
+	announce( text );
+	const { status, busy } = panel.state;
+	if ( id === state.id && ( ! busy || 'loading' === status ) ) {
+		panel.open(); // It may have been loaded just before the change was saved.
+	}
 }
 
 /** Shows what the address names. Other hashes are the page's own, such as "Skip to content". */
@@ -161,8 +239,12 @@ async function follow( isMove ) {
 	if ( id === before || ( ! id && ! [ '', '#bookings' ].includes( hash ) ) ) {
 		return;
 	}
+	visit++;
 	state.id = id;
 	if ( id ) {
+		if ( ! before ) {
+			state.outcome = { kind: '', text: '' }; // It has been read.
+		}
 		panel.open();
 		await drawn();
 		if ( isMove && id === state.id ) {
@@ -170,16 +252,14 @@ async function follow( isMove ) {
 		}
 		return;
 	}
+	panel.close();
 	const wasStale = isStale;
 	const shown = wasStale ? refresh() : null;
 	await drawn();
 	if ( ! state.id ) {
 		moveFocus( wasStale ? null : linkTo( before ), find( '#account-title' ) );
 	}
-	if ( shown ) {
-		await shown;
-		if ( ! state.id && ! state.isOutdated ) {
-			announce( state.texts.loaded );
-		}
+	if ( await shown ) {
+		announce( state.texts.loaded );
 	}
 }

@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Tests\Integration;
 
+use IShot\Booking\Accounts\ClientAccounts;
 use IShot\Booking\Frontend\AccountPage;
 use WP_Error;
 use WP_UnitTestCase;
@@ -56,6 +57,14 @@ final class AccountPageTest extends WP_UnitTestCase {
 		$this->assertSame( admin_url(), apply_filters( 'login_redirect', admin_url(), '', new WP_Error( 'incorrect_password' ) ) );
 	}
 
+	public function test_what_another_plugin_passes_to_the_login_filter_stops_nobody(): void {
+		$client = get_userdata( $this->users['ishot_client'] );
+		$this->assertNull( apply_filters( 'login_redirect', null, null, null ) );
+		$this->assertSame( 'x', apply_filters( 'login_redirect', 'x', array(), false ) );
+		$this->assertSame( home_url( '/account/' ), apply_filters( 'login_redirect', null, null, $client ) );
+		$this->assertFalse( apply_filters( 'show_admin_bar', null ) );
+	}
+
 	public function test_only_clients_leave_wp_admin_and_two_addresses_stay_open(): void {
 		$client = get_userdata( $this->users['ishot_client'] );
 		foreach ( array( 'index.php', 'profile.php', '' ) as $page ) {
@@ -106,5 +115,45 @@ final class AccountPageTest extends WP_UnitTestCase {
 		$this->go_to( home_url( '/' ) );
 		$this->assertFalse( AccountPage::isPage() );
 		$this->assertSame( 1, has_action( 'template_redirect', array( AccountPage::class, 'noStore' ) ) );
+	}
+
+	/** Security review of Phase 3e Task 7, S-1: an account prepared with somebody else's address. */
+	public function test_setting_the_password_ends_application_passwords_before_the_address_counts(): void {
+		$id = self::factory()->user->create( array( 'role' => 'ishot_client', 'user_email' => 'prepared@client.test' ) );
+		\WP_Application_Passwords::create_new_application_password( $id, array( 'name' => 'kept' ) );
+		$this->assertCount( 1, \WP_Application_Passwords::get_user_application_passwords( $id ) );
+		do_action( 'after_password_reset', get_userdata( $id ), 'a-new-password' );
+		$this->assertSame( array(), \WP_Application_Passwords::get_user_application_passwords( $id ) );
+		$this->assertSame( 'prepared@client.test', ClientAccounts::verifiedEmail( $id ) );
+	}
+
+	public function test_clients_have_no_application_passwords_and_staff_keep_them(): void {
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$client = self::factory()->user->create_and_get( array( 'role' => 'ishot_client' ) );
+		$staff  = self::factory()->user->create_and_get( array( 'role' => 'administrator' ) );
+		$this->assertFalse( wp_is_application_passwords_available_for_user( $client ) );
+		$this->assertTrue( wp_is_application_passwords_available_for_user( $staff ) );
+		$staff->add_role( 'ishot_client' );
+		$this->assertTrue( wp_is_application_passwords_available_for_user( $staff ) );
+	}
+
+	public function test_a_client_cannot_take_another_address_through_the_api_of_wordpress(): void {
+		$client = self::factory()->user->create_and_get( array( 'role' => 'ishot_client', 'user_email' => 'mine@client.test' ) );
+		wp_set_current_user( $client->ID );
+		foreach ( array( '/wp/v2/users/me', '/wp/v2/users/' . $client->ID, '/WP/v2/Users/me' ) as $route ) {
+			$request = new \WP_REST_Request( 'POST', $route );
+			$request->set_param( 'email', 'theirs@client.test' );
+			$this->assertSame( 403, rest_do_request( $request )->get_status(), $route );
+		}
+		$this->assertSame( 'mine@client.test', get_userdata( $client->ID )->user_email );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me' );
+		$request->set_param( 'first_name', 'Ada' );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/' . $client->ID );
+		$request->set_param( 'email', 'new@client.test' );
+		rest_do_request( $request );
+		$this->assertSame( 'new@client.test', get_userdata( $client->ID )->user_email, 'the studio can' );
 	}
 }

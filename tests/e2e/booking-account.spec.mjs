@@ -90,6 +90,8 @@ test('a guest asks for an account, sets the password from the email, signs in, s
   await signIn(page, EMAIL);
   await expect(page).toHaveURL(`${baseURL}/account/`);
   await expect(page.locator('main .lead:visible')).toHaveText(`Signed in as Ada Account (${EMAIL}).`);
+  const { headers } = await page.evaluate(async () => ({ headers: Object.fromEntries((await fetch('/account/')).headers) }));
+  expect([headers['cache-control'], headers['x-frame-options'], headers['content-security-policy']]).toEqual(['no-store, private', 'SAMEORIGIN', "frame-ancestors 'self'"]);
   await expect(page.locator('#wpadminbar')).toHaveCount(0);
   const row = page.locator('section[aria-labelledby="upcoming-title"] .ish-booking');
   await expect(row).toHaveCount(1);
@@ -154,6 +156,6 @@ test('a client whose address is not verified does not see guest bookings, and is
   await expect(page.getByText(/once you have set your password from the link we email you/)).toBeVisible();
 });
 
-test('the page is never cached, signed in or out', async ({ request }) => {
+test('the page is never cached, signed out either', async ({ request }) => {
   expect((await request.get('/account/')).headers()['cache-control']).toBe('no-store, private');
 });

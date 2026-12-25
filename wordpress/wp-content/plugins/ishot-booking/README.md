@@ -335,6 +335,8 @@ For signed-in client accounts (`read_own_ishot_bookings`).
 
 The block `ishot/my-bookings` prints the page for this visitor (`Frontend\AccountPage`): the ways to sign in, a client's lists, or a link to the dashboard for staff. Sign-in, password and session are WordPress's own.
 - **Clients** (accounts whose only role is `ishot_client`) return from the login page to where they were, or to My bookings; never into wp-admin and never to another site. In wp-admin they are sent to My bookings (`admin-ajax.php` and `admin-post.php` excepted), and they see no admin bar.
+- **One way in:** setting the password from the emailed link opens the guest bookings of that address, so it first deletes the account's application passwords. Clients cannot have application passwords, and cannot change their email address through `/wp/v2/users`; the studio changes it in Users.
+- **No frames:** `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`.
 - **Never cache it:** the page has the visitor's nonce. It is sent with `Cache-Control: no-store, private` and sets `DONOTCACHEPAGE`. Exclude these from every page cache and CDN: `/account/*`, `/book/*`, `/manage-booking/*`, `/wp-json/ishot/*` and `/wp-login.php`.
 
 ## Optional client account at booking time

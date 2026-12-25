@@ -313,7 +313,7 @@ final class ManagePanel {
 	private static function heads( bool $account ): array {
 		$failed = __( 'We couldn\'t load your booking', 'ishot-booking' );
 		$heads  = $account ? array(
-			'loading' => array( __( 'My bookings', 'ishot-booking' ), __( 'Loading your booking', 'ishot-booking' ) ),
+			'loading' => array( __( 'Loading your booking', 'ishot-booking' ), '' ),
 			'gone'    => array( __( 'We couldn\'t find that booking', 'ishot-booking' ), __( 'It may be booked under another email address. Your list has every booking of this account.', 'ishot-booking' ) ),
 		) : array();
 		return $heads + array(
@@ -357,6 +357,7 @@ final class ManagePanel {
 			'unconfirmed'  => array( __( 'We couldn\'t check your booking just now.', 'ishot-booking' ), __( 'Your change may already be saved. Try again to see your booking as it stands.', 'ishot-booking' ) ),
 			'forbidden'    => array( __( 'Your change could not be made online.', 'ishot-booking' ), __( 'Your booking is unchanged. Please contact the studio.', 'ishot-booking' ) ),
 			'reload'       => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'Your booking is unchanged. Please reload the page.', 'ishot-booking' ) ),
+			'lostReload'   => array( __( 'We couldn\'t confirm that your change was saved.', 'ishot-booking' ), __( 'Please reload the page to see your booking. You may have to sign in again.', 'ishot-booking' ) ),
 		);
 	}
 }

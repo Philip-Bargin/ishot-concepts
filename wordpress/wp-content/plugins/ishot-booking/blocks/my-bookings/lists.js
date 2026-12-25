@@ -11,6 +11,7 @@ export const bookingIn = ( hash ) => Number( /^#booking-([1-9]\d{0,14})$/.exec( 
  * @property {Object[]} items
  * @property {boolean}  hasMore
  * @property {boolean}  busy       A request is on its way.
+ * @property {boolean}  limited    Failed because of too many requests.
  * @property {boolean}  isOutdated The page's nonce or the sign-in has ended: only a reload helps.
  */
 
@@ -20,7 +21,7 @@ export const bookingIn = ( hash ) => Number( /^#booking-([1-9]\d{0,14})$/.exec( 
  * @param {function(ListState): void}         options.onChange After every change.
  */
 export function bookingList( { ask, onChange } ) {
-	let state = { status: 'loading', items: [], hasMore: false, busy: false, isOutdated: false };
+	let state = { status: 'loading', items: [], hasMore: false, busy: false, limited: false, isOutdated: false };
 	let pages = 0;
 	/** Counts load(): an answer to an earlier request is ignored. */
 	let turn = 0;
@@ -38,24 +39,30 @@ export function bookingList( { ask, onChange } ) {
 		if ( mine !== turn ) {
 			return null;
 		}
+		// Of a list that is loaded again, nothing older than the first page stays.
+		const items = pages ? state.items : [];
 		if ( 'ok' !== kind || ! Array.isArray( data ) ) {
-			set( { busy: false, status: 'failed', isOutdated: [ 'reload', 'signin' ].includes( kind ) } );
+			set( { busy: false, status: 'failed', items, hasMore: pages > 0 && state.hasMore, limited: 'limited' === kind, isOutdated: 'reload' === kind } );
 			return null;
 		}
 		pages++;
 		// Between two pages a booking can move to the next one: it is shown once.
-		const known = new Set( state.items.map( ( { id } ) => id ) );
+		const known = new Set( items.map( ( { id } ) => id ) );
 		const added = data.filter( ( { id } ) => ! known.has( id ) );
-		set( { busy: false, status: 'ready', items: [ ...state.items, ...added ], hasMore: pages < ( totalPages ?? 0 ) } );
+		const hasMore = pages < ( totalPages ?? 0 );
+		if ( data.length && ! added.length && hasMore ) {
+			return read(); // Nothing new on this page, but there may be on the next.
+		}
+		set( { busy: false, status: 'ready', items: [ ...items, ...added ], hasMore, limited: false } );
 		return added[ 0 ]?.id ?? 0;
 	}
 
 	return {
-		/** Begins again with the first page. */
-		load() {
+		/** Begins again with the first page. @param {boolean} keep Shows what there is until the answer comes: somebody is reading it. */
+		load( keep = false ) {
 			turn++;
 			pages = 0;
-			set( { status: 'loading', items: [], hasMore: false, isOutdated: false } );
+			set( keep ? { isOutdated: false } : { status: 'loading', items: [], hasMore: false, isOutdated: false } );
 			return read();
 		},
 		/** The next page; after a failure the same one again. */

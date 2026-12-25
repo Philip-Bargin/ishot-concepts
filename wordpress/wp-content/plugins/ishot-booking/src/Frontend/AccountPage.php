@@ -2,7 +2,6 @@
 namespace IShot\Booking\Frontend;
 
 use IShot\Booking\Accounts\ClientAccounts;
-use WP_Error;
 use WP_User;
 
 /**
@@ -22,23 +21,20 @@ final class AccountPage {
 		return home_url( '/' . self::SLUG . '/' );
 	}
 
-	/** A client and nothing else: staff who also book as clients keep their dashboard. */
-	private static function isClient( WP_User $user ): bool {
-		return array( 'ishot_client' ) === array_values( $user->roles );
-	}
-
 	/**
 	 * `login_redirect` filter: clients go to the page they came from, else to My bookings; never into wp-admin.
 	 *
-	 * @param string           $to        Where WordPress would go.
-	 * @param string           $requested The `redirect_to` of the request, '' without one.
-	 * @param WP_User|WP_Error $user      Who signs in, or why not.
+	 * Other plugins call this filter as well, not always with what WordPress promises, and staff must be able to sign in.
+	 *
+	 * @param mixed $to        Where WordPress would go.
+	 * @param mixed $requested The `redirect_to` of the request, '' without one.
+	 * @param mixed $user      Who signs in: a WP_User, or why not.
 	 */
-	public static function redirectAfterLogin( string $to, string $requested, WP_User|WP_Error $user ): string {
-		if ( $user instanceof WP_Error || ! self::isClient( $user ) ) {
+	public static function redirectAfterLogin( mixed $to, mixed $requested = '', mixed $user = null ): mixed {
+		if ( ! $user instanceof WP_User || ! ClientAccounts::isOnlyClient( $user ) ) {
 			return $to;
 		}
-		$target = '' === $requested ? self::url() : wp_validate_redirect( wp_sanitize_redirect( $requested ), self::url() );
+		$target = ! is_string( $requested ) || '' === $requested ? self::url() : wp_validate_redirect( wp_sanitize_redirect( $requested ), self::url() );
 		$path   = strtolower( rawurldecode( (string) wp_parse_url( $target, PHP_URL_PATH ) ) );
 		return 1 === preg_match( '#(^|/)(wp-admin(/|$)|wp-login\.php)#', $path ) ? self::url() : $target;
 	}
@@ -52,19 +48,30 @@ final class AccountPage {
 	}
 
 	public static function mustLeaveAdmin( WP_User $user, string $page ): bool {
-		return self::isClient( $user ) && ! in_array( $page, array( 'admin-ajax.php', 'admin-post.php' ), true );
+		return ClientAccounts::isOnlyClient( $user ) && ! in_array( $page, array( 'admin-ajax.php', 'admin-post.php' ), true );
 	}
 
 	/** `show_admin_bar` filter. */
-	public static function showAdminBar( bool $show ): bool {
-		return $show && ! self::isClient( wp_get_current_user() );
+	public static function showAdminBar( mixed $show ): bool {
+		return (bool) $show && ! ClientAccounts::isOnlyClient( wp_get_current_user() );
 	}
 
-	/** `template_redirect`: the page is one visitor's, and has their nonce: no cache and no Back may show it to another. */
+	/**
+	 * `template_redirect`: the page is one visitor's, and has their nonce: no cache and no Back may show it to another. Nor may
+	 * another site put it in a frame, under buttons of its own.
+	 */
 	public static function noStore(): void {
 		if ( ! self::isPage() ) {
 			return;
 		}
+		self::neverCache();
+		if ( ! headers_sent() ) {
+			header( 'X-Frame-Options: SAMEORIGIN' );
+			header( "Content-Security-Policy: frame-ancestors 'self'", false ); // Beside a policy of the site's own.
+		}
+	}
+
+	private static function neverCache(): void {
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the name page-cache plugins agree on.
 		}
@@ -82,6 +89,7 @@ final class AccountPage {
 		if ( ! is_user_logged_in() ) {
 			return self::signedOut();
 		}
+		self::neverCache(); // Also where isPage() cannot see the block: in a template or a pattern.
 		return current_user_can( 'read_own_ishot_bookings' ) ? self::signedIn( wp_get_current_user() ) : self::noClient( wp_get_current_user() );
 	}
 
@@ -141,14 +149,19 @@ final class AccountPage {
 		$no_script = FormMarkup::contact( __( 'Seeing your bookings online needs JavaScript. The links in your emails, and the studio, can help without it:', 'ishot-booking' ) );
 		$verify    = null === ClientAccounts::verifiedEmail( $user->ID )
 			? '<div class="ish-actions">' . self::button( wp_lostpassword_url(), 'fo-btn--outline fo-btn--sm', __( 'Set your password by email', 'ishot-booking' ) ) . '</div>' : '';
+		$outdated  = FormMarkup::alert(
+			'danger',
+			'<div class="ish-stack"><strong>' . esc_html__( 'This page has been open too long.', 'ishot-booking' ) . '</strong><p>' . esc_html__( 'Please reload the page. You may have to sign in again.', 'ishot-booking' ) . '</p>'
+			. '<div class="ish-actions"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-on--click="actions.reloadPage">' . esc_html__( 'Reload page', 'ishot-booking' ) . '</button></div></div>',
+			'account-outdated'
+		);
+		$box       = static fn( string $content ): string => '<div class="fo-section"><div class="fo-container fo-container--content">' . $content . '</div></div>';
+		$news      = '<p data-wp-text="state.outcome.text"></p>';
 		return '<div id="bookings" data-wp-bind--hidden="state.isOpen">' . self::title( self::signedInAs( $user ), self::signOut() )
-			. '<div class="fo-container fo-container--content"><noscript>' . $no_script . '</noscript><div class="ish-book__wait" data-wp-bind--hidden="state.started">' . $no_script . '</div>'
-			. '<div data-wp-bind--hidden="!state.isOutdated">' . FormMarkup::alert(
-				'danger',
-				'<div class="ish-stack"><strong>' . esc_html__( 'This page has been open too long.', 'ishot-booking' ) . '</strong><p>' . esc_html__( 'Please reload the page. You may have to sign in again.', 'ishot-booking' ) . '</p>'
-				. '<div class="ish-actions"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-on--click="actions.reloadPage">' . esc_html__( 'Reload page', 'ishot-booking' ) . '</button></div></div>',
-				'account-outdated'
-			) . '</div></div>'
+			. '<noscript>' . $box( $no_script ) . '</noscript><div class="ish-book__wait" data-wp-bind--hidden="state.started">' . $box( $no_script ) . '</div>'
+			. '<div data-wp-bind--hidden="!state.isSaved">' . $box( FormMarkup::alert( 'success', $news, 'account-saved' ) ) . '</div>'
+			. '<div data-wp-bind--hidden="!state.isUnsaved">' . $box( FormMarkup::alert( 'danger', $news, 'account-unsaved' ) ) . '</div>'
+			. '<div data-wp-bind--hidden="!state.isOutdated">' . $box( $outdated ) . '</div>'
 			. '<div data-wp-bind--hidden="!state.hasLists">'
 			. self::listOf( 'upcoming', '', __( 'Upcoming', 'ishot-booking' ), __( 'No upcoming sessions yet.', 'ishot-booking' ), __( 'Manage', 'ishot-booking' ), self::button( home_url( '/book/' ), 'fo-btn--primary', __( 'Book a session', 'ishot-booking' ) ) )
 			. self::listOf( 'past', ' fo-mist', __( 'Past & cancelled', 'ishot-booking' ), __( 'No past or cancelled bookings.', 'ishot-booking' ), __( 'View', 'ishot-booking' ), '', self::guestRule() . $verify )
@@ -168,7 +181,7 @@ final class AccountPage {
 			. '<a class="fo-btn fo-btn--outline fo-btn--sm" data-wp-bind--href="state.href">' . esc_html( $open ) . '<span class="fo-sr" data-wp-text="state.which"></span></a></li></template></ul>'
 			. '<div data-wp-bind--hidden="!state.hasFailed">' . FormMarkup::alert(
 				'danger',
-				'<div class="ish-stack"><p>' . esc_html__( 'We couldn\'t load your bookings. Check your connection and try again.', 'ishot-booking' ) . '</p><div class="ish-actions"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-bind--aria-busy="state.isBusy" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div></div>',
+				'<div class="ish-stack"><p data-wp-text="state.failure"></p><div class="ish-actions"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" aria-describedby="' . $id . '" data-wp-bind--aria-busy="state.isBusy" data-wp-on--click="actions.retry">' . esc_html__( 'Try again', 'ishot-booking' ) . '</button></div></div>',
 				"{$name}-failed"
 			) . '</div>'
 			. '<div class="ish-actions" data-wp-bind--hidden="!state.canLoadMore"><button type="button" class="fo-btn fo-btn--outline" aria-describedby="' . $id . '" data-wp-bind--aria-busy="state.isBusy" data-wp-on--click="actions.more">' . esc_html__( 'Load more', 'ishot-booking' ) . '</button></div>'
@@ -182,6 +195,7 @@ final class AccountPage {
 			'items'      => array(),
 			'hasMore'    => false,
 			'busy'       => false,
+			'limited'    => false,
 			'isOutdated' => false,
 		);
 		return array(
@@ -191,14 +205,21 @@ final class AccountPage {
 				'upcoming' => $list,
 				'past'     => $list,
 			),
+			'outcome'     => array(
+				'kind' => '',
+				'text' => '',
+			),
+			'isSaved'     => false,
+			'isUnsaved'   => false,
 			'isOpen'      => false,
 			'isOutdated'  => false,
 			'hasLists'    => true,
-			'isLoading'   => true,
+			'isLoading'   => false, // Only once a script asks: without one it would never end.
 			'isEmpty'     => false,
 			'hasItems'    => false,
 			'items'       => array(),
 			'hasFailed'   => false,
+			'failure'     => '',
 			'canLoadMore' => false,
 			'isBusy'      => false,
 			'isStatus'    => false,
@@ -207,13 +228,21 @@ final class AccountPage {
 			'href'        => '',
 			'which'       => '',
 			'texts'       => array(
-				'session' => __( 'Photo session', 'ishot-booking' ),
+				'session'  => __( 'Photo session', 'ishot-booking' ),
 				/* translators: 1: a date, 2: a start and end time, 3: the booking's reference, such as #123. */
-				'when'    => __( '%1$s, %2$s · Ref %3$s', 'ishot-booking' ),
+				'when'     => __( '%1$s, %2$s · Ref %3$s', 'ishot-booking' ),
 				/* translators: Read after "Manage" or "View". 1: a service, 2: a date. */
-				'which'   => ' ' . __( '%1$s on %2$s', 'ishot-booking' ),
-				'loaded'  => __( 'Your bookings are shown.', 'ishot-booking' ),
-				'noMore'  => __( 'There are no more bookings.', 'ishot-booking' ),
+				'which'    => ' ' . __( '%1$s on %2$s', 'ishot-booking' ),
+				'failed'   => __( 'We couldn\'t load your bookings. Check your connection and try again.', 'ishot-booking' ),
+				'limited'  => __( 'Too many requests. Please wait a few minutes, then try again.', 'ishot-booking' ),
+				/* translators: What became of a change after the client had left the booking. 1: a service, 2: a date. */
+				'saved'    => __( '%1$s on %2$s: your change was saved.', 'ishot-booking' ),
+				/* translators: 1: a service, 2: a date. */
+				'notSaved' => __( '%1$s on %2$s: your change was not saved. Open the booking to try again.', 'ishot-booking' ),
+				/* translators: 1: a service, 2: a date. */
+				'notKnown' => __( '%1$s on %2$s: we couldn\'t confirm that your change was saved. Open the booking to check.', 'ishot-booking' ),
+				'loaded'   => __( 'Your bookings are shown.', 'ishot-booking' ),
+				'noMore'   => __( 'There are no more bookings.', 'ishot-booking' ),
 			),
 		);
 	}

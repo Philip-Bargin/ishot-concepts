@@ -41,6 +41,8 @@ final class Plugin {
 		add_action( 'action_scheduler_init', array( Queue::class, 'ensureScheduled' ) );
 		add_action( Enquiries::SEND_HOOK, array( Enquiries::class, 'run' ) );
 		add_action( 'after_password_reset', array( Accounts\ClientAccounts::class, 'onPasswordReset' ) );
+		add_filter( 'wp_is_application_passwords_available_for_user', array( Accounts\ClientAccounts::class, 'withoutApplicationPasswords' ), 10, 2 );
+		add_filter( 'rest_request_before_callbacks', array( Accounts\ClientAccounts::class, 'keepAddress' ), 10, 3 );
 		add_filter( 'wp_new_user_notification_email', array( Accounts\ClientAccounts::class, 'useStudioSender' ), 10, 2 );
 		add_filter( 'retrieve_password_notification_email', array( Accounts\ClientAccounts::class, 'useStudioSenderForReset' ), 10, 4 );
 

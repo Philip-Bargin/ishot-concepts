@@ -97,11 +97,47 @@ final class ClientAccounts {
 		return self::useStudioSender( $email, $user );
 	}
 
-	/** Setting a password through the emailed link proves the client owns the address. */
+	/**
+	 * Setting a password through the emailed link proves the client owns the address. From then on the account opens that
+	 * address's guest bookings, so every other way in has to end first: WordPress ends the sessions, but keeps application
+	 * passwords, and those may be of somebody who had prepared the account with an address that is not theirs.
+	 */
 	public static function onPasswordReset( \WP_User $user ): void {
-		if ( in_array( 'ishot_client', (array) $user->roles, true ) ) {
+		if ( in_array( 'ishot_client', (array) $user->roles, true ) && ! is_wp_error( \WP_Application_Passwords::delete_all_application_passwords( $user->ID ) ) ) {
 			self::markEmailVerified( $user->ID );
 		}
+	}
+
+	/** A client and nothing else: staff who also book as clients keep what staff can do. */
+	public static function isOnlyClient( \WP_User $user ): bool {
+		return array( 'ishot_client' ) === array_values( (array) $user->roles );
+	}
+
+	/**
+	 * `wp_is_application_passwords_available_for_user` filter: none for clients, and existing ones stop working.
+	 *
+	 * @param mixed $available What WordPress or another plugin says.
+	 * @param mixed $user      The account.
+	 */
+	public static function withoutApplicationPasswords( mixed $available, mixed $user ): bool {
+		return (bool) $available && ! ( $user instanceof \WP_User && self::isOnlyClient( $user ) );
+	}
+
+	/**
+	 * `rest_request_before_callbacks` filter: a client does not change the account's address through WordPress's own API, which
+	 * saves it without asking the new address. Somebody could take a guest's address that way before the guest has an account.
+	 * The studio changes it on request.
+	 *
+	 * @param mixed                              $response What answers instead, so far.
+	 * @param mixed                              $handler  Unused.
+	 * @param \WP_REST_Request<array<string, mixed>> $request  The request.
+	 */
+	public static function keepAddress( mixed $response, mixed $handler, \WP_REST_Request $request ): mixed {
+		if ( is_wp_error( $response ) || 'GET' === $request->get_method() || null === $request->get_param( 'email' )
+			|| 1 !== preg_match( '#^/wp/v2/users(/|$)#i', $request->get_route() ) || ! self::isOnlyClient( wp_get_current_user() ) ) {
+			return $response;
+		}
+		return new \WP_Error( 'ishot_email_fixed', __( 'Please contact the studio to change your email address.', 'ishot-booking' ), array( 'status' => 403 ) );
 	}
 
 	/** A login that is not the email address (so usernames don't expose addresses). */

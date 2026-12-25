@@ -23,7 +23,7 @@ const BUSY_WAIT = 2;
 const MAX_WAIT = 30;
 
 /** Each has its texts in Frontend\ManagePanel::notices(), in this order. The first two are good news. */
-export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone', 'refused', 'closed', 'updated', 'check', 'limited', 'busy', 'unknown', 'unconfirmed', 'forbidden', 'reload' ];
+export const NOTICES = [ 'cancelled', 'rescheduled', 'conflict', 'conflictNone', 'refused', 'closed', 'updated', 'check', 'limited', 'busy', 'unknown', 'unconfirmed', 'forbidden', 'reload', 'lostReload' ];
 
 /**
  * @typedef {Object} Change `{ action: 'cancel' }` or `{ action: 'reschedule', start: 'YYYY-MM-DDTHH:MM' }`, as the API takes it.
@@ -57,7 +57,7 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 	/** What "Try again" does. */
 	let again = null;
 	let waitTimer;
-	/** Counts open(): what an earlier booking still answers is ignored. */
+	/** Counts open() and close(): what an earlier booking still answers is ignored. */
 	let turn = 0;
 
 	const set = ( changes ) => {
@@ -140,6 +140,12 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 			return false;
 		}
 		if ( ! take( outcome ) ) {
+			if ( 'reload' === outcome.kind ) {
+				// Asking again cannot help any more, and whether the booking has changed is still not known.
+				unsure = lost;
+				state.notice = { kind: 'lostReload' };
+				return false;
+			}
 			doubt( lost, next, 'limited' === outcome.kind ? LIMITED_WAIT : outcome.retryAfter ?? 0 );
 			return false;
 		}
@@ -284,16 +290,41 @@ export function managePanel( { load, change, onChange = () => {} } ) {
 		} );
 	}
 
+	/** Forgets the booking, and ignores what is still answered about it. */
+	function clear( busy ) {
+		turn++;
+		unsure = null;
+		again = null;
+		wait( 0 );
+		set( { status: 'loading', limited: false, booking: null, mode: 'view', notice: null, busy } );
+	}
+
 	return {
 		/** @type {PanelState} Read only. */
 		state,
 
+		/** The person has left the booking. A change on its way may still be saved: change() sees its answer. */
+		close: () => clear( false ),
+
+		/**
+		 * The page can ask for nothing more, as a request beside the panel's own has shown.
+		 *
+		 * @return {boolean} Whether the panel says so. Not while a change is on its way: its answer will tell.
+		 */
+		expire() {
+			if ( state.busy || ! state.booking ) {
+				return false;
+			}
+			if ( ! [ 'reload', 'lostReload' ].includes( state.notice?.kind ) ) {
+				set( { mode: 'view', notice: { kind: unsure ? 'lostReload' : 'reload' } } );
+			}
+			return true;
+		},
+
 		/** Loads the booking load() stands for now. Forgets the one before it. */
 		async open() {
-			const mine = ++turn;
-			unsure = null;
-			wait( 0 );
-			set( { status: 'loading', limited: false, booking: null, mode: 'view', notice: null, busy: true } );
+			clear( true );
+			const mine = turn;
 			const outcome = await load();
 			if ( mine !== turn ) {
 				return;
@@ -417,7 +448,7 @@ const { state } = store( 'ishot/manage-panel', {
 			return Boolean( state.panel.notice?.retry );
 		},
 		get canReload() {
-			return 'reload' === state.panel.notice?.kind;
+			return [ 'reload', 'lostReload' ].includes( state.panel.notice?.kind );
 		},
 
 		get isRequested() {
@@ -633,7 +664,13 @@ export function attachManagePanel( element, { load, change, times } ) {
 	root = element;
 	panel = managePanel( { load, change, onChange: draw } );
 	picker = attachSlotPicker( root.querySelector( '#resched' ), {
-		ask: times,
+		async ask( ...args ) {
+			const outcome = await times( ...args );
+			if ( 'reload' === outcome.kind && panel.expire() ) {
+				picker.restart( pickedFor ); // Its own "Try again" could not help.
+			}
+			return outcome;
+		},
 		onChange( date, time, lost ) {
 			state.chosen = date && time ? `${ date }T${ time }` : '';
 			state.lost = state.texts.lost[ lost ] ?? '';

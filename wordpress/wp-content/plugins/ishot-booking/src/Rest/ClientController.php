@@ -121,7 +121,7 @@ final class ClientController {
 	 * is only in a header.
 	 */
 	public static function neverStored( WP_HTTP_Response $response, WP_REST_Server $server, WP_REST_Request $request ): WP_HTTP_Response {
-		if ( 1 === preg_match( '#^/' . PublicController::NAMESPACE . '/(?:manage|bookings|me)(?:/|$)#', $request->get_route() ) ) {
+		if ( 1 === preg_match( '#^/' . PublicController::NAMESPACE . '/(?:manage|bookings|me)(?:/|$)#i', $request->get_route() ) ) {
 			$response->header( 'Cache-Control', 'no-store, private' );
 		}
 		return $response;
