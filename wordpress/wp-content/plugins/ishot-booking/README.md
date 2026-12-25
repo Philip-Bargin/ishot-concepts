@@ -72,13 +72,14 @@ NODE_OPTIONS="--require /path/to/dns-lookup-shim.cjs" npm run wp:start
 The two availability routes share one limit: 120 requests per 10 minutes per address (filter `ishot_booking_read_rate_limit`), then 429 `ishot_rate_limited`. Every limit in this plugin works the same way (`Rest\RateLimiter`): the window starts at the first request and ends that long after it; later requests don't extend it.
 
 `POST /bookings` responses:
-- **201**: `{reference, status, start, end, token}`. `reference` is the booking number as the emails print it (`#123`). The token is the client's manage-booking secret. Only its SHA-256 hash is stored.
-- **200** `{reference, status, start, end, replayed: true}`: a retry with the same Idempotency-Key. No new booking is created. The status is the current one, so a request whose hold has lapsed reads `expired`. (If the earlier booking cannot be read at that moment: 503 `ishot_busy`, try again.)
+- **201**: `{reference, status, start, end, token}`. Every new booking gets this answer, with its token, even when it cannot be read back after saving. `reference` is the booking number as the emails print it (`#123`). The token is the client's manage-booking secret. Only its SHA-256 hash is stored.
+- **200** `{reference, status, start, end, replayed: true}`: a retry with the same Idempotency-Key. No new booking is created. The status is the current one, so a request whose hold has lapsed reads `expired`. (If the earlier booking cannot be read at that moment: 503 `ishot_unconfirmed`.)
 - **202**: the honeypot was filled. Nothing is stored.
 - **400**: invalid fields.
 - **409** `ishot_slot_taken`: `data.alternatives` lists up to 3 of the nearest free starts.
 - **422** `ishot_too_soon | too_far | misaligned | outside_hours | unknown_service`
 - **429**: rate limited. The default is 10 requests per 10 minutes per address; change it with the `ishot_booking_rate_limit` filter.
+- **503** `ishot_unconfirmed`: an earlier request with this Idempotency-Key has saved a booking, or may have, and it cannot be read right now. It never means that nothing changed. Send the same request again with the same key; `Retry-After: 2`, as for `ishot_busy`.
 - **503** `ishot_busy`: every retry lost a database deadlock while the time was still free. Nothing was stored; send the same request again (with the same Idempotency-Key).
   The response carries `Retry-After: 2` (also `data.retry_after`) and never the database's own error text.
   Retries are bounded (3 attempts with jitter, each rolled back first). After the last one the repository
@@ -90,6 +91,11 @@ The two availability routes share one limit: 120 requests per 10 minutes per add
 
 ### Database contention: what is guaranteed
 
+- **What each answer promises** (client routes):
+  - 200 or 201: saved.
+  - 503 `ishot_busy`: this request changed nothing.
+  - 503 `ishot_unconfirmed`: saved, or possibly saved by an earlier request with the same key, but it could not be read.
+  - Any other 5xx, or no answer: unknown.
 - **All or nothing.** Every write inside a booking change (create, status change, move, block/unblock),
   and its COMMIT, is checked. If any statement fails, the whole change is rolled back and retried
   (deadlock or lock wait) or reported as an error (anything else). A change is never reported as saved
@@ -171,6 +177,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
   - unknown tokens: **404**, never 403
   - after the cut-off: **422** `ishot_past_cutoff`
   - a cancel or reschedule whose every retry lost a database deadlock or lock wait (for a reschedule, while the new time was free): **503** `ishot_busy` with `Retry-After: 2` (nothing changed; try again)
+  - a cancel or reschedule that **was saved**, but could not be read back: **503** `ishot_unconfirmed` with `Retry-After: 2`. Load the booking again to see it; never 404, which is only for a booking that was not found before the change
   - cancelled or finished bookings: **422** `ishot_not_changeable`
 - **Link lifetime:** the link stops working 30 days after the session.
 - **Rate limit:** 30 requests per 10 minutes per address. Change it with the `ishot_booking_manage_rate_limit` filter.
@@ -315,7 +322,7 @@ For signed-in client accounts (`read_own_ishot_bookings`).
 - **`GET /me/bookings/{id}`, `PATCH /me/bookings/{id}`:** open, cancel or reschedule one booking.
   - The same body, rules, cut-off, answers and notifications as `/manage`: both routes run the same code (`Rest\ClientChange`).
   - Only the id in the URL counts. A booking that isn't the caller's, a staff block, an erased booking and an unknown id all give the same 404 `ishot_not_found`.
-  - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503) leaves the booking and its time as they were.
+  - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503 `ishot_busy`) leaves the booking and its time as they were. 503 `ishot_unconfirmed` means it was saved but could not be read back.
   - Rate limit: 30 requests per 10 minutes per account (not per address: many clients share one mobile-carrier address), separate from the emailed link's (filter `ishot_booking_my_booking_rate_limit`).
 - **Signed in by cookie:** send `X-WP-Nonce`; without it WordPress treats the request as signed out (401).
 - **Response:** each booking has its `id` and the same fields as `GET /manage`. The list has totals in the `X-WP-Total` and `X-WP-TotalPages` headers, `Cache-Control: no-store, private`. No token hashes, idempotency keys or versions.

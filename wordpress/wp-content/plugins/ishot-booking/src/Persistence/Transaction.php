@@ -78,7 +78,7 @@ final class Transaction {
 						usleep( wp_rand( 5000, 25000 ) * $attempt ); // jitter so the victims don't collide again
 						continue;
 					}
-					$e = new CalendarBusy( 'The change could not be saved because the calendar is busy. Please try again.', 0, $e );
+					$e = new CalendarBusy( 'The change could not be saved because the calendar is busy. Please try again.', $e->getCode(), $e );
 				} catch ( Throwable $e ) {
 					$this->rollback();
 				}
@@ -98,7 +98,7 @@ final class Transaction {
 		$started      = $this->quietly( fn() => $this->db->query( 'START TRANSACTION' ) );
 		if ( false === $started ) {
 			$this->throwIfTransient();
-			throw new RuntimeException( 'Could not start a database transaction: ' . $this->db->last_error );
+			throw new RuntimeException( 'Could not start a database transaction: ' . $this->db->last_error, DbError::errno( $this->db ) );
 		}
 		// Only now: START TRANSACTION itself may still reconnect a connection that timed out while idle.
 		$this->db->reconnect_retries = 0; // @phpstan-ignore property.protected (restored by run())
@@ -121,7 +121,7 @@ final class Transaction {
 		$this->handle = null;
 		if ( false === $committed ) {
 			$this->throwIfTransient(); // e.g. a cluster certification failure surfaces at COMMIT
-			throw new RuntimeException( 'Could not save the change: ' . $this->db->last_error );
+			throw new RuntimeException( 'Could not save the change: ' . $this->db->last_error, DbError::errno( $this->db ) );
 		}
 	}
 
@@ -193,7 +193,7 @@ final class Transaction {
 	/** @throws TransientLockError When the last query was a deadlock victim or timed out waiting for a lock. */
 	public function throwIfTransient(): void {
 		if ( DbError::isTransient( $this->db ) ) {
-			throw new TransientLockError( $this->db->last_error );
+			throw new TransientLockError( $this->db->last_error, DbError::errno( $this->db ) );
 		}
 	}
 

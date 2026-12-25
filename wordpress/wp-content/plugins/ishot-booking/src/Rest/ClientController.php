@@ -127,6 +127,11 @@ final class ClientController {
 		if ( null === $row ) {
 			return self::notFound();
 		}
-		return ClientChange::apply( $bookings, $row, $request, $now ) ?? self::respond( $bookings->find( $token, $now ), $bookings, $now );
+		$refused = ClientChange::apply( $bookings, $row, $request, $now );
+		if ( null !== $refused ) {
+			return $refused;
+		}
+		$row = $bookings->find( $token, $now );
+		return null === $row ? UnconfirmedError::create() : self::respond( $row, $bookings, $now ); // the change is saved: never "not found"
 	}
 }

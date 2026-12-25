@@ -10,6 +10,7 @@ use IShot\Booking\Domain\BookingPolicy;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\BookingUnconfirmed;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\NewBooking;
 use IShot\Booking\Persistence\SlotConflict;
@@ -74,6 +75,8 @@ final class BookingRequests {
 
 	/**
 	 * @param array{name: string, email: string, phone: string, location: string, notes: string} $client
+	 * @throws CalendarBusy       Nothing was saved; try again.
+	 * @throws BookingUnconfirmed See BookingRepository::store().
 	 */
 	public function submit( Service $service, DateTimeImmutable $local_start, array $client, ?string $idempotency_key, DateTimeImmutable $now ): RequestOutcome {
 		$session   = new TimeRange( $local_start, $local_start->add( new DateInterval( "PT{$service->duration_min}M" ) ) );
@@ -83,7 +86,6 @@ final class BookingRequests {
 		}
 
 		$token = bin2hex( random_bytes( 32 ) );
-		$hash  = hash( 'sha256', $token );
 
 		$booking = new NewBooking(
 			session: $session,
@@ -98,24 +100,18 @@ final class BookingRequests {
 			location: $client['location'],
 			notes: $client['notes'],
 			hold_expires_at: $now->add( new DateInterval( "PT{$this->hold_hours}H" ) ),
-			public_token_hash: $hash
+			public_token_hash: hash( 'sha256', $token )
 		);
 
 		$this->releaseLapsedHoldsOn( $booking->blockedRange(), $now );
 		try {
-			$id = $this->repo->create( $booking );
+			$stored = $this->repo->store( $booking );
 		} catch ( SlotConflict $e ) {
 			return RequestOutcome::conflict( $this->alternatives( $service, $local_start, $now ) );
 		}
 
 		// A repeated idempotency key returns the earlier booking, which carries the earlier token.
-		if ( null !== $idempotency_key ) {
-			$stored = $this->repo->find( $id );
-			if ( null === $stored || ! hash_equals( (string) $stored['public_token_hash'], $hash ) ) {
-				return RequestOutcome::replayed( $id );
-			}
-		}
-		return RequestOutcome::created( $id, $token );
+		return $stored->is_new ? RequestOutcome::created( $stored->id, $token ) : RequestOutcome::replayed( $stored->id );
 	}
 
 	/** @return string[] Free local start times 'H:i' on a studio date. */

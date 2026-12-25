@@ -52,12 +52,24 @@ final class BookingRepository {
 	 * @return int Booking id. A repeated idempotency key returns the original booking's id.
 	 * @throws SlotConflict When any part of the buffered range is already held.
 	 * @throws CalendarBusy  Every attempt lost a deadlock and the range is still free.
+	 * @throws BookingUnconfirmed See store().
 	 */
 	public function create( NewBooking $booking ): int {
+		return $this->store( $booking )->id;
+	}
+
+	/**
+	 * Like create(), and also tells whether this call saved the booking or an earlier one did.
+	 *
+	 * @throws SlotConflict       When any part of the buffered range is already held.
+	 * @throws CalendarBusy       Every attempt lost a deadlock and the range is still free.
+	 * @throws BookingUnconfirmed An earlier request with this key saved, or may have saved, a booking that cannot be read now.
+	 */
+	public function store( NewBooking $booking ): StoredBooking {
 		if ( null !== $booking->idempotency_key ) {
 			$existing = $this->idForKey( $booking->idempotency_key );
 			if ( null !== $existing ) {
-				return $existing;
+				return new StoredBooking( $existing, false );
 			}
 		}
 
@@ -66,7 +78,7 @@ final class BookingRepository {
 		$now     = gmdate( self::DATETIME );
 
 		return $this->inTransaction(
-			function () use ( $booking, $blocked, $units, $now ): int {
+			function () use ( $booking, $blocked, $units, $now ): StoredBooking {
 				$inserted = $this->txn->quietly(
 					fn() => $this->db->insert(
 						Schema::bookings(),
@@ -105,15 +117,15 @@ final class BookingRepository {
 
 				$this->lockUnits( $booking->resource_id, $units, $id );
 				$this->log( $id, 'created', null, $booking->status->value );
-				return $id;
+				return new StoredBooking( $id, true );
 			},
-			function ( Throwable $e ) use ( $booking, $units ) {
+			function ( Throwable $e ) use ( $booking, $units ): StoredBooking {
 				if ( $e instanceof IdempotentReplay ) {
-					return $this->idForKey( (string) $booking->idempotency_key );
+					return $this->savedEarlier( (string) $booking->idempotency_key ) ?? throw new BookingUnconfirmed( 'The booking saved under this key could not be read.', 0, $e );
 				}
 				// A same-key twin may have committed while every attempt here lost: that request succeeded.
 				if ( $e instanceof CalendarBusy && null !== $booking->idempotency_key ) {
-					$twin = $this->idForKey( $booking->idempotency_key );
+					$twin = $this->savedEarlier( $booking->idempotency_key );
 					if ( null !== $twin ) {
 						return $twin;
 					}
@@ -122,7 +134,7 @@ final class BookingRepository {
 					$this->throwIfHeldByOthers( $e, $booking->resource_id, $units );
 				} catch ( SlotConflict $conflict ) {
 					// The twin may have committed between the lookup above and the lock count.
-					$twin = null === $booking->idempotency_key ? null : $this->idForKey( $booking->idempotency_key );
+					$twin = null === $booking->idempotency_key ? null : $this->savedEarlier( $booking->idempotency_key );
 					if ( null !== $twin ) {
 						return $twin;
 					}
@@ -630,6 +642,19 @@ final class BookingRepository {
 			'record the change'
 		);
 		$this->queued += $this->outbox->recordEvent( $booking_id, (int) $this->db->insert_id, $action, $from, $to, $actor_user_id, $payload );
+	}
+
+	/**
+	 * After this request's own attempt was rolled back: the booking another request saved under the key.
+	 *
+	 * @throws BookingUnconfirmed When the lookup fails. (wpdb answers a failed read exactly like "none".)
+	 */
+	private function savedEarlier( string $key ): ?StoredBooking {
+		$id = $this->idForKey( $key );
+		if ( null === $id && '' !== $this->db->last_error ) {
+			throw new BookingUnconfirmed( 'Could not check for a booking saved under this key.' );
+		}
+		return null === $id ? null : new StoredBooking( $id, false );
 	}
 
 	private function idForKey( string $key ): ?int {

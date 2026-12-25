@@ -18,6 +18,7 @@ The backend for all of it is built and tested; this is the contract the front en
 | Clash | 409 `ishot_slot_taken` | Show `data.alternatives` (ISO times) as one-tap choices, as the prototype does. |
 | Policy | 422 `ishot_*` | Show `message` next to the date/time field. |
 | Busy | 503 `ishot_busy` (header `Retry-After: 2`, `data.retry_after` = 2) | Rare: the database was too contended to save. Nothing was stored. Keep the form filled in, show "The calendar is busy right now. Nothing was changed. Please try again in a moment." with a "Try again" button, wait at least `retry_after` seconds before resending, and resend with the **same** `Idempotency-Key` (so a retry can never create a second booking). Do not auto-retry more than once. |
+| Not confirmed | 503 `ishot_unconfirmed` (same `Retry-After` and `data.retry_after`) | Rare, normally on a repeated request: an earlier one with this key has saved a booking, or may have, and it could not be read. Show "We could not check your booking just now. It may already be saved. Please try again." Never say that nothing changed. Keep the form filled in and resend with the **same** `Idempotency-Key`, as for busy. |
 | Success | 201 | Has `reference` (`#123`, as in the emails) and `token`. A repeated request (200 `replayed`) has the `reference` and the **current** `status`, which can be `expired`, but no `token`. Build the manage link with the fragment convention (section 3) and **never put the token in a URL path or query**. |
 
 ## 2. My bookings (`/account`)
@@ -33,7 +34,9 @@ The backend for all of it is built and tested; this is the contract the front en
 - **Open and change a booking:** `GET /me/bookings/{id}` and `PATCH /me/bookings/{id}`, same body, rules and errors as `/manage` (section 3), with the `X-WP-Nonce` header.
   - 404 `ishot_not_found`: not this client's booking, or it doesn't exist (the answer never says which).
   - 409 has two meanings: `ishot_slot_taken` (show `data.alternatives`) and `ishot_stale` (it was changed elsewhere: load it again, then let the person decide).
-  - 429: 30 requests per 10 minutes per signed-in client, whatever address they use. Whatever the error, the original booking and its time are kept.
+  - 503 `ishot_unconfirmed`: the change **was saved** but the booking could not be read back. Load the booking again and show its state (section 3).
+  - 429: 30 requests per 10 minutes per signed-in client, whatever address they use.
+  - With any 4xx or `ishot_busy`, the original booking and its time are kept.
 
 ## 3. Manage-booking page (`/manage-booking/`)
 
@@ -48,8 +51,14 @@ The backend for all of it is built and tested; this is the contract the front en
    - `amount` is `null` when the studio entered none: say the studio will confirm it, never 0.
    - Say a deposit was received only when `status` is `received`.
 4. Load **no third-party scripts, fonts, images or iframes**. The server sends a Content-Security-Policy allowing only same-origin `script/connect/img`, so any third-party tag will be blocked. Extend it only deliberately, through `ishot_booking_manage_csp`.
-5. Handle 404 as "this link has expired or is not valid" (the same text for unknown and expired links), 422 (past the cut-off, or the booking can't be changed), 409 (`ishot_slot_taken`: show alternatives; `ishot_stale`: changed elsewhere, load the booking again), 429 (wait and retry) and 503 `ishot_busy` (cancel or reschedule: "The calendar is busy right now. Nothing was changed." with a "Try again" button, after at least `Retry-After` seconds; nothing was changed, so resending the same request is safe).
-6. Treat **any** 503, even one whose body is not JSON (some hosts and proxies replace 5xx bodies with an HTML page, or answer 503 themselves), as "this may not have been saved, try again", never as success. Only a JSON `ishot_busy` guarantees that nothing changed. Retrying is still safe: the booking form resends the same `Idempotency-Key` (a booking that did save comes back as 200 `replayed`), and a cancel that did go through answers the retry with 422 `ishot_not_changeable`, so reload the booking and show its current state. This applies to the booking form (section 1) too.
+5. Handle 404 as "this link has expired or is not valid" (the same text for unknown and expired links), 422 (past the cut-off, or the booking can't be changed), 409 (`ishot_slot_taken`: show alternatives; `ishot_stale`: changed elsewhere, load the booking again), 429 (wait and retry) and 503 `ishot_busy` (cancel or reschedule: "The calendar is busy right now. Nothing was changed." with a "Try again" button, after at least `Retry-After` seconds; nothing was changed, so resending the same request is safe). 503 `ishot_unconfirmed` is different: the cancel or reschedule **was saved**, but the booking could not be read back. Say it may already be saved, then load the booking again (after `Retry-After`) instead of sending the change again.
+6. Treat **any** 503, even one whose body is not JSON (some hosts and proxies replace 5xx bodies with an HTML page, or answer 503 themselves), as "this may not have been saved, try again", never as success. What each answer guarantees:
+   - 200 or 201: saved.
+   - JSON 503 `ishot_busy`: this request changed nothing. It is the only 5xx that guarantees this for a booking or a change to one.
+   - JSON 503 `ishot_unconfirmed`: on a cancel or reschedule, the change was saved; on `POST /bookings`, an earlier request with the same key saved a booking, or may have. Never show "nothing was changed".
+   - Any other 5xx, or no answer at all: unknown, it may or may not be saved.
+
+   Retrying is still safe: the booking form resends the same `Idempotency-Key` (a booking that did save comes back as 200 `replayed`), and a cancel that did go through answers the retry with 422 `ishot_not_changeable`, so reload the booking and show its current state. This applies to the booking form (section 1) too.
 
 **Already enforced by the server:**
 - `Referrer-Policy: no-referrer`, `Cache-Control: no-store, private` and `X-Robots-Tag: noindex` on the page.

@@ -5,6 +5,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Rest\Format;
+use IShot\Booking\Roles;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
 use WP_REST_Request;
@@ -359,7 +360,8 @@ final class RestBookingsTest extends TestCase {
 	public static function lastReads(): array {
 		return array(
 			'without a key' => array( array(), 1 ), // the outbox's, while saving
-			'with a key'    => array( array( 'Idempotency-Key' => 'saved-unread-001' ), 2 ), // and submit()'s, to tell a replay
+			'with a key'    => array( array( 'Idempotency-Key' => 'saved-unread-001' ), 1 ),
+			'with a key, one more read' => array( array( 'Idempotency-Key' => 'saved-unread-002' ), 2 ),
 		);
 	}
 
@@ -387,6 +389,64 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( 1, self::bookingCount() );
 	}
 
+	/** A new booking is never taken for a replay, so the account step runs even when it cannot be read back. */
+	public function test_a_saved_booking_that_cannot_be_read_back_is_still_linked_to_the_signed_in_client(): void {
+		global $wpdb;
+		Roles::install();
+		$user = wp_insert_user( array( 'user_login' => uniqid( 'client' ), 'user_pass' => wp_generate_password(), 'user_email' => uniqid( 'client' ) . '@example.com', 'role' => 'ishot_client' ) );
+		wp_set_current_user( $user );
+		$read                   = '/^\s*SELECT \* FROM `?' . preg_quote( Schema::bookings(), '/' ) . '`? WHERE id = /i';
+		$db                     = DeadlockingWpdb::swapIn();
+		$db->allow_lock_inserts = true;
+		$db->after_query        = array( $read, 1, static function () use ( $db, $read ): void { $db->fail_pattern = $read; } );
+		try {
+			$response = $this->book( '10:00', array(), array( 'Idempotency-Key' => 'saved-unread-003' ) );
+		} finally {
+			DeadlockingWpdb::restore();
+			wp_set_current_user( 0 );
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			$owner = (int) $wpdb->get_var( 'SELECT client_user_id FROM ' . Schema::bookings() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			wp_delete_user( $user );
+		}
+
+		$this->assertSame( array( 201, 'linked' ), array( $response->get_status(), $response->get_data()['account'] ?? null ) );
+		$this->assertSame( $user, $owner );
+	}
+
+	/** The earlier booking may well be saved, so the answer must not say that nothing changed. */
+	private function assertUnconfirmed( WP_REST_Response $response ): void {
+		$this->assertSame( array( 503, 'ishot_unconfirmed' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		$this->assertSame( 'We could not check your booking just now. It may already be saved. Please try again.', $response->get_data()['message'] );
+		$this->assertSame( '2', $response->get_headers()['Retry-After'] ?? null );
+		$this->assertSame( array( 'status' => 503, 'retry_after' => 2 ), $response->get_data()['data'] );
+	}
+
+	/** @return array<string, array{string, string|null}> What fails, and what is a deadlock victim as well. */
+	public static function unreadableReplays(): array {
+		$bookings = preg_quote( Schema::bookings(), '/' );
+		return array(
+			'its number cannot be looked up'                 => array( '/WHERE idempotency_key = /', null ),
+			'nor looked up after every attempt lost a deadlock' => array( '/WHERE idempotency_key = /', "/^\s*INSERT INTO `?{$bookings}\b/i" ),
+		);
+	}
+
+	/** @dataProvider unreadableReplays */
+	public function test_a_replay_that_cannot_be_found_never_says_nothing_changed( string $fails, ?string $deadlocks ): void {
+		$headers = array( 'Idempotency-Key' => 'replay-unread-02' );
+		$this->book( '10:00', array(), $headers );
+		$db                     = DeadlockingWpdb::swapIn();
+		$db->allow_lock_inserts = true;
+		$db->fail_pattern       = $fails;
+		$db->deadlock_pattern   = $deadlocks;
+		try {
+			$replay = $this->book( '10:00', array(), $headers );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+		$this->assertUnconfirmed( $replay );
+		$this->assertSame( 1, self::bookingCount() );
+	}
+
 	/** Nothing is known about an earlier booking that cannot be read, so the answer is "try again", which is safe. */
 	public function test_a_replay_that_cannot_be_read_back_asks_to_try_again(): void {
 		$headers = array( 'Idempotency-Key' => 'replay-unread-01' );
@@ -399,7 +459,7 @@ final class RestBookingsTest extends TestCase {
 		} finally {
 			DeadlockingWpdb::restore();
 		}
-		$this->assertSame( array( 503, 'ishot_busy' ), array( $replay->get_status(), $replay->get_data()['code'] ) );
+		$this->assertUnconfirmed( $replay );
 		$this->assertSame( 200, $this->book( '10:00', array(), $headers )->get_status() );
 		$this->assertSame( 1, self::bookingCount() );
 	}

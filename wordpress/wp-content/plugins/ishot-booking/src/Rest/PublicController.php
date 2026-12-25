@@ -10,6 +10,7 @@ use IShot\Booking\Catalog\ServiceCatalog;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\BookingUnconfirmed;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Settings;
 use WP_Error;
@@ -262,6 +263,8 @@ final class PublicController {
 			);
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
+		} catch ( BookingUnconfirmed $e ) {
+			return UnconfirmedError::create();
 		}
 
 		return match ( $outcome->kind ) {
@@ -309,10 +312,10 @@ final class PublicController {
 		return array( 'account' => $result['status'] );
 	}
 
-	/** An earlier booking that cannot be read right now is "busy": sending the request again is safe. */
+	/** The earlier booking is saved, so when it cannot be read the answer must not be "busy", which promises that nothing changed. */
 	private function replayed( int $booking_id ): WP_REST_Response {
 		$summary = $this->summary( $booking_id );
-		return null === $summary ? BusyError::create() : new WP_REST_Response( $summary + array( 'replayed' => true ), 200 );
+		return null === $summary ? UnconfirmedError::create() : new WP_REST_Response( $summary + array( 'replayed' => true ), 200 );
 	}
 
 	/**

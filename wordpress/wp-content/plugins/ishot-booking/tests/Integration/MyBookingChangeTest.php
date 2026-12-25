@@ -201,6 +201,51 @@ final class MyBookingChangeTest extends TestCase {
 		$this->assertSame( $before, $this->state( $id ) );
 	}
 
+	/** @return array<string, array{string, array<string, string>}> */
+	public static function savedChanges(): array {
+		$cases = array();
+		foreach ( array( 'me', 'manage', 'token in the path' ) as $route ) {
+			$cases[ "{$route}: cancel" ]     = array( $route, array( 'action' => 'cancel' ) );
+			$cases[ "{$route}: reschedule" ] = array( $route, array( 'action' => 'reschedule' ) );
+		}
+		return $cases;
+	}
+
+	/**
+	 * The change is saved, but reading the booking back fails: "not found" would be untrue.
+	 *
+	 * @dataProvider savedChanges
+	 */
+	public function test_a_saved_change_that_cannot_be_read_back_is_unconfirmed_not_missing( string $route, array $body ): void {
+		$id = $this->mine( '10:00', array( 'token' => self::TOKEN ) );
+		if ( 'reschedule' === $body['action'] ) {
+			$body['start'] = "{$this->monday}T14:00";
+		}
+		$db                     = DeadlockingWpdb::swapIn();
+		$db->allow_lock_inserts = true;
+		$db->after_query        = array(
+			'/^\s*COMMIT\s*$/i',
+			1,
+			static function () use ( $db ): void {
+				$db->fail_pattern = '/^\s*SELECT \* FROM `?' . preg_quote( Schema::bookings(), '/' ) . '\b/i';
+			},
+		);
+		try {
+			$response = 'token in the path' === $route ? self::call( 'PATCH', '/bookings/' . self::TOKEN, $body ) : $this->change( $route, $id, $body );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+
+		$this->assertSame( array( 503, 'ishot_unconfirmed' ), self::answer( $response ) );
+		$this->assertSame( '2', $response->get_headers()['Retry-After'] ?? null );
+		$row = $this->state( $id )[0];
+		$this->assertSame(
+			'cancel' === $body['action'] ? array( 'cancelled', "{$this->monday} 10:00:00" ) : array( 'requested', "{$this->monday} 14:00:00" ),
+			array( $row['status'], $row['start_utc'] ),
+			'the change was saved'
+		);
+	}
+
 	/** @dataProvider routes */
 	public function test_a_booking_changed_in_the_same_moment_is_not_overwritten( string $route ): void {
 		$id   = $this->mine( '10:00', array( 'token' => self::TOKEN ) );

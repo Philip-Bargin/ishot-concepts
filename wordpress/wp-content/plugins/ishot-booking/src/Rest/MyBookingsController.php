@@ -92,7 +92,14 @@ final class MyBookingsController {
 	}
 
 	public function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return self::limited() ?? self::respond( $request, ClientBookings::fromSettings(), new DateTimeImmutable( 'now' ) );
+		$limited = self::limited();
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$now      = new DateTimeImmutable( 'now' );
+		$bookings = ClientBookings::fromSettings();
+		$row      = self::owned( $request, $bookings, $now );
+		return null === $row ? self::notFound() : self::response( self::item( $row, $bookings, $now ) );
 	}
 
 	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -106,7 +113,12 @@ final class MyBookingsController {
 		if ( null === $row ) {
 			return self::notFound();
 		}
-		return ClientChange::apply( $bookings, $row, $request, $now ) ?? self::respond( $request, $bookings, $now );
+		$refused = ClientChange::apply( $bookings, $row, $request, $now );
+		if ( null !== $refused ) {
+			return $refused;
+		}
+		$row = self::owned( $request, $bookings, $now );
+		return null === $row ? UnconfirmedError::create() : self::response( self::item( $row, $bookings, $now ) ); // the change is saved: never "not found"
 	}
 
 	/** @return array<string, mixed>|null The booking in the URL, when it is the caller's. */
@@ -114,11 +126,6 @@ final class MyBookingsController {
 		$user_id = get_current_user_id();
 		// Only the URL names the booking: $request['id'] would prefer an "id" sent in the body or query string.
 		return $bookings->findOwned( (int) $request->get_url_params()['id'], $user_id, ClientAccounts::verifiedEmail( $user_id ), $now );
-	}
-
-	private static function respond( WP_REST_Request $request, ClientBookings $bookings, DateTimeImmutable $now ): WP_REST_Response|WP_Error {
-		$row = self::owned( $request, $bookings, $now );
-		return null === $row ? self::notFound() : self::response( self::item( $row, $bookings, $now ) );
 	}
 
 	/**

@@ -31,15 +31,15 @@ final class DbError {
 	}
 
 	/**
-	 * What went wrong, fit for a log: the kinds of error and MySQL's number, never the message, which
-	 * can quote a client's data.
+	 * What went wrong, fit for a log: the kinds of error and the exception's code (MySQL's number, when
+	 * the database failed), never the message, which can quote a client's data.
 	 */
 	public static function describe( ?Throwable $why ): string {
 		if ( null === $why ) {
 			return 'unknown';
 		}
 		$kinds = implode( ' < ', array_map( 'get_class', array_filter( array( $why, $why->getPrevious() ) ) ) );
-		return 0 === $why->getCode() ? $kinds : "{$kinds} (database error {$why->getCode()})";
+		return 0 === $why->getCode() ? $kinds : "{$kinds} (code {$why->getCode()})";
 	}
 
 	/** MySQL's number for the error of the last statement; 0 when there is none or it is not known. */

@@ -4,6 +4,7 @@ namespace IShot\Booking\Tests\Integration;
 use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Contact\Enquiries;
+use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Privacy\PersonalData;
 use IShot\Booking\Privacy\Retention;
@@ -38,6 +39,7 @@ final class ContactTest extends WP_UnitTestCase {
 		remove_action( 'phpmailer_init', array( $this, 'capture' ), PHP_INT_MAX );
 		remove_all_filters( 'pre_wp_mail' );
 		delete_option( 'ishot_booking_settings' );
+		update_option( 'timezone_string', 'Africa/Monrovia' ); // farZones() changes it
 		delete_transient( 'ishot_rl_contact_' . md5( $_SERVER['REMOTE_ADDR'] ) );
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( Enquiries::SEND_HOOK );
@@ -329,7 +331,33 @@ final class ContactTest extends WP_UnitTestCase {
 		remove_filter( 'query', $broken );
 
 		$this->assertSame( 503, $response->get_status() );
-		$this->assertStringContainsString( 'database error 1146', $log, 'the table does not exist' );
+		$this->assertStringContainsString( '(code 1146)', $log, 'the table does not exist' );
+	}
+
+	/** @return array<string, array{string, string, string}> The statement that fails, what is sent instead, and what the log says. */
+	public static function brokenStatements(): array {
+		return array(
+			'starting' => array( '/^START TRANSACTION$/', 'START TRANSACTIONS', 'Cause: RuntimeException (code 1064)' ),
+			'saving'   => array( '/^COMMIT$/', 'COMMITS', 'Cause: RuntimeException (code 1064)' ),
+			'deadlock' => array( '/^INSERT INTO `?' . preg_quote( Schema::enquiries(), '/' ) . '\b.*/s', "SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'Deadlock found'", 'TransientLockError (code 1213)' ),
+		);
+	}
+
+	/** @dataProvider brokenStatements */
+	public function test_the_log_has_the_number_wherever_the_transaction_failed( string $statement, string $instead, string $expected ): void {
+		$broken = static fn( string $query ): string => (string) preg_replace( $statement, $instead, $query );
+		add_filter( 'query', $broken );
+		[ $response, $log ] = $this->postLogged();
+		remove_filter( 'query', $broken );
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertStringContainsString( $expected, $log );
+		$this->assertSame( array(), self::rows() );
+	}
+
+	/** Not every exception with a code comes from the database. */
+	public function test_the_log_does_not_call_another_exceptions_code_a_database_error(): void {
+		$this->assertSame( 'LogicException (code 42)', DbError::describe( new \LogicException( 'x', 42 ) ) );
 	}
 
 	public function test_a_saved_enquiry_logs_nothing(): void {
