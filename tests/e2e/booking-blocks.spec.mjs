@@ -4,6 +4,7 @@
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-blocks.spec.mjs --workers=1
 import { execSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
+import { isLeftPage } from './left-page.mjs';
 
 const BLOCKS = ['ishot/booking-flow', 'ishot/my-bookings', 'ishot/manage-booking', 'ishot/contact-form'];
 const TITLES = ['Booking form', 'My bookings', 'Manage booking', 'Contact form'];
@@ -31,7 +32,7 @@ test.afterEach(() => {
   draft = null;
 });
 
-test('the four blocks are inserted, moved, saved and opened again valid, and load on the page', async ({ page }) => {
+test('the four blocks are inserted, moved, saved and opened again valid, and load on the page', async ({ page, baseURL, browserName }) => {
   await page.goto('/wp-login.php');
   await page.fill('#user_login', 'admin');
   await page.fill('#user_pass', 'password');
@@ -77,8 +78,8 @@ test('the four blocks are inserted, moved, saved and opened again valid, and loa
 
   const problems = [];
   const modules = [];
-  page.on('pageerror', (e) => problems.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('pageerror', (e) => isLeftPage(browserName, baseURL, e.message) || problems.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !isLeftPage(browserName, baseURL, m.text()) && problems.push(m.text()));
   page.on('response', (r) => r.url().includes('/ishot-booking/build/blocks/') && modules.push(`${r.status()} ${r.url().match(/blocks\/([^?]+)/)[1]}`));
   await page.goto(`/?page_id=${draft}&preview=true`, { waitUntil: 'load' });
   for (const name of BLOCKS) await expect(page.locator(`[data-wp-interactive="${name}"]`)).toHaveCount(1);

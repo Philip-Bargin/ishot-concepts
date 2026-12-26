@@ -148,9 +148,10 @@ async function readMore() {
 	if ( busy ) {
 		return;
 	}
+	const pressed = document.activeElement; // Safari gives a button that is clicked no focus: the page's <main> has it then.
 	const added = await lists[ list ].more();
 	await drawn();
-	if ( state.id || ! [ document.body, ref ].includes( document.activeElement ) ) {
+	if ( state.id || ! [ document.body, ref, pressed ].includes( document.activeElement ) ) {
 		return;
 	}
 	const isAgain = 'failed' === status;

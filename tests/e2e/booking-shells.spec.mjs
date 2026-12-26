@@ -30,8 +30,9 @@ test('/manage-booking/ sends its privacy headers and loads nothing from elsewher
   await page.locator('footer').last().scrollIntoViewIfNeeded();
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => window.cspViolations)).toEqual([]);
-  // The browser's own line about the answer to a link nobody was sent.
-  expect(errors).toEqual(['Failed to load resource: the server responded with a status of 404 (Not Found)']);
+  // Chromium and WebKit write one line of their own about the 404 to a link nobody was sent; Firefox writes none.
+  const own = 'Failed to load resource: the server responded with a status of 404 (Not Found)';
+  expect([[], [own]]).toContainEqual(errors);
   await expect(page.locator('main h1:visible')).toHaveText("This link isn't valid");
   const origin = new URL(baseURL).origin;
   expect(urls.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([]);

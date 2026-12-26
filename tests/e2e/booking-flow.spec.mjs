@@ -328,6 +328,7 @@ test('a time that is gone on return: said politely and shown, and Continue waits
   await open(page, { api: { times: (date) => timesAnswer(date, free) } });
   await choose(page);
   await next(page).click();
+  await arrived(page); // A press before that counts as a double press.
   await listen(page);
   free = ['10:00'];
   await page.clock.setFixedTime('2026-12-10T13:00:00Z');
@@ -367,6 +368,7 @@ test('a time lost while the details are filled in: Continue leads back to the da
   await open(page, { api: { times: (date) => answer(date) } });
   await choose(page);
   await next(page).click();
+  await arrived(page); // A press before that counts as a double press.
   let release;
   answer = (date) => new Promise((resolve) => (release = () => resolve(timesAnswer(date, ['10:00']))));
   await page.clock.setFixedTime('2026-12-10T13:00:00Z');
@@ -394,6 +396,7 @@ test('the notice of a lost time does not follow to the services', async ({ page 
   await open(page, { api: { times: (date) => timesAnswer(date, free) } });
   await choose(page);
   await next(page).click();
+  await arrived(page); // A press before that counts as a double press.
   free = ['10:00'];
   await page.clock.setFixedTime('2026-12-10T13:00:00Z');
   await back(page).click();
@@ -401,6 +404,7 @@ test('the notice of a lost time does not follow to the services', async ({ page 
   await arrived(page);
   await back(page).click();
   await expect(heading(page)).toHaveText('01 · Service');
+  await arrived(page);
   const notice = page.locator('main .ish-alert--info', { hasText: 'no longer' });
   await expect(notice).toHaveCount(0);
   await next(page).click();
@@ -414,6 +418,7 @@ test('a time lost while the services are shown is told on the return to the date
   await open(page, { api: { times: (date) => answer(date) } });
   await choose(page);
   await next(page).click();
+  await arrived(page); // A press before that counts as a double press.
   let release;
   answer = (date) => new Promise((resolve) => (release = () => resolve(timesAnswer(date, ['10:00']))));
   await page.clock.setFixedTime('2026-12-10T13:00:00Z');

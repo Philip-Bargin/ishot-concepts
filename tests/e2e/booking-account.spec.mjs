@@ -5,6 +5,7 @@
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-account.spec.mjs --workers=1
 // Not at the same time as booking-manage or booking-submit: they book in the same calendar.
 import { test, expect } from '@playwright/test';
+import { isLeftPage } from './left-page.mjs';
 import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
 
 const MINE = 'booking-account';
@@ -67,10 +68,10 @@ async function signIn(page, email) {
   await page.locator('#wp-submit').click();
 }
 
-test('a guest asks for an account, sets the password from the email, signs in, sees the booking and moves it', async ({ page, browser, baseURL }) => {
+test('a guest asks for an account, sets the password from the email, signs in, sees the booking and moves it', async ({ page, browser, baseURL, browserName }) => {
   test.setTimeout(120_000);
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => isLeftPage(browserName, baseURL, e.message) || errors.push(e.message));
   const saved = await book(baseURL, EMAIL, 0, { create_account: true });
   expect(saved.account).toBe('check_email');
   const theirs = await book(baseURL, OTHER, -1);
