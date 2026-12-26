@@ -145,5 +145,39 @@ All were there before these fixes. None can cause a double booking or a false "e
 | F-3 | **The personal-data export does not check its reads,** so a failed read could look like "no data" | Fix as C1 was, before launch |
 | F-4 | Staff can add a note or payment reference to a booking that is already anonymised | Refuse it, before launch |
 | F-5 | **Staff can request a deposit on a lapsed hold.** The email then promises to hold a time until a moment already past, and the next clean-up expires the booking. Moving such a booking also succeeds, and it then expires | Owner decision: restart the hold in both cases (recommended) or refuse |
-| F-6 | My bookings, staff lists, dashboard counts and the calendar feed show a lapsed request as live until the clean-up runs | My bookings: Phase 3e, Task 1. Staff screens: before launch |
-| F-7 | `Enquiries::store()` ignores a failed insert | Phase 3e, Task 1 (G-5) |
+| F-6 | Staff lists, dashboard counts and the calendar feed show a lapsed request as live until the clean-up runs | My bookings: **done in Phase 3e**. Staff screens: before launch |
+| F-7 | `Enquiries::store()` ignored a failed insert | **Done in Phase 3e:** the person is told, the failure is logged |
+
+## 8. Phase 3e: booking front end (recorded 2026-12-26)
+
+Built, reviewed and tested on the development computer: `docs/phase-3e-verification.md`. Nothing here is approved for production.
+
+**Before launch**
+
+| # | Item | What to do |
+|---|---|---|
+| E-1 | **Flooding from many connections.** One email address holds 3 unanswered requests, one connection makes 30 bookings a day. Somebody with many connections can still fill the calendar, and three false requests in a person's name keep that person from booking online until they are answered, cancelled or lapse | Owner decision: accept and watch, or hold a time only after the email address is confirmed, or add a challenge. The last two change the booking journey |
+| E-2 | The visitor's real address behind the host's proxy | Staging script, S7 and S8. Without it all visitors share one limit |
+| E-3 | WordPress's own login tells whether an account exists, and does not limit attempts | Host or security plugin; staging script, S9 |
+| E-4 | Old routes and addresses with the manage token in the path still work, though nothing sends them any more | Remove `/bookings/{token}` and the redirects before launch |
+| E-5 | A Contact page saved before Phase 3e shows no form until its block is replaced | At deployment; staging script, S5 |
+| E-6 | A read of a booking that fails in the database answers "not found" instead of "try again" | Fix before production |
+| E-7 | `manage_url` in the settings accepts another site or plain http | Accept only this site, and https outside local sites |
+| E-8 | A leaked manage link cannot be withdrawn by staff; it ends 30 days after the session | A staff action "withdraw all links and send a new one" |
+
+**Small, can be scheduled**
+
+| # | Item |
+|---|---|
+| E-9 | Requests at the same instant can pass the new limits by a few; a failed count lets a request through |
+| E-10 | After a failed lookup a saved enquiry, sent again after midnight, can be refused for its date |
+| E-11 | `/book/` sends `X-Frame-Options: SAMEORIGIN` also where the site itself is stricter |
+| E-12 | A request that dies between saving and linking leaves a signed-in client's booking unlinked; it still shows by verified address |
+| E-13 | Two late answers in My bookings: only the last is told. The lists are right |
+| E-14 | Loading more than 10 bookings while one changes can skip one until a reload |
+| E-15 | The token stands in the address bar until the page's files have loaded; it is not sent anywhere |
+| E-16 | The end time before sending is worked out from the length the page was loaded with |
+| E-17 | Account creation probably takes longer for a new address than for a known one, which could tell them apart (not measured) |
+| E-18 | Studio-edited templates print "there" for `{client_name}` until the request is answered: "Dear there" |
+| E-19 | The comparison with the prototype does not compare the styles of a part whose number differs |
+| E-20 | Not tested automatically: `no-store` on `/book/` for a signed-in client, `DONOTCACHEPAGE`, the daily limit by account |

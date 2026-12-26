@@ -220,7 +220,7 @@ body { margin: 0; }
 
 /* Links under each other in an alert, such as those of the error summary: at the alert's 20px line they would be closer
    than WCAG 2.2's 24px target size. */
-.fo-alert li + li { margin-top: var(--space-0-5); }
+.fo-alert li + li { margin-top: var(--space-1); }
 
 /* The slot picker and its start times (ishot-booking, Frontend\SlotPicker) are printed hidden until their script fills
    them; app.css `.ish-stack { display: grid }` would otherwise beat [hidden]. */
