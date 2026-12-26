@@ -19,6 +19,15 @@ final class RateLimiter {
 		private readonly int $window_seconds
 	) {}
 
+	/** One IPv6 connection has a whole /64 of addresses to choose from, so those count as one caller. */
+	public static function network( string $address ): string {
+		$bytes = filter_var( $address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? (string) inet_pton( $address ) : '';
+		if ( 16 !== strlen( $bytes ) || str_starts_with( $bytes, str_repeat( "\0", 10 ) . "\xff\xff" ) ) {
+			return $address; // IPv4, also when written as IPv6.
+		}
+		return bin2hex( substr( $bytes, 0, 8 ) ) . '/64';
+	}
+
 	/** The usual answer when hit() says no. */
 	public static function error(): WP_Error {
 		return new WP_Error( 'ishot_rate_limited', __( 'Too many requests. Please wait a few minutes and try again.', 'ishot-booking' ), array( 'status' => 429 ) );
@@ -32,7 +41,7 @@ final class RateLimiter {
 	 */
 	public function hit( ?string $caller = null, ?int $now = null ): bool {
 		$now    ??= time();
-		$caller ??= (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
+		$caller ??= self::network( (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
 		$key      = 'ishot_rl_' . $this->bucket . '_' . md5( $caller );
 
 		// The end is stored with the count: every save sets a new expiry, and that must not move it.

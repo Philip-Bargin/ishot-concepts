@@ -24,6 +24,7 @@ final class ManagePanel {
 
 	/** @param bool $account On the client's account page, below its list, instead of behind an emailed link. */
 	public static function markup( bool $account = false ): string {
+		AccountPage::neverCache();
 		wp_interactivity_state( self::STORE, self::state( $account ) );
 		$no_script = FormMarkup::contact( __( 'Managing a booking online needs JavaScript. To change or cancel without it, contact us:', 'ishot-booking' ) );
 		return '<div data-wp-interactive="' . self::STORE . '" data-wp-watch="callbacks.arrive">'

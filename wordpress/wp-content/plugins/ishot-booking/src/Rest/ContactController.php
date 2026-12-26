@@ -65,7 +65,7 @@ final class ContactController {
 							if ( ! is_string( $value ) || null === Format::localDate( $value ) ) {
 								return new WP_Error( 'rest_invalid_param', __( 'Enter a valid date.', 'ishot-booking' ) );
 							}
-							return $value >= wp_date( 'Y-m-d' ) ? true : new WP_Error( 'rest_invalid_param', __( 'Choose today or a later day.', 'ishot-booking' ) );
+							return true; // Whether it is past: create(), after the key.
 						},
 					),
 					'message' => $text( 10, 2000, true, 'sanitize_textarea_field' ),
@@ -100,6 +100,19 @@ final class ContactController {
 		$key = $request->get_header( 'idempotency_key' );
 		if ( null !== $key && ! preg_match( Format::IDEMPOTENCY_KEY, $key ) ) {
 			return new WP_Error( 'rest_invalid_param', __( 'Invalid Idempotency-Key header.', 'ishot-booking' ), array( 'status' => 400 ) );
+		}
+
+		// Not before the key is looked up: a message that was saved yesterday, with its answer lost, is sent again as it was.
+		if ( '' !== $request['date'] && $request['date'] < wp_date( 'Y-m-d' ) && ! ( new Enquiries() )->has( $key ) ) {
+			$late = __( 'Choose today or a later day.', 'ishot-booking' );
+			return new WP_Error(
+				'rest_invalid_param',
+				$late,
+				array(
+					'status' => 400,
+					'params' => array( 'date' => $late ),
+				)
+			);
 		}
 
 		try {

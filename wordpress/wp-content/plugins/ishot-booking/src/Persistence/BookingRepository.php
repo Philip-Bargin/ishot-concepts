@@ -369,6 +369,11 @@ final class BookingRepository {
 		);
 	}
 
+	/** Requests from this address that still hold a time and that the studio has not answered. */
+	public function countOpenRequests( string $email, string $now_utc ): int {
+		return (int) $this->db->get_var( $this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE client_email = %s AND status = %s AND hold_expires_at > %s', $email, BookingStatus::Requested->value, $now_utc ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
 	/** @return string[] Statuses that hold a slot. */
 	private static function liveStatuses(): array {
 		return array_values( array_map( static fn( BookingStatus $s ): string => $s->value, array_filter( BookingStatus::cases(), static fn( BookingStatus $s ): bool => $s->holdsSlot() ) ) );

@@ -4,6 +4,7 @@ namespace IShot\Booking\Tests\Integration;
 use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Accounts\ClientAccounts;
+use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Outbox;
 use IShot\Booking\Persistence\Schema;
@@ -36,7 +37,7 @@ final class MyBookingChangeTest extends TestCase {
 
 		$this->users['other'] = $this->other;
 		Settings::update( array( 'lead_time_hours' => 48, 'cancel_cutoff_hours' => 72 ) );
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 		$this->monday           = ( new DateTimeImmutable( 'today', new DateTimeZone( 'UTC' ) ) )->modify( '+7 days' )->modify( 'next monday' )->format( 'Y-m-d' );
 	}
 
@@ -182,6 +183,20 @@ final class MyBookingChangeTest extends TestCase {
 		$this->assertSame( array( 409, 'ishot_slot_taken' ), self::answer( $response ) );
 		$this->assertCount( 3, $response->get_data()['data']['alternatives'] );
 		$this->assertSame( $before, $this->state( $id ) );
+	}
+
+	/** @dataProvider routes */
+	public function test_the_nearest_times_after_a_clash_include_those_over_its_own_present_time( string $route ): void {
+		$id = $this->mine( '10:00', array( 'token' => self::TOKEN ) );
+		$this->bookingAt( "{$this->monday} 11:30", array( 'user' => $this->other ) );
+		$data = $this->change( $route, $id, array( 'action' => 'reschedule', 'start' => "{$this->monday}T11:00" ) )->get_data();
+
+		$this->assertSame( 'ishot_slot_taken', $data['code'] );
+		$free = ( ClientBookings::fromSettings() )->startTimes( $this->repo->find( $id ), $this->monday, new DateTimeImmutable( 'now' ) );
+		$near = array_map( static fn( string $iso ): string => substr( $iso, 11, 5 ), $data['data']['alternatives'] );
+		$over = array_values( array_filter( $free, static fn( string $time ): bool => $time > '09:00' && $time < '11:00' ) );
+		$this->assertNotSame( array(), $over, 'the picker offers a time that overlaps the present one' );
+		$this->assertNotSame( array(), array_intersect( $over, $near ), 'and so do the nearest times' );
 	}
 
 	/** @dataProvider routes */

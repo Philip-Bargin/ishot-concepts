@@ -21,6 +21,10 @@ final class BookingFlow {
 
 	/** @param string $requested The service asked for in the address, untrusted; '' for none. */
 	public static function markup( string $requested = '' ): string {
+		AccountPage::noFrame();
+		if ( is_user_logged_in() ) {
+			AccountPage::neverCache(); // It has their name, address and nonce.
+		}
 		$services = array_map( array( self::class, 'service' ), ServiceCatalog::allBookable() );
 		if ( array() === $services ) {
 			return Blocks::shell(
@@ -242,6 +246,7 @@ final class BookingFlow {
 			'unknownOwn'      => array( __( 'We couldn\'t confirm that your request arrived.', 'ishot-booking' ), __( 'This one and your earlier request may both have been saved. Check your email before you try again.', 'ishot-booking' ) ),
 			'reload'          => array( __( 'This page has been open too long.', 'ishot-booking' ), __( 'This request was not sent. Your details are still here: copy what you need, then reload the page.', 'ishot-booking' ) ),
 			'lapsed'          => array( __( 'Your earlier request no longer holds a time.', 'ishot-booking' ), __( 'Your details are kept. Choose a time and send your request again.', 'ishot-booking' ) ),
+			'closed'          => array( __( 'Your request could not be sent online.', 'ishot-booking' ), __( 'Your details are kept here. Please contact the studio.', 'ishot-booking' ) ),
 		);
 	}
 

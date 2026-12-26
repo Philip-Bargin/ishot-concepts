@@ -122,10 +122,20 @@ test('429: 30 seconds; 503 busy: what the server says', async () => {
 });
 
 test('unknown, and every answer this form does not expect: it may have arrived', async () => {
-  for (const kind of ['unknown', 'gone', 'stale', 'reused', 'signin', 'forbidden']) {
+  for (const kind of ['unknown', 'gone', 'stale', 'reused']) {
     assert.deepEqual((await run([flow(), answer(kind, { message: 'x' })])).result, { kind: 'unknown', step: CONFIRM, wait: 0, retry: true }, kind);
   }
   assert.equal((await run([flow(), answer('unknown', { retryAfter: 2 })])).result.wait, 2);
+});
+
+test('a refusal no other time can change names the studio, and keeps the time', async () => {
+  for (const code of ['ishot_too_many_open', 'ishot_too_many_today']) {
+    assert.deepEqual((await run([flow(), answer('refused', { code, message: 'Too many.' })])).result, { kind: 'closed', step: CONFIRM, title: 'Too many.' });
+  }
+  for (const kind of ['signin', 'forbidden']) {
+    assert.deepEqual((await run([flow(), answer(kind)])).result, { kind: 'closed', step: CONFIRM });
+    assert.equal((await run([flow(), UNKNOWN], [flow(), answer(kind)])).result.kind, 'unknown', 'the first one may have been saved');
+  }
 });
 
 test('an out-of-date page is said as such', async () => {
@@ -193,7 +203,7 @@ test('no wait is longer than 30 seconds, whatever a proxy says', async () => {
 test('every kind that is not done is in PROBLEMS', async () => {
   const clash = answer('conflict', { alternatives: ['2026-12-14T11:00:00+00:00'] });
   const kinds = [];
-  for (const reply of [clash, ...['conflict', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'reload'].map((kind) => answer(kind)), answer('ok', { data: { ...SAVED, status: 'expired' } })]) {
+  for (const reply of [clash, ...['conflict', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'reload', 'forbidden'].map((kind) => answer(kind)), answer('ok', { data: { ...SAVED, status: 'expired' } })]) {
     kinds.push((await run([flow(), reply])).result.kind, (await run([flow(), UNKNOWN], [flow({ time: '11:00' }), reply])).result.kind);
   }
   assert.deepEqual([...new Set(kinds)].sort(), [...PROBLEMS].sort());

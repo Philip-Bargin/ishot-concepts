@@ -65,13 +65,18 @@ final class AccountPage {
 			return;
 		}
 		self::neverCache();
+		self::noFrame();
+	}
+
+	/** No other site may put the page in a frame, under buttons of its own. */
+	public static function noFrame(): void {
 		if ( ! headers_sent() ) {
 			header( 'X-Frame-Options: SAMEORIGIN' );
 			header( "Content-Security-Policy: frame-ancestors 'self'", false ); // Beside a policy of the site's own.
 		}
 	}
 
-	private static function neverCache(): void {
+	public static function neverCache(): void {
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the name page-cache plugins agree on.
 		}

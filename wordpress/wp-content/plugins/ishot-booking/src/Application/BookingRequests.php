@@ -84,6 +84,11 @@ final class BookingRequests {
 		return null === $saved ? null : RequestOutcome::replayed( $saved->id );
 	}
 
+	/** Unanswered requests from this address that hold a time at $now. */
+	public function openRequests( string $email, DateTimeImmutable $now ): int {
+		return $this->repo->countOpenRequests( $email, $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ) );
+	}
+
 	/**
 	 * @param array{name: string, email: string, phone: string, location: string, notes: string} $client
 	 * @throws CalendarBusy       Nothing was saved; try again.
@@ -198,9 +203,10 @@ final class BookingRequests {
 	/**
 	 * Up to $limit free starts nearest the requested one, searching that day and the following days.
 	 *
+	 * @param array<string, mixed>|null $moving See startTimes().
 	 * @return DateTimeImmutable[] In chronological order.
 	 */
-	public function alternatives( Service $service, DateTimeImmutable $requested, DateTimeImmutable $now, int $limit = 3 ): array {
+	public function alternatives( Service $service, DateTimeImmutable $requested, DateTimeImmutable $now, int $limit = 3, ?array $moving = null ): array {
 		$requested = $requested->setTimezone( $this->timezone() );
 		$found     = array();
 		$day       = $requested->setTime( 0, 0 );
@@ -209,7 +215,7 @@ final class BookingRequests {
 				break;
 			}
 			$date = $day->format( 'Y-m-d' );
-			foreach ( $this->startTimes( $service, $date, $now ) as $time ) {
+			foreach ( $this->startTimes( $service, $date, $now, $moving ) as $time ) {
 				$found[] = new DateTimeImmutable( "{$date} {$time}", $this->timezone() );
 			}
 		}

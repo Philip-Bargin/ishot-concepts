@@ -8,6 +8,7 @@ use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Privacy\PersonalData;
 use IShot\Booking\Privacy\Retention;
+use IShot\Booking\Rest\RateLimiter;
 use IShot\Booking\Settings;
 use WP_Error;
 use WP_REST_Request;
@@ -27,7 +28,7 @@ final class ContactTest extends WP_UnitTestCase {
 		$this->resetBookings();
 		$this->sent = array();
 		// A fresh address per test: storing an enquiry commits, so the rate-limit counters outlive the test's rollback.
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 		Settings::update( array( 'email_studio_address' => 'studio@example.com', 'email_from_address' => 'bookings@example.com' ) );
 		add_action( 'phpmailer_init', array( $this, 'capture' ), PHP_INT_MAX );
 		do_action( 'rest_api_init' );
@@ -40,7 +41,7 @@ final class ContactTest extends WP_UnitTestCase {
 		remove_all_filters( 'pre_wp_mail' );
 		delete_option( 'ishot_booking_settings' );
 		update_option( 'timezone_string', 'Africa/Monrovia' ); // farZones() changes it
-		delete_transient( 'ishot_rl_contact_' . md5( $_SERVER['REMOTE_ADDR'] ) );
+		delete_transient( 'ishot_rl_contact_' . md5( RateLimiter::network( $_SERVER['REMOTE_ADDR'] ) ) );
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( Enquiries::SEND_HOOK );
 		}
@@ -258,6 +259,18 @@ final class ContactTest extends WP_UnitTestCase {
 		$this->assertSame( array(), self::rows() );
 
 		$this->assertSame( 202, $this->post( self::valid( array( 'date' => $today->format( 'Y-m-d' ) ) ) )->get_status() );
+	}
+
+	public function test_a_message_saved_before_midnight_can_be_sent_again_after_it(): void {
+		global $wpdb;
+		$key  = 'midnight-0123456789abcdef';
+		$late = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
+		$this->post( self::valid( array( 'date' => gmdate( 'Y-m-d' ) ) ), $key );
+		$wpdb->update( Schema::enquiries(), array( 'preferred_date' => $late ), array( 'id' => self::rows()[0]['id'] ) );
+
+		$this->assertSame( 202, $this->post( self::valid( array( 'date' => $late ) ), $key )->get_status() );
+		$this->assertCount( 1, self::rows() );
+		$this->assertSame( 400, $this->post( self::valid( array( 'date' => $late ) ), 'another-0123456789abcdef' )->get_status() );
 	}
 
 	/** Cleaning turns a lone "<" into "&lt;": that must not make a message too long. */

@@ -167,7 +167,7 @@ final class HoldExpiryTest extends TestCase {
 		);
 		$monday = ( new DateTimeImmutable( 'today', new DateTimeZone( 'Africa/Monrovia' ) ) )->modify( '+7 days' )->modify( 'next monday' )->format( 'Y-m-d' );
 		$stale  = $this->hold( "{$monday} 10:00", gmdate( 'Y-m-d H:i:s', time() - 60 ) );
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 
 		$availability = new WP_REST_Request( 'GET', '/ishot/v1/availability' );
 		$availability->set_query_params( array( 'service' => $service, 'date' => $monday ) );

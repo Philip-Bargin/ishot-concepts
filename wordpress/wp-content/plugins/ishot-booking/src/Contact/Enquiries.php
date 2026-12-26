@@ -94,6 +94,11 @@ final class Enquiries {
 		return $id;
 	}
 
+	/** Whether an enquiry with this key is stored. */
+	public function has( ?string $key ): bool {
+		return null !== $key && null !== $this->forKey( $key );
+	}
+
 	/** @return array<string, mixed>|null */
 	private function forKey( string $key ): ?array {
 		return $this->db->get_row( $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' WHERE idempotency_key = %s', $key ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared

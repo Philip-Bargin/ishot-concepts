@@ -41,13 +41,13 @@ export const clearMarked = (marker) => `
   foreach ( $users as $user ) { wp_delete_user( $user->ID ); }
   $cleared = array( 'services' => array_values( $services ), 'users' => array_values( wp_list_pluck( $users, 'ID' ) ) );`;
 
-/** PHP that deletes the bookings that one test client made for the marked services, and the counters of the booking and
+/** PHP that deletes the bookings that a file's test clients made for the marked services, and the counters of the booking and
  *  manage rate limits, then the marked rows themselves. $gone is the number of bookings. For onDevSite(). */
-export const clearBookings = (marker, email) => `global $wpdb; $gone = 0;
+export const clearBookings = (marker, ...emails) => `global $wpdb; $gone = 0;
   $tables = array( \\IShot\\Booking\\Persistence\\Schema::locks(), \\IShot\\Booking\\Persistence\\Schema::events(), \\IShot\\Booking\\Persistence\\Schema::notifications(), \\IShot\\Booking\\Persistence\\Schema::links() );
   $bookings = \\IShot\\Booking\\Persistence\\Schema::bookings();
   foreach ( get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '${MARKER}', 'meta_value' => '${marker}' ) ) as $service ) {
-    foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $bookings WHERE service_id = %d AND client_email = %s", $service, '${email}' ) ) as $id ) {
+    foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $bookings WHERE service_id = %d AND client_email IN ( ${emails.map(() => '%s').join(', ')} )", $service, ${emails.map((email) => `'${email}'`).join(', ')} ) ) as $id ) {
       foreach ( $tables as $table ) { $wpdb->delete( $table, array( 'booking_id' => $id ) ); }
       $gone += $wpdb->delete( $bookings, array( 'id' => $id ) );
     }

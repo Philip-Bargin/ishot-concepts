@@ -35,7 +35,9 @@ const BUSY_WAIT = 2;
 const MAX_WAIT = 30;
 
 /** Each has its texts in Frontend\BookingFlow::problems(), in this order. */
-export const PROBLEMS = [ 'conflict', 'conflictNone', 'conflictOwn', 'conflictOwnNone', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'unknownOwn', 'reload', 'lapsed' ];
+export const PROBLEMS = [ 'conflict', 'conflictNone', 'conflictOwn', 'conflictOwnNone', 'refused', 'invalid', 'limited', 'busy', 'unknown', 'unknownOwn', 'reload', 'lapsed', 'closed' ];
+/** Refusals that another time does not change. */
+const CLOSED = [ 'ishot_too_many_open', 'ishot_too_many_today' ];
 
 function bodyOf( { service, date, time, details }, website ) {
 	const { name, email, phone, location, notes, consent, account } = details;
@@ -69,6 +71,9 @@ function read( { kind, data, code, message, fields, alternatives, retryAfter }, 
 		case 'conflict':
 			return { kind: `conflict${ own ? 'Own' : '' }${ alternatives.length ? '' : 'None' }`, step: CONFIRM, timeGone: true, alternatives };
 		case 'refused':
+			if ( CLOSED.includes( code ) ) {
+				return { kind: 'closed', step: CONFIRM, title: message };
+			}
 			return { kind, step: 'ishot_unknown_service' === code ? SERVICE : DATE, timeGone: true, title: message };
 		case 'invalid': {
 			const known = FIELDS.filter( ( name ) => name in fields );
@@ -81,6 +86,10 @@ function read( { kind, data, code, message, fields, alternatives, retryAfter }, 
 			return unsure ? unknown : { kind, step: CONFIRM, wait, retry: true };
 		case 'reload':
 			return { kind, step: CONFIRM };
+		case 'signin':
+		case 'forbidden':
+			// WordPress refused this one before the plugin saw it; an earlier one may have been saved.
+			return unsure || own ? unknown : { kind: 'closed', step: CONFIRM };
 		default:
 			return unknown;
 	}

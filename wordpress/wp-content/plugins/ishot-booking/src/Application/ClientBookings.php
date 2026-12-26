@@ -133,7 +133,7 @@ final class ClientBookings {
 		try {
 			$this->repo->reschedule( (int) $row['id'], $local_start, (int) $row['version'] );
 		} catch ( SlotConflict $e ) {
-			return RequestOutcome::conflict( $this->requests->alternatives( $this->serviceFor( $row ), $local_start, $now ) );
+			return RequestOutcome::conflict( $this->requests->alternatives( $this->serviceFor( $row ), $local_start, $now, moving: $row ) );
 		}
 		return RequestOutcome::changed( (int) $row['id'] );
 	}

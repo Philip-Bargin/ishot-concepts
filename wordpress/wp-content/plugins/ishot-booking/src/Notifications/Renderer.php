@@ -84,7 +84,7 @@ final class Renderer {
 		$previous = $at( $snap['previous_start_utc'] ?? null );
 		$hold     = $at( $snap['hold_expires_at'] ?? null );
 		return array(
-			'{client_name}'    => self::oneLine( (string) $snap['client_name'] ),
+			'{client_name}'    => $client ? self::withoutLinks( (string) $snap['client_name'] ) : self::oneLine( (string) $snap['client_name'] ),
 			'{service}'        => '' !== $snap['service_title'] ? (string) $snap['service_title'] : __( 'session', 'ishot-booking' ),
 			'{date}'           => $date( $start ),
 			'{time}'           => $time( $start ),
@@ -94,6 +94,14 @@ final class Renderer {
 			'{hold_expires}'   => null === $hold ? '' : $date( $hold ) . ' ' . $time( $hold ),
 			'{studio_name}'    => Settings::studioName(),
 		);
+	}
+
+	/**
+	 * Typed text for an email to the client. The address may be a stranger's, so nothing typed may turn into a link there:
+	 * mail programs make one of "example.com" too.
+	 */
+	private static function withoutLinks( string $value ): string {
+		return self::oneLine( (string) preg_replace( '/\.(?=[^\s\d.])/', '. ', str_replace( '/', ' ', $value ) ) );
 	}
 
 	private static function oneLine( string $value ): string {
@@ -142,7 +150,7 @@ final class Renderer {
 			array( __( 'Time', 'ishot-booking' ), $values['{time}'] ),
 		);
 		if ( '' !== $snap['location'] ) {
-			$rows[] = array( __( 'Location', 'ishot-booking' ), self::oneLine( (string) $snap['location'] ) );
+			$rows[] = array( __( 'Location', 'ishot-booking' ), $client ? self::withoutLinks( (string) $snap['location'] ) : self::oneLine( (string) $snap['location'] ) );
 		}
 		if ( $client ? self::hasAmount( $snap ) : '' !== $values['{deposit_amount}'] ) {
 			$state = match ( $snap['deposit_status'] ) {

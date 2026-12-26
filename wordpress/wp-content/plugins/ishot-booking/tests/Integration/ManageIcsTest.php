@@ -22,7 +22,7 @@ final class ManageIcsTest extends TestCase {
 		DeadlockingWpdb::settle();
 		$this->resetBookings();
 		$this->service          = wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => 'Portrait; day &amp; night' ) );
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 	}
 
 	protected function tearDown(): void {

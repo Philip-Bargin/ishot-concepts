@@ -14,7 +14,7 @@ final class RateLimiterTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		$this->external         = (bool) wp_using_ext_object_cache();
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 	}
 
 	public function tear_down(): void {
@@ -52,11 +52,18 @@ final class RateLimiterTest extends WP_UnitTestCase {
 		$this->assertTrue( $limiter->hit( null, $t + 1200 ) );
 	}
 
+	public function test_an_ipv6_network_is_one_caller_and_an_ipv4_address_is_itself(): void {
+		$this->assertSame( RateLimiter::network( '2001:db8:1:2::1' ), RateLimiter::network( '2001:db8:1:2:ffff::9' ) );
+		$this->assertNotSame( RateLimiter::network( '2001:db8:1:2::1' ), RateLimiter::network( '2001:db8:1:3::1' ) );
+		$this->assertNotSame( RateLimiter::network( '::ffff:192.0.2.1' ), RateLimiter::network( '::ffff:192.0.2.2' ) );
+		$this->assertSame( array( '192.0.2.1', '' ), array( RateLimiter::network( '192.0.2.1' ), RateLimiter::network( '' ) ) );
+	}
+
 	/** The store must forget the counter when the window ends, not a full window after the last request. */
 	public function test_the_counter_is_stored_only_until_its_window_ends(): void {
 		$kept = array();
 		add_filter(
-			'expiration_of_transient_' . self::key( $_SERVER['REMOTE_ADDR'] ),
+			'expiration_of_transient_' . self::key( RateLimiter::network( $_SERVER['REMOTE_ADDR'] ) ),
 			static function ( $seconds ) use ( &$kept ) {
 				$kept[] = $seconds;
 				return $seconds;
@@ -71,7 +78,7 @@ final class RateLimiterTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_counter_written_by_the_previous_version_starts_a_new_window(): void {
-		set_transient( self::key( $_SERVER['REMOTE_ADDR'] ), 3, self::WINDOW ); // a bare count, with no start
+		set_transient( self::key( RateLimiter::network( $_SERVER['REMOTE_ADDR'] ) ), 3, self::WINDOW ); // a bare count, with no start
 		$limiter = new RateLimiter( 'test', 1, self::WINDOW );
 		$this->assertSame( array( true, false ), array( $limiter->hit(), $limiter->hit() ) );
 	}

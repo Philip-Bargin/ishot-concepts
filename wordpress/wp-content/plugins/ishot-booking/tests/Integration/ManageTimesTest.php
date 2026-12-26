@@ -30,7 +30,7 @@ final class ManageTimesTest extends WP_UnitTestCase {
 				'weekly_hours'        => array_fill_keys( range( 1, 7 ), array( '09:00', '12:00' ) ),
 			)
 		);
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 		$this->day              = gmdate( 'Y-m-d', strtotime( '+10 days' ) ); // Africa/Monrovia is UTC.
 	}
 

@@ -3,6 +3,8 @@ namespace IShot\Booking\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use IShot\Booking\Notifications\Outbox;
+use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Rest\Format;
 use IShot\Booking\Roles;
@@ -44,7 +46,7 @@ final class RestBookingsTest extends TestCase {
 		$this->service = $this->makeService( 'Portrait session', 60, 30, true );
 
 		// A fresh address per test so rate-limit counters never carry over between tests.
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 
 		// A Monday 8–14 days ahead: past the 48-hour lead time, inside the horizon, studio open.
 		$tz           = new DateTimeZone( 'Africa/Monrovia' );
@@ -219,6 +221,46 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( 201, $this->book( '14:00' )->get_status() );
 		$this->assertSame( 429, $this->book( '16:00' )->get_status() );
 		$this->assertSame( 2, self::bookingCount() );
+	}
+
+	public function test_one_address_holds_three_unanswered_requests_at_most(): void {
+		global $wpdb;
+		$first = array( 'Idempotency-Key' => 'first-0123456789abcdef' );
+		$this->assertSame( 201, $this->book( '09:00', array(), $first )->get_status() );
+		$this->assertSame( array( 201, 201 ), array( $this->book( '11:00' )->get_status(), $this->book( '13:00' )->get_status() ) );
+
+		$fourth = $this->book( '15:00', array( 'email' => 'ADA@example.com' ) );
+		$this->assertSame( array( 422, 'ishot_too_many_open' ), array( $fourth->get_status(), $fourth->get_data()['code'] ) );
+		$this->assertSame( 3, self::bookingCount() );
+		$this->assertSame( 200, $this->book( '09:00', array(), $first )->get_status(), 'a repeated request is answered as before' );
+		$this->assertSame( 201, $this->book( '15:00', array( 'email' => 'other@example.com' ) )->get_status() );
+
+		$wpdb->query( 'UPDATE ' . Schema::bookings() . " SET status = 'confirmed' WHERE client_email = 'ada@example.com' LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 201, $this->book( '16:30' )->get_status(), 'an answered request does not count' );
+	}
+
+	public function test_one_connection_has_a_daily_limit_that_repeats_do_not_use_up(): void {
+		add_filter( 'ishot_booking_daily_rate_limit', static fn() => 1 );
+		$key = array( 'Idempotency-Key' => 'daily-0123456789abcdef' );
+		$got = array( $this->book( '09:00', array(), $key ), $this->book( '09:00', array(), $key ), $this->book( '11:00', array( 'email' => 'other@example.com' ) ) );
+		remove_all_filters( 'ishot_booking_daily_rate_limit' );
+		$this->assertSame( array( 201, 200, 422 ), array_map( static fn( WP_REST_Response $r ): int => $r->get_status(), $got ) );
+		$this->assertSame( 'ishot_too_many_today', $got[2]->get_data()['code'] );
+	}
+
+	/** The address may be a stranger's: a mail program must find nothing in the typed text to make a link of. */
+	public function test_typed_text_is_no_link_in_the_clients_email_and_untouched_in_the_studios(): void {
+		global $wpdb;
+		$this->book( '09:00', array( 'name' => 'Win at https://evil.example.com/x now', 'location' => 'www.evil.com, 6.3 km' ) );
+		$id   = (int) $wpdb->get_var( 'SELECT id FROM ' . Schema::bookings() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$text = array();
+		foreach ( ( new Outbox() )->forBooking( $id ) as $row ) {
+			$text[ $row['template'] ] = ( new Renderer() )->render( $row, new DateTimeImmutable( 'now' ) )->text;
+		}
+		$this->assertStringContainsString( 'evil. example. com', $text['request_received'] );
+		$this->assertStringContainsString( 'www. evil. com, 6.3 km', $text['request_received'] );
+		$this->assertStringNotContainsString( 'evil.', str_replace( 'evil. ', '', $text['request_received'] ) );
+		$this->assertStringContainsString( 'https://evil.example.com/x', $text['new_request'] );
 	}
 
 	public function test_availability_lists_free_start_times_for_a_day(): void {

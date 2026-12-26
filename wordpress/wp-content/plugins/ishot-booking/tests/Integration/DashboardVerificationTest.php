@@ -108,7 +108,7 @@ final class DashboardVerificationTest extends TestCase {
 		$this->actAs( 'ishot_photographer' );
 		$this->assertSame( 'blocked', self::block( "{$day}T09:00", "{$day}T13:00" )['code'] );
 		$this->actAs( null );
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 
 		$availability = new WP_REST_Request( 'GET', '/ishot/v1/availability' );
 		$availability->set_query_params( array( 'service' => $service, 'date' => $day ) );

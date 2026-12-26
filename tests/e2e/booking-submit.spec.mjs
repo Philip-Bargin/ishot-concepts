@@ -13,8 +13,9 @@ import { expectReadable } from './readable.mjs';
 const MINE = 'booking-submit';
 const MAILPIT = 'http://localhost:8026/api/v1';
 const EMAIL = 'e2e-submit@client.test';
-/** Only bookings of the marked services AND of this file's client; then the services themselves. */
-const CLEAR = clearBookings(MINE, EMAIL);
+const OTHER = 'e2e-submit-2@client.test';
+/** Only bookings of the marked services AND of this file's clients; then the services themselves. */
+const CLEAR = clearBookings(MINE, EMAIL, OTHER);
 const bookings = (baseURL, service) => onDevSite(`global $wpdb; return $wpdb->get_results( $wpdb->prepare( 'SELECT id, start_utc, status FROM ' . \\IShot\\Booking\\Persistence\\Schema::bookings() . ' WHERE service_id = %d', ${service} ), ARRAY_A );`, baseURL);
 
 let made;
@@ -44,7 +45,7 @@ const when = (page) => page.locator('.fo-summary:not(.ish-book__aside) dt', { ha
 const done = (page) => page.locator('#done-title');
 
 /** To Confirm. With `replies` the API is mocked, and POST /bookings answers with them in turn (the last one stays). */
-async function toConfirm(page, { replies, service = 'E2E submit path', theme = 'light', pick = (days) => days.first() } = {}) {
+async function toConfirm(page, { replies, email = EMAIL, service = 'E2E submit path', theme = 'light', pick = (days) => days.first() } = {}) {
   const posts = [];
   await page.addInitScript((choice) => localStorage.setItem('ishot-theme', choice), theme);
   if (replies) {
@@ -74,7 +75,7 @@ async function toConfirm(page, { replies, service = 'E2E submit path', theme = '
   await expect(heading(page)).toHaveText('03 · Your details');
   await expect(heading(page)).toBeFocused();
   await page.getByLabel('Full name').fill('Ada Test');
-  await page.getByLabel('Email address').fill(EMAIL);
+  await page.getByLabel('Email address').fill(email);
   await page.locator('#b-consent').check();
   await next(page).click();
   await expect(heading(page)).toHaveText('04 · Confirm');
@@ -189,7 +190,8 @@ test('a lost answer: "Try again" shows the one booking there is', async ({ page,
 test('two visitors, one time: one gets it, the other an alternative', async ({ browser, baseURL }) => {
   const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
   const pages = await Promise.all(contexts.map((c) => c.newPage()));
-  for (const page of pages) await toConfirm(page, { service: 'E2E submit race', pick: (days) => days.last() });
+  // Two addresses: one address may have three requests waiting, and the tests above made two.
+  for (const [i, page] of pages.entries()) await toConfirm(page, { service: 'E2E submit race', email: [EMAIL, OTHER][i], pick: (days) => days.last() });
   await Promise.all(pages.map((page) => send(page).click()));
   await Promise.all(pages.map((page) => expect(done(page).or(problem(page)).and(page.locator(':visible'))).toBeVisible()));
   const loser = (await done(pages[0]).isVisible()) ? pages[1] : pages[0];
@@ -353,6 +355,21 @@ test('422: the server\'s message at the dates; it goes with a new choice', async
   await page.locator('.fo-slot', { hasText: '11:00' }).click();
   await expect(problem(page)).toBeHidden();
   await detailsKept(page);
+});
+
+test('too many requests waiting: the studio is named, and the time and the details stay', async ({ page }) => {
+  await toConfirm(page, { replies: [wpError(422, 'ishot_too_many_open', {}, 'You have several requests waiting for our answer already.')] });
+  await send(page).click();
+  await expect(problem(page)).toBeFocused();
+  await expect(problem(page)).toContainText('You have several requests waiting for our answer already.');
+  await expect(problem(page)).toContainText('Please contact the studio.');
+  await expect(when(page)).toBeVisible();
+  await expect(send(page)).toBeVisible();
+});
+
+test('the page cannot be put in a frame of another site', async ({ page }) => {
+  const headers = (await page.goto('/book/')).headers();
+  expect([headers['x-frame-options'], headers['content-security-policy']]).toEqual(['SAMEORIGIN', "frame-ancestors 'self'"]);
 });
 
 test('400: at its field; one that is no field is said at Confirm', async ({ page }) => {

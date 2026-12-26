@@ -127,7 +127,7 @@ final class MyBookingsBlockTest extends WP_UnitTestCase {
 
 	public function test_a_client_gets_the_times_of_their_own_booking_and_of_no_other(): void {
 		Settings::update( array( 'lead_time_hours' => 48, 'cancel_cutoff_hours' => 48, 'weekly_hours' => array_fill_keys( range( 1, 7 ), array( '09:00', '12:00' ) ) ) );
-		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8::%x', wp_rand( 1, 0xfffff ) );
+		$_SERVER['REMOTE_ADDR'] = sprintf( '2001:db8:%x:%x::1', wp_rand( 0, 0xffff ), wp_rand( 0, 0xffff ) );
 		$day    = gmdate( 'Y-m-d', strtotime( '+10 days' ) );
 		$mine   = $this->bookingAt( "{$day} 09:00:00", array( 'user' => $this->users['ishot_client'] ) );
 		$theirs = $this->bookingAt( "{$day} 11:00:00", array( 'user' => $this->users['ishot_manager'] ) );

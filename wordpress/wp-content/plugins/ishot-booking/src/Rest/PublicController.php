@@ -256,6 +256,11 @@ final class PublicController {
 			return self::unknownService();
 		}
 
+		$refusal = self::tooMany( $requests, sanitize_email( (string) $request['email'] ) );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
 		try {
 			$outcome = $requests->submit(
 				$service,
@@ -293,6 +298,18 @@ final class PublicController {
 				201
 			),
 		};
+	}
+
+	/**
+	 * A request holds a time for days and needs no proof of the address, so one visitor must not be able to fill the
+	 * calendar, or have the studio write to a stranger again and again. Asked only for a new request, never for a repeated one.
+	 */
+	private static function tooMany( BookingRequests $requests, string $email ): ?WP_Error {
+		if ( $requests->openRequests( $email, self::now() ) >= (int) apply_filters( 'ishot_booking_open_requests_limit', 3 ) ) {
+			return new WP_Error( 'ishot_too_many_open', __( 'You have several requests waiting for our answer already.', 'ishot-booking' ), array( 'status' => 422 ) );
+		}
+		$day = new RateLimiter( 'book_day', (int) apply_filters( 'ishot_booking_daily_rate_limit', 30 ), DAY_IN_SECONDS );
+		return $day->hit() ? null : new WP_Error( 'ishot_too_many_today', __( 'We cannot take more requests online from your connection today.', 'ishot-booking' ), array( 'status' => 422 ) );
 	}
 
 	/**
