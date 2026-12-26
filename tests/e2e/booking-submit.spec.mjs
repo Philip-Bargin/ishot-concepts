@@ -6,26 +6,15 @@
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-submit.spec.mjs --workers=1
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
-import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
+import { MARKER, clearBookings, onDevSite } from './dev-site.mjs';
+import { expectReadable } from './readable.mjs';
 
 const MINE = 'booking-submit';
 const MAILPIT = 'http://localhost:8026/api/v1';
 const EMAIL = 'e2e-submit@client.test';
-const SERVICES = `get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '${MARKER}', 'meta_value' => '${MINE}' ) )`;
 /** Only bookings of the marked services AND of this file's client; then the services themselves. */
-const CLEAR = `global $wpdb; $p = $wpdb->prefix . 'ishot_booking'; $gone = 0;
-  $tables = array( \\IShot\\Booking\\Persistence\\Schema::locks(), \\IShot\\Booking\\Persistence\\Schema::events(), \\IShot\\Booking\\Persistence\\Schema::notifications(), \\IShot\\Booking\\Persistence\\Schema::links() );
-  $bookings = \\IShot\\Booking\\Persistence\\Schema::bookings();
-  foreach ( ${SERVICES} as $service ) {
-    foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $bookings WHERE service_id = %d AND client_email = %s", $service, '${EMAIL}' ) ) as $id ) {
-      foreach ( $tables as $table ) { $wpdb->delete( $table, array( 'booking_id' => $id ) ); }
-      $gone += $wpdb->delete( $bookings, array( 'id' => $id ) );
-    }
-  }
-  foreach ( $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE '\\\\_transient\\\\_ishot\\\\_rl\\\\_book\\\\_%' OR option_name LIKE '\\\\_transient\\\\_ishot\\\\_rl\\\\_manage\\\\_%'" ) as $name ) { delete_transient( substr( $name, 11 ) ); }
-  ${clearMarked(MINE)}`;
+const CLEAR = clearBookings(MINE, EMAIL);
 const bookings = (baseURL, service) => onDevSite(`global $wpdb; return $wpdb->get_results( $wpdb->prepare( 'SELECT id, start_utc, status FROM ' . \\IShot\\Booking\\Persistence\\Schema::bookings() . ' WHERE service_id = %d', ${service} ), ARRAY_A );`, baseURL);
 
 let made;
@@ -451,11 +440,12 @@ for (const theme of ['light', 'dark']) {
       await expect('done' === name ? done(page) : problem(page)).toBeFocused();
       for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
         if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: `${process.env.ISHOT_EVIDENCE_DIR}/submit-${name}-${theme}-${width}.png` });
       }
+      await expectReadable(page, `${name}, ${theme}`);
       await context.close();
     }
   });

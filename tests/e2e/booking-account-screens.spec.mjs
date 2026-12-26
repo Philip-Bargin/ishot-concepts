@@ -3,9 +3,9 @@
 // the tests can run side by side, and beside the other booking specs.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-account-screens.spec.mjs --workers=3
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
 import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
+import { expectReadable } from './readable.mjs';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -351,11 +351,12 @@ for (const theme of ['light', 'dark']) {
       }
       for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
         if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: `${process.env.ISHOT_EVIDENCE_DIR}/account-${name}-${theme}-${width}.png` });
       }
+      await expectReadable(page, `${name}, ${theme}`);
       await page.context().close();
     });
   }

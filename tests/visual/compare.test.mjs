@@ -340,6 +340,17 @@ test('ROUTES: home carries only the testimonials rebase', () => {
   assert.match(home.exceptions.reason, /D33/);
 });
 
+test('ROUTES: the booking pages leave out only the inside of main, never the frame', () => {
+  for (const name of ['book', 'account', 'manage-booking']) {
+    const { skip, rebase, reason, geometry, ...rest } = ROUTES.find((r) => r.name === name).exceptions;
+    assert.deepEqual(rest, {});
+    assert.deepEqual(geometry, { 'container-edge': ['height'] });
+    assert.deepEqual(rebase, { landmark: 'main', contains: 'h1' });
+    assert.match(reason, /booking-states\.spec\.mjs/);
+    assert.deepEqual(skip.filter((part) => /^(main|skip-link|header|logo|footer)/.test(part)), []);
+  }
+});
+
 test('ROUTES: every route exception has a reason, known fields and a complete rebase', () => {
   const fields = ['skip', 'styles', 'geometry', 'reason', 'rebase'];
   for (const route of ROUTES) {

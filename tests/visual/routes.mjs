@@ -17,6 +17,18 @@ const [project, secondProject] = projects.map((p) => p.slug);
 const post = posts[0].slug;
 const bookingToken = sampleBookings.find((b) => b.status === 'confirmed').token; // mock token, see sampleContent.js
 
+/**
+ * Phase 3e Task 9: the booking pages. What is inside main depends on the visitor and on live availability, so
+ * booking-states.spec.mjs compares it, state by state, on the same data. Here the frame is compared, with everything
+ * below main moved by its height difference.
+ */
+const bookingPage = (...parts) => ({
+  rebase: { landmark: 'main', contains: 'h1' },
+  skip: ['section', 'heading', 'button', 'title-block', ...parts],
+  geometry: { 'container-edge': ['height'] }, // The prototype's notice stands in the title.
+  reason: 'The booking screens show live data and depend on the visitor: booking-states.spec.mjs compares the inside of main in 17 states, each difference with its reason (booking-states.mjs).',
+});
+
 export const ROUTES = [
   {
     name: 'home',
@@ -59,10 +71,14 @@ export const ROUTES = [
   // Q-8 (owner decision 2026-12-21): WordPress loads the map only on request, the prototype with the page. "Show map" is
   // pressed first, so the same state is compared with no exception; contact.spec.mjs covers the state before the press.
   { name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form', wpPress: '.ish-map__ask > a' },
-  { name: 'book', prototypePath: '/book', wpPath: '/book/', landmarks: 'book' },
-  { name: 'account', prototypePath: '/account', wpPath: '/account/', landmarks: 'page' },
+  { name: 'book', prototypePath: '/book', wpPath: '/book/', landmarks: 'book', exceptions: bookingPage('steps', 'step-options', 'step-option', 'step-nav', 'summary') },
+  { name: 'account', prototypePath: '/account', wpPath: '/account/', landmarks: 'page', exceptions: bookingPage('lead') },
   // Prototype route is /manage/<mock token>; the WordPress page is /manage-booking/ (token supplied by the plugin).
-  { name: 'manage-booking', prototypePath: `/manage/${bookingToken}`, wpPath: '/manage-booking/', landmarks: 'manage' },
+  {
+    name: 'manage-booking', prototypePath: `/manage/${bookingToken}`, wpPath: '/manage-booking/', landmarks: 'manage',
+    // Opened without a link, WordPress asks for one; the reference is a booking. Their title containers are not the same part.
+    exceptions: bookingPage('notice', 'container-edge'),
+  },
   // Unknown URL: the prototype's catch-all route renders the "Page not found" template.
   { name: '404', prototypePath: '/this-page-does-not-exist', wpPath: '/this-page-does-not-exist/', landmarks: 'page' },
   // The prototype has NO search page. For this state the prototype reference is its 404 (NotFound) route, the

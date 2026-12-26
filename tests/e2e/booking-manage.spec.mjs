@@ -4,9 +4,9 @@
 // on this local site: the caller's address, their key, is not known here. What a killed run has left is deleted too.
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-manage.spec.mjs --workers=1
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
 import { MARKER, clearMarked, onDevSite } from './dev-site.mjs';
+import { expectReadable } from './readable.mjs';
 
 /** The axe tests book nothing: with E2E_PART=-light or -dark they can run (-g "axe and overflow, light") beside the others. */
 const PART = process.env.E2E_PART ?? '';
@@ -475,11 +475,12 @@ for (const theme of ['light', 'dark']) {
       await act?.(page);
       for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
         if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: `${process.env.ISHOT_EVIDENCE_DIR}/manage-${name}-${theme}-${width}.png` });
       }
+      await expectReadable(page, `${name}, ${theme}`);
       await context.close();
     });
   }

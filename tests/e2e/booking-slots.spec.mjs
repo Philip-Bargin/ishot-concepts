@@ -6,8 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
 
 const SHARED = new URL('../../wordpress/wp-content/plugins/ishot-booking/blocks/shared/', import.meta.url);
 const VIEW = `
@@ -353,7 +352,7 @@ test('two pickers on one page do not touch each other', async ({ page }) => {
   await expect(other.locator('.ish-cal__head p')).toHaveText('January 2027');
   await expect(first.locator('.ish-cal__head p')).toHaveText('December 2026');
   expect(await page.evaluate(() => [...document.querySelectorAll('[id]')].map((e) => e.id).filter((id, i, all) => all.indexOf(id) !== i))).toEqual([]);
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
 });
 
@@ -432,7 +431,7 @@ for (const [state, [api, choose, text]] of Object.entries(STATES)) {
         const at = `${state}, ${theme}, ${width}`;
         await page.setViewportSize({ width: Number(width), height });
         if (choose && 'times ready' === state) await page.getByRole('button', { name: '09:00' }).click();
-        const { violations, passes } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations, passes } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), at).toEqual([]);
         expect(passes.some((p) => p.nodes.some((n) => n.html.includes('ish-cal'))), 'axe saw the picker').toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${at}: overflow`).toBeLessThanOrEqual(0);

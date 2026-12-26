@@ -4,11 +4,11 @@
 // prototypePath on the prototype), at rest and, for a component with an `action`, in that interactive state; an entry
 // with `motion: true` runs without reduced motion, as its capture does.
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { openState, contextOptions, THEMES, VIEWPORTS, waitForAnimations } from './capture.mjs';
 import { ACTIONS } from './components.mjs';
 import { ACTIVE_COMPONENTS, ACTIVE_ROUTES, BASE_URL, SCOPE, TARGET, componentTarget, pathFor } from './target.mjs';
-import { AXE_TAGS, componentRenderProblem, menuToggleOutcome } from './axe-config.mjs';
+import { componentRenderProblem, menuToggleOutcome } from './axe-config.mjs';
+import { axeOn } from './axe-page.mjs';
 
 const summarise = (violations) =>
   violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.length} node(s), e.g. ${v.nodes[0]?.target.join(' ')}`);
@@ -34,7 +34,7 @@ for (const component of COMPONENT_MODE ? ACTIVE_COMPONENTS : []) {
             expect(problem, 'component rendered').toBe('');
             if (state !== 'rest') await ACTIONS[state](page);
             await waitForAnimations(page);
-            const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+            const { violations } = await (await axeOn(page)).analyze();
             expect(summarise(violations), 'axe violations').toEqual([]);
           } finally {
             await context.close();
@@ -67,7 +67,7 @@ for (const route of COMPONENT_MODE ? [] : ACTIVE_ROUTES) {
             }
             // Staggered menu and reveal animations must have finished, or axe can sample a link mid-fade.
             await waitForAnimations(page);
-            const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+            const { violations } = await (await axeOn(page)).analyze();
             expect(summarise(violations), 'axe violations').toEqual([]);
           } finally {
             await context.close();

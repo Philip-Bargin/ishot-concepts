@@ -11,9 +11,9 @@
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
 import { onDevSite } from './dev-site.mjs';
+import { expectReadable } from './readable.mjs';
 
 const saveShot = (page, testInfo, name) =>
   page.screenshot({ path: process.env.ISHOT_EVIDENCE_DIR ? path.join(process.env.ISHOT_EVIDENCE_DIR, name) : testInfo.outputPath(name) });
@@ -349,11 +349,12 @@ for (const theme of ['light', 'dark']) {
       if ('form' !== name) await expect({ errors: summary(page), problem: problem(page), sent: sent(page) }[name]).toBeFocused();
       for (const [width, height] of [[1440, 900], [768, 1024], [375, 812], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${name} ${width}`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}: overflow`).toBeLessThanOrEqual(0);
         if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: path.join(process.env.ISHOT_EVIDENCE_DIR, `contact-${name}-${theme}-${width}.png`) });
       }
+      await expectReadable(page, `${name}, ${theme}`);
       await context.close();
     }
   });
@@ -379,7 +380,7 @@ for (const [name, viewport] of [['375', { width: 375, height: 667 }], ['1440', {
     expect(before.width / before.height, 'the prototype frame, 21:9').toBeCloseTo(21 / 9, 1);
     expect(await frame.evaluate((el) => el.scrollHeight <= el.clientHeight), 'nothing is cut off').toBe(true);
     await saveShot(page, testInfo, `contact-map-ask-${name}.png`);
-    const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('.ish-map').analyze();
+    const { violations } = await (await axeOn(page)).include('.ish-map').analyze();
     expect(violations.map((v) => v.id)).toEqual([]);
 
     await show.focus();

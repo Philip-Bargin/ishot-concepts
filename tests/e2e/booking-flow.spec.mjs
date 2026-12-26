@@ -4,9 +4,9 @@
 // Run with: npx playwright test --config playwright.e2e.config.mjs tests/e2e/booking-flow.spec.mjs --workers=1
 // The tests named "main path" are the ones to run in Firefox and WebKit too (E2E_BROWSER, --grep "main path").
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { AXE_TAGS } from '../visual/axe-config.mjs';
+import { axeOn } from '../visual/axe-page.mjs';
 import { DEV_SITE, MARKER, clearMarked, onDevSite } from './dev-site.mjs';
+import { expectReadable } from './readable.mjs';
 
 const MINE = 'booking-flow';
 const LONG = 'E2E corporate and executive headshots, team portraits and event coverage';
@@ -671,13 +671,14 @@ for (const [name, [query, lead]] of Object.entries(SCREENS)) {
       for (const [width, height] of [[320, 640], [375, 812], [768, 1024], [1440, 900]]) {
         const at = `${name}, ${theme}, ${width}`;
         await page.setViewportSize({ width, height });
-        const { violations, passes } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const { violations, passes } = await (await axeOn(page)).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), at).toEqual([]);
         expect(passes.some((p) => p.nodes.some((n) => n.html.includes('ish-step-title'))), 'axe saw the flow').toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${at}: overflow`).toBeLessThanOrEqual(0);
         for (const summary of await page.locator('.fo-summary:visible').all()) expect(await summary.evaluate((el) => el.scrollWidth - el.clientWidth), `${at}: summary`).toBeLessThanOrEqual(0);
         if (process.env.ISHOT_EVIDENCE_DIR) await page.screenshot({ fullPage: true, path: `${process.env.ISHOT_EVIDENCE_DIR}/flow-${name.replace(/\W+/g, '-')}-${theme}-${width}.png` });
       }
+      await expectReadable(page, `${name}, ${theme}`);
       await context.close();
     }
   });
