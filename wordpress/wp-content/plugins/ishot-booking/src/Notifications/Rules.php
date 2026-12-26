@@ -32,6 +32,9 @@ final class Rules {
 		'thank_you'           => self::CLIENT,
 	);
 
+	/** Emails to the client that can be sent before the studio has answered the request; with a calendar file it has. */
+	public const UNANSWERED = array( 'request_received', 'rescheduled', 'cancelled', 'hold_expired' );
+
 	/**
 	 * @param array<string, mixed> $payload    The audit event's payload (e.g. ['by' => 'client']).
 	 * @param bool                 $by_staff   Whether a staff user made the change.

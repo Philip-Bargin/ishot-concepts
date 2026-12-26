@@ -16,7 +16,7 @@ const EMAIL = `e2e-manage${PART}@client.test`;
 const SERVICES = `get_posts( array( 'post_type' => 'ishot_service', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '${MARKER}', 'meta_value' => '${MINE}' ) )`;
 const LIMITS = `global $wpdb; foreach ( $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name REGEXP '^_transient_ishot_rl_(book|manage|read)_'" ) as $name ) { delete_transient( substr( $name, 11 ) ); }`;
 /** Only bookings of the marked services AND of this file's client; then the services themselves. */
-const CLEAR = `${LIMITS} $gone = 0;
+const BOOKINGS = `${LIMITS} $gone = 0;
   $tables = array( \\IShot\\Booking\\Persistence\\Schema::locks(), \\IShot\\Booking\\Persistence\\Schema::events(), \\IShot\\Booking\\Persistence\\Schema::notifications(), \\IShot\\Booking\\Persistence\\Schema::links() );
   $bookings = \\IShot\\Booking\\Persistence\\Schema::bookings();
   foreach ( ${SERVICES} as $service ) {
@@ -24,7 +24,8 @@ const CLEAR = `${LIMITS} $gone = 0;
       foreach ( $tables as $table ) { $wpdb->delete( $table, array( 'booking_id' => $id ) ); }
       $gone += $wpdb->delete( $bookings, array( 'id' => $id ) );
     }
-  }
+  }`;
+const CLEAR = `${BOOKINGS}
   ${clearMarked(MINE)}`;
 const clearMail = () => fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:"${EMAIL}"`)}`, { method: 'DELETE' }).catch(() => {});
 
@@ -35,7 +36,8 @@ test.beforeAll(async ({ baseURL }) => {
     $service = static fn( $title ) => wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => $title, 'menu_order' => 900, 'meta_input' => array( 'bookable' => '1', 'duration_min' => 90, '${MARKER}' => '${MINE}' ) ) );
     return array( 'path' => $service( 'E2E manage path' ), 'gone' => $service( 'E2E manage withdrawn' ) );`, baseURL);
 });
-test.beforeEach(({ baseURL }) => onDevSite(`${LIMITS} return true;`, baseURL));
+/** One address may have three requests waiting, so each test starts without those of the others. */
+test.beforeEach(({ baseURL }) => onDevSite(`${BOOKINGS} return true;`, baseURL));
 test.afterAll(async ({ baseURL }) => {
   onDevSite(`${CLEAR} return $gone;`, baseURL);
   await clearMail();

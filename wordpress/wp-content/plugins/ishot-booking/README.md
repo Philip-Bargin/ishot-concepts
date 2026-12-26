@@ -81,7 +81,8 @@ The two availability routes share one limit: 120 requests per 10 minutes per add
 - **409** `ishot_slot_taken`: `data.alternatives` lists up to 3 of the nearest free starts.
 - **422** `ishot_too_soon | too_far | misaligned | outside_hours | unknown_service`
 - **429**: rate limited. The default is 10 requests per 10 minutes per address; change it with the `ishot_booking_rate_limit` filter. An IPv6 /64 network counts as one address, here and in every limit.
-- **422** `ishot_too_many_open`: this email address has 3 unanswered requests that hold a time (filter `ishot_booking_open_requests_limit`). **422** `ishot_too_many_today`: 30 new requests from this address within a day (filter `ishot_booking_daily_rate_limit`). Repeated requests with a known key count for neither. In emails to the client, the typed name and location cannot turn into a link.
+- **422** `ishot_too_many_open`: this email address has 3 requests that the studio has not answered, or that were cancelled within the last day (filter `ishot_booking_open_requests_limit`). **422** `ishot_too_many_today`: 30 bookings made from this address, or by this signed-in client, within a day (filter `ishot_booking_daily_rate_limit`). Repeated requests with a known key count for neither.
+- Until the studio has answered, emails to the client leave out what was typed: "Hi there" instead of the name, and no location. The address may be a stranger's.
 - **503** `ishot_unconfirmed`: an earlier request with this Idempotency-Key has saved a booking, or may have, and it cannot be read right now. It never means that nothing changed. Send the same request again with the same key; `Retry-After: 2`, as for `ishot_busy`.
 - **503** `ishot_busy`: every retry lost a database deadlock while the time was still free. Nothing was stored; send the same request again (with the same Idempotency-Key).
   The response carries `Retry-After: 2` (also `data.retry_after`) and never the database's own error text.
@@ -179,6 +180,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
 - **Errors:**
   - unknown tokens: **404**, never 403
   - after the cut-off: **422** `ishot_past_cutoff`
+  - a request the studio has not answered, moved 3 times already: **422** `ishot_too_many_changes` (filter `ishot_booking_request_moves_limit`); it can still be cancelled
   - a cancel or reschedule whose every retry lost a database deadlock or lock wait (for a reschedule, while the new time was free): **503** `ishot_busy` with `Retry-After: 2` (nothing changed; try again)
   - a cancel or reschedule that **was saved**, but could not be read back: **503** `ishot_unconfirmed` with `Retry-After: 2`. Load the booking again to see it; never 404, which is only for a booking that was not found before the change
   - cancelled or finished bookings: **422** `ishot_not_changeable`

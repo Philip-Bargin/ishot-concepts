@@ -369,9 +369,13 @@ final class BookingRepository {
 		);
 	}
 
-	/** Requests from this address that still hold a time and that the studio has not answered. */
-	public function countOpenRequests( string $email, string $now_utc ): int {
-		return (int) $this->db->get_var( $this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE client_email = %s AND status = %s AND hold_expires_at > %s', $email, BookingStatus::Requested->value, $now_utc ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	/**
+	 * Requests from this address that hold a time and that the studio has not answered, and those of the last day that were
+	 * cancelled: cancelling must not make room for the next one at once.
+	 */
+	public function countOpenRequests( string $email, DateTimeImmutable $now ): int {
+		$now = $now->setTimezone( new DateTimeZone( 'UTC' ) );
+		return (int) $this->db->get_var( $this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE client_email = %s AND ( ( status = %s AND hold_expires_at > %s ) OR ( status = %s AND created_at > %s ) )', $email, BookingStatus::Requested->value, $now->format( self::DATETIME ), BookingStatus::Cancelled->value, $now->modify( '-1 day' )->format( self::DATETIME ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/** @return string[] Statuses that hold a slot. */

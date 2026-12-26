@@ -84,9 +84,9 @@ final class BookingRequests {
 		return null === $saved ? null : RequestOutcome::replayed( $saved->id );
 	}
 
-	/** Unanswered requests from this address that hold a time at $now. */
+	/** See BookingRepository::countOpenRequests(). */
 	public function openRequests( string $email, DateTimeImmutable $now ): int {
-		return $this->repo->countOpenRequests( $email, $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ) );
+		return $this->repo->countOpenRequests( $email, $now );
 	}
 
 	/**

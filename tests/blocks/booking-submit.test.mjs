@@ -135,6 +135,7 @@ test('a refusal no other time can change names the studio, and keeps the time', 
   for (const kind of ['signin', 'forbidden']) {
     assert.deepEqual((await run([flow(), answer(kind)])).result, { kind: 'closed', step: CONFIRM });
     assert.equal((await run([flow(), UNKNOWN], [flow(), answer(kind)])).result.kind, 'unknown', 'the first one may have been saved');
+    assert.equal((await run([flow(), UNKNOWN], [flow({ time: '11:00' }), answer(kind)])).result.kind, 'closed', 'this other one was not');
   }
 });
 

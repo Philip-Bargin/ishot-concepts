@@ -88,8 +88,8 @@ function read( { kind, data, code, message, fields, alternatives, retryAfter }, 
 			return { kind, step: CONFIRM };
 		case 'signin':
 		case 'forbidden':
-			// WordPress refused this one before the plugin saw it; an earlier one may have been saved.
-			return unsure || own ? unknown : { kind: 'closed', step: CONFIRM };
+			// WordPress refused this one before the plugin saw it, but the same request may have been saved before.
+			return unsure ? unknown : { kind: 'closed', step: CONFIRM };
 		default:
 			return unknown;
 	}

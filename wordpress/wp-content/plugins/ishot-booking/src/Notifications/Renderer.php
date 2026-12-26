@@ -33,8 +33,11 @@ final class Renderer {
 		$tpl      = Templates::get( $template );
 		$snap     = json_decode( (string) $row['snapshot'], true );
 		$client   = Rules::CLIENT === $row['recipient'];
-		$values   = $this->values( $snap, $client );
-		$fill     = static fn( string $text ) => strtr( $text, $values );
+		$method   = $row['calendar_method'] ?? null;
+		// Until the studio has answered, the address may be a stranger's: nothing the visitor typed is sent there.
+		$known  = ! $client || null !== $method || ! in_array( $template, Rules::UNANSWERED, true );
+		$values = $this->values( $snap, $client, $known );
+		$fill   = static fn( string $text ) => strtr( $text, $values );
 
 		$link_hash = null;
 		$button    = null;
@@ -46,10 +49,9 @@ final class Renderer {
 			$button = array( __( 'Open the booking', 'ishot-booking' ), View::detailUrl( (int) $snap['id'] ) );
 		}
 
-		$method      = $row['calendar_method'] ?? null;
 		$paragraphs  = array( $fill( $tpl['intro'] ) );
 		$paragraphs  = array_merge( $paragraphs, $this->extraParagraphs( $template, $snap, $values, $method ) );
-		$details     = $this->details( $snap, $values, $client );
+		$details     = $this->details( $snap, $values, $client, $known );
 		$attachments = array();
 		$secondary   = null;
 		if ( null !== $method ) {
@@ -75,7 +77,7 @@ final class Renderer {
 	}
 
 	/** @return array<string, string> placeholder => value (raw; escaped where printed) */
-	private function values( array $snap, bool $client ): array {
+	private function values( array $snap, bool $client, bool $known ): array {
 		$utc      = new DateTimeZone( 'UTC' );
 		$at       = static fn( ?string $v ) => null === $v || '' === $v ? null : ( new DateTimeImmutable( $v, $utc ) )->getTimestamp();
 		$date     = static fn( ?int $ts ) => null === $ts ? '' : wp_date( 'l j F Y', $ts );
@@ -84,7 +86,7 @@ final class Renderer {
 		$previous = $at( $snap['previous_start_utc'] ?? null );
 		$hold     = $at( $snap['hold_expires_at'] ?? null );
 		return array(
-			'{client_name}'    => $client ? self::withoutLinks( (string) $snap['client_name'] ) : self::oneLine( (string) $snap['client_name'] ),
+			'{client_name}'    => $known ? self::oneLine( (string) $snap['client_name'] ) : __( 'there', 'ishot-booking' ),
 			'{service}'        => '' !== $snap['service_title'] ? (string) $snap['service_title'] : __( 'session', 'ishot-booking' ),
 			'{date}'           => $date( $start ),
 			'{time}'           => $time( $start ),
@@ -94,14 +96,6 @@ final class Renderer {
 			'{hold_expires}'   => null === $hold ? '' : $date( $hold ) . ' ' . $time( $hold ),
 			'{studio_name}'    => Settings::studioName(),
 		);
-	}
-
-	/**
-	 * Typed text for an email to the client. The address may be a stranger's, so nothing typed may turn into a link there:
-	 * mail programs make one of "example.com" too.
-	 */
-	private static function withoutLinks( string $value ): string {
-		return self::oneLine( (string) preg_replace( '/\.(?=[^\s\d.])/', '. ', str_replace( '/', ' ', $value ) ) );
 	}
 
 	private static function oneLine( string $value ): string {
@@ -143,14 +137,14 @@ final class Renderer {
 	}
 
 	/** @return array<int, array{0: string, 1: string}> label/value rows */
-	private function details( array $snap, array $values, bool $client ): array {
+	private function details( array $snap, array $values, bool $client, bool $known ): array {
 		$rows = array(
 			array( __( 'Service', 'ishot-booking' ), $values['{service}'] ),
 			array( __( 'Date', 'ishot-booking' ), $values['{date}'] ),
 			array( __( 'Time', 'ishot-booking' ), $values['{time}'] ),
 		);
-		if ( '' !== $snap['location'] ) {
-			$rows[] = array( __( 'Location', 'ishot-booking' ), $client ? self::withoutLinks( (string) $snap['location'] ) : self::oneLine( (string) $snap['location'] ) );
+		if ( $known && '' !== $snap['location'] ) {
+			$rows[] = array( __( 'Location', 'ishot-booking' ), self::oneLine( (string) $snap['location'] ) );
 		}
 		if ( $client ? self::hasAmount( $snap ) : '' !== $values['{deposit_amount}'] ) {
 			$state = match ( $snap['deposit_status'] ) {

@@ -281,6 +281,9 @@ final class PublicController {
 			return UnconfirmedError::create();
 		}
 
+		if ( RequestOutcome::CREATED === $outcome->kind ) {
+			self::daily()->hit( self::caller() );
+		}
 		return match ( $outcome->kind ) {
 			RequestOutcome::REJECTED => new WP_Error( 'ishot_' . $outcome->violation->value, $outcome->violation->message(), array( 'status' => 422 ) ),
 			RequestOutcome::CONFLICT => new WP_Error(
@@ -306,10 +309,18 @@ final class PublicController {
 	 */
 	private static function tooMany( BookingRequests $requests, string $email ): ?WP_Error {
 		if ( $requests->openRequests( $email, self::now() ) >= (int) apply_filters( 'ishot_booking_open_requests_limit', 3 ) ) {
-			return new WP_Error( 'ishot_too_many_open', __( 'You have several requests waiting for our answer already.', 'ishot-booking' ), array( 'status' => 422 ) );
+			return new WP_Error( 'ishot_too_many_open', __( 'We cannot take another request online for this email address right now.', 'ishot-booking' ), array( 'status' => 422 ) );
 		}
-		$day = new RateLimiter( 'book_day', (int) apply_filters( 'ishot_booking_daily_rate_limit', 30 ), DAY_IN_SECONDS );
-		return $day->hit() ? null : new WP_Error( 'ishot_too_many_today', __( 'We cannot take more requests online from your connection today.', 'ishot-booking' ), array( 'status' => 422 ) );
+		return self::daily()->allows( self::caller() ) ? null : new WP_Error( 'ishot_too_many_today', __( 'We cannot take more requests online from your connection today.', 'ishot-booking' ), array( 'status' => 422 ) );
+	}
+
+	/** Counts the bookings that were made, not the attempts: many people can share one address. */
+	private static function daily(): RateLimiter {
+		return new RateLimiter( 'book_day', (int) apply_filters( 'ishot_booking_daily_rate_limit', 30 ), DAY_IN_SECONDS );
+	}
+
+	private static function caller(): ?string {
+		return is_user_logged_in() ? 'user:' . get_current_user_id() : null;
 	}
 
 	/**

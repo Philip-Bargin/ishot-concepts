@@ -207,6 +207,10 @@ const { state } = store( 'ishot/booking-flow', {
 		get clash() {
 			return state.problem.kind.startsWith( 'conflict' );
 		},
+		/** Only the studio can help: its contact details are shown. */
+		get closed() {
+			return 'closed' === state.problem.kind;
+		},
 		get alternative() {
 			const { start } = getContext();
 			return `${ dateShort( start ) }, ${ clock( start ) }`;

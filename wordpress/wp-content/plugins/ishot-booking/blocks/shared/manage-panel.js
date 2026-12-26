@@ -16,7 +16,7 @@ import { attachSlotPicker } from './slot-picker.js';
 /** The statuses in which the studio holds the time for the client. */
 const HELD = [ 'requested', 'pending_deposit', 'confirmed' ];
 /** The refusals that are about the booking, not about the new time. */
-const CLOSED = [ 'ishot_not_changeable', 'ishot_past_cutoff' ];
+const CLOSED = [ 'ishot_not_changeable', 'ishot_past_cutoff', 'ishot_too_many_changes' ];
 const LIMITED_WAIT = 30;
 const BUSY_WAIT = 2;
 /** A proxy may name any time; the server itself says 2. */

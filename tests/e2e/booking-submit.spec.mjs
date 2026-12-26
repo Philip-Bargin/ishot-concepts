@@ -363,6 +363,7 @@ test('too many requests waiting: the studio is named, and the time and the detai
   await expect(problem(page)).toBeFocused();
   await expect(problem(page)).toContainText('You have several requests waiting for our answer already.');
   await expect(problem(page)).toContainText('Please contact the studio.');
+  await expect(problem(page).getByRole('link').first()).toBeVisible();
   await expect(when(page)).toBeVisible();
   await expect(send(page)).toBeVisible();
 });

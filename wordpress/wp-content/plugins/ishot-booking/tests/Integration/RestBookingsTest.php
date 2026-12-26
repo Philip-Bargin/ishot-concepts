@@ -239,27 +239,39 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( 201, $this->book( '16:30' )->get_status(), 'an answered request does not count' );
 	}
 
-	public function test_one_connection_has_a_daily_limit_that_repeats_do_not_use_up(): void {
+	public function test_cancelling_does_not_make_room_for_another_request_at_once(): void {
+		global $wpdb;
+		foreach ( array( '09:00', '11:00', '13:00' ) as $time ) {
+			$this->book( $time );
+		}
+		$wpdb->query( 'UPDATE ' . Schema::bookings() . " SET status = 'cancelled'" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 422, $this->book( '15:00' )->get_status() );
+		$wpdb->query( 'UPDATE ' . Schema::bookings() . " SET created_at = '2020-01-01 00:00:00'" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 201, $this->book( '15:00' )->get_status() );
+	}
+
+	public function test_one_connection_has_a_daily_limit_that_repeats_and_refusals_do_not_use_up(): void {
 		add_filter( 'ishot_booking_daily_rate_limit', static fn() => 1 );
 		$key = array( 'Idempotency-Key' => 'daily-0123456789abcdef' );
+		$this->assertSame( 422, $this->book( '20:00' )->get_status(), 'outside the opening hours' );
 		$got = array( $this->book( '09:00', array(), $key ), $this->book( '09:00', array(), $key ), $this->book( '11:00', array( 'email' => 'other@example.com' ) ) );
 		remove_all_filters( 'ishot_booking_daily_rate_limit' );
 		$this->assertSame( array( 201, 200, 422 ), array_map( static fn( WP_REST_Response $r ): int => $r->get_status(), $got ) );
 		$this->assertSame( 'ishot_too_many_today', $got[2]->get_data()['code'] );
 	}
 
-	/** The address may be a stranger's: a mail program must find nothing in the typed text to make a link of. */
-	public function test_typed_text_is_no_link_in_the_clients_email_and_untouched_in_the_studios(): void {
+	/** The address may be a stranger's. */
+	public function test_the_first_email_has_nothing_the_visitor_typed_and_the_studios_has_it(): void {
 		global $wpdb;
-		$this->book( '09:00', array( 'name' => 'Win at https://evil.example.com/x now', 'location' => 'www.evil.com, 6.3 km' ) );
+		$this->book( '09:00', array( 'name' => 'Win at https://evil.example.com/x or evil&#46;example', 'location' => 'www.evil.com, 6.3 km' ) );
 		$id   = (int) $wpdb->get_var( 'SELECT id FROM ' . Schema::bookings() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		$text = array();
 		foreach ( ( new Outbox() )->forBooking( $id ) as $row ) {
-			$text[ $row['template'] ] = ( new Renderer() )->render( $row, new DateTimeImmutable( 'now' ) )->text;
+			$mail                     = ( new Renderer() )->render( $row, new DateTimeImmutable( 'now' ) );
+			$text[ $row['template'] ] = $mail->subject . $mail->text . $mail->html;
 		}
-		$this->assertStringContainsString( 'evil. example. com', $text['request_received'] );
-		$this->assertStringContainsString( 'www. evil. com, 6.3 km', $text['request_received'] );
-		$this->assertStringNotContainsString( 'evil.', str_replace( 'evil. ', '', $text['request_received'] ) );
+		$this->assertStringContainsString( 'Hi there, thank you', $text['request_received'] );
+		$this->assertStringNotContainsString( 'evil', $text['request_received'] );
 		$this->assertStringContainsString( 'https://evil.example.com/x', $text['new_request'] );
 	}
 

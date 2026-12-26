@@ -7,6 +7,7 @@ use IShot\Booking\Accounts\ClientAccounts;
 use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Outbox;
+use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Privacy\Anonymiser;
 use IShot\Booking\Settings;
@@ -197,6 +198,32 @@ final class MyBookingChangeTest extends TestCase {
 		$over = array_values( array_filter( $free, static fn( string $time ): bool => $time > '09:00' && $time < '11:00' ) );
 		$this->assertNotSame( array(), $over, 'the picker offers a time that overlaps the present one' );
 		$this->assertNotSame( array(), array_intersect( $over, $near ), 'and so do the nearest times' );
+	}
+
+	/** Each move emails an address that nobody has confirmed. @dataProvider routes */
+	public function test_an_unanswered_request_moves_three_times_and_can_still_be_cancelled( string $route ): void {
+		$id   = $this->mine( '10:00', array( 'token' => self::TOKEN ) );
+		$move = fn( string $time ): WP_REST_Response => $this->change( $route, $id, array( 'action' => 'reschedule', 'start' => "{$this->monday}T{$time}" ) );
+		foreach ( array( '11:00', '12:00', '13:00' ) as $time ) {
+			$this->assertSame( 200, $move( $time )->get_status() );
+		}
+		$before = $this->state( $id );
+		$this->assertSame( array( 422, 'ishot_too_many_changes' ), self::answer( $move( '14:00' ) ) );
+		$this->assertSame( $before, $this->state( $id ) );
+		$sent = array_filter( ( new Outbox() )->forBooking( $id ), static fn( array $row ): bool => 'rescheduled' === $row['template'] );
+		$this->assertCount( 3, $sent );
+		$mail = ( new Renderer() )->render( reset( $sent ), new DateTimeImmutable( 'now' ) );
+		$this->assertStringContainsString( 'Hi there,', $mail->text );
+
+		$this->assertSame( 200, $this->change( $route, $id, array( 'action' => 'cancel' ) )->get_status() );
+	}
+
+	/** @dataProvider routes */
+	public function test_a_confirmed_booking_can_be_moved_more_often( string $route ): void {
+		$id = $this->mine( '10:00', array( 'token' => self::TOKEN, 'status' => BookingStatus::Confirmed ) );
+		foreach ( array( '11:00', '12:00', '13:00', '14:00' ) as $time ) {
+			$this->assertSame( 200, $this->change( $route, $id, array( 'action' => 'reschedule', 'start' => "{$this->monday}T{$time}" ) )->get_status() );
+		}
 	}
 
 	/** @dataProvider routes */

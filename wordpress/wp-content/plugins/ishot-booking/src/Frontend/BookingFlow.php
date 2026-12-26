@@ -202,6 +202,7 @@ final class BookingFlow {
 				'retry'        => false,
 			),
 			'clash'         => false,
+			'closed'        => false,
 			'alternative'   => '',
 			'booking'       => null,
 			'done'          => false,
@@ -295,7 +296,8 @@ final class BookingFlow {
 			. '<div class="ish-actions" data-wp-bind--hidden="!state.clash">'
 			. '<template data-wp-each--start="state.problem.alternatives" data-wp-each-key="context.start"><button type="button" class="fo-btn fo-btn--outline fo-btn--sm" data-wp-text="state.alternative" data-wp-on--click="actions.takeAlternative"></button></template>'
 			. '<button type="button" class="fo-btn fo-btn--text" data-wp-on--click="actions.pickDate">' . esc_html__( 'Pick another date', 'ishot-booking' ) . '</button></div>'
-			. '<div class="ish-actions" data-wp-bind--hidden="!state.problem.retry">' . self::send( 'fo-btn--outline fo-btn--sm', __( 'Try again', 'ishot-booking' ) ) . '</div></div>',
+			. '<div class="ish-actions" data-wp-bind--hidden="!state.problem.retry">' . self::send( 'fo-btn--outline fo-btn--sm', __( 'Try again', 'ishot-booking' ) ) . '</div>'
+			. '<div data-wp-bind--hidden="!state.closed">' . FormMarkup::studioLinks() . '</div></div>',
 			'b-problem'
 		) . '</div>';
 	}

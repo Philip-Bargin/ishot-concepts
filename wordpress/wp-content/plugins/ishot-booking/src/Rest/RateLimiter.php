@@ -33,6 +33,17 @@ final class RateLimiter {
 		return new WP_Error( 'ishot_rate_limited', __( 'Too many requests. Please wait a few minutes and try again.', 'ishot-booking' ), array( 'status' => 429 ) );
 	}
 
+	/** Whether hit() would say yes now. Counts nothing. */
+	public function allows( ?string $caller = null ): bool {
+		$window = get_transient( $this->key( $caller ) );
+		return ! is_array( $window ) || time() >= $window['ends'] || $window['count'] < $this->limit;
+	}
+
+	private function key( ?string $caller ): string {
+		$caller ??= self::network( (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
+		return 'ishot_rl_' . $this->bucket . '_' . md5( $caller );
+	}
+
 	/**
 	 * Counts this request; false once the caller has used up their allowance for the window.
 	 *
@@ -40,9 +51,8 @@ final class RateLimiter {
 	 * @param int|null    $now    Unix time; null for the clock.
 	 */
 	public function hit( ?string $caller = null, ?int $now = null ): bool {
-		$now    ??= time();
-		$caller ??= self::network( (string) apply_filters( 'ishot_booking_client_ip', $_SERVER['REMOTE_ADDR'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- hashed, never output.
-		$key      = 'ishot_rl_' . $this->bucket . '_' . md5( $caller );
+		$now ??= time();
+		$key   = $this->key( $caller );
 
 		// The end is stored with the count: every save sets a new expiry, and that must not move it.
 		$window = get_transient( $key );

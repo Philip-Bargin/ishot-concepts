@@ -299,14 +299,14 @@ final class NotificationDeliveryTest extends WP_UnitTestCase {
 		Settings::update(
 			array(
 				'templates' => array(
-					'request_received' => array(
+					'confirmed' => array(
 						'subject' => 'Thanks {client_name}!',
 						'intro'   => 'We got your {service} request for {date}.',
 					),
 				),
 			)
 		);
-		$this->bookingAt( '2037-12-14 10:00:00', array( 'name' => "Ada\r\nBcc: evil@example.com" ) );
+		$this->bookingAt( '2037-12-14 10:00:00', array( 'name' => "Ada\r\nBcc: evil@example.com", 'status' => BookingStatus::Confirmed ) );
 		( new Dispatcher() )->sendDue( self::now() );
 
 		$client = $this->message( 'ada@example.com' );
