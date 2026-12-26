@@ -14,6 +14,8 @@ Write **Pass**, or **Fail** with a note of what happened. Turn Night on for at l
 | In an open photo: dragging from the photo onto its caption, and a short drag, do not close it by mistake | | | | |
 | Contact: "Show map" loads the map; it can be moved and zoomed | | | | |
 | Contact: phone, email and WhatsApp links open the right app | | | | |
+| Book: all four steps work; the bar with Back and Continue does not cover the field while the on-screen keyboard is open | | | | |
+| Manage booking and My bookings: reschedule and cancel work; nothing is cut off | | | | |
 | Text is readable at the largest text size; nothing is cut off | | | | |
 
 Also open two project pages in desktop **Firefox** and scroll through them: they should load normally (the test tool, not the page, crashed there).
@@ -27,7 +29,11 @@ Also open two project pages in desktop **Firefox** and scroll through them: they
 | Home slides: the pause button is named; slide changes are not announced | | | |
 | Photo viewer: photo name and position are read; arrows work; closing returns to the photo | | | |
 | Photo viewer: after a mouse click, Tab and Shift+Tab show where the focus is | | | |
-| Contact form: every field has a name; the "not switched on" message is read | | | |
+| Contact form: every field has a name; errors are read and lead to their field; "Message sent." is read | | | |
+| Book: each step's heading is read; the calendar works with the arrow keys; chosen date and time are read | | | |
+| Book: errors are read and lead to their field; "Request received" is read | | | |
+| Manage booking and My bookings: status is read; reschedule and cancel can be done and their result is read | | | |
+| My bookings: after "Load more" the reading goes on at the first new booking | | | |
 | Map: after "Show map", the map's name is read | | | |
 | Headings and page areas make sense when listed | | | |
 

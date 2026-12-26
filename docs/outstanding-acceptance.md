@@ -96,8 +96,8 @@ From Task 2.1c and its reviews. None of these invents business content.
 | # | Item | Now | Closed when | Status |
 |---|---|---|---|---|
 | S4-1 | Independent technical and code-quality review of Stage 4 | Reviewed by its author only | A reviewer who did not write it has reviewed `da6c355..0bab11a` (map, newsletter, menu focus, theme files) and Critical and Important findings are fixed | Open |
-| S4-2 | Classify every Firefox and WebKit failure | First classification below. Four rows lack proof | Each row has a trace, a minimal page or a real-device result | Open |
-| S4-3 | Fix genuine cross-browser defects | One known: S4-2, row 8 | Fixed, with a test that fails before and passes after in that engine | Open |
+| S4-2 | Classify every Firefox and WebKit failure | Classified below, updated 2026-12-26. Rows 5, 9 and 10 lack proof; row 12 to be watched | Each row has a trace, a minimal page or a real-device result | Open |
+| S4-3 | Fix genuine cross-browser defects | Two known: S4-2, rows 8 and 11 | Fixed, with a test that fails before and passes after in that engine | Open |
 | S4-4 | Lighthouse performance 90+ | 56 to 78 on the development computer | Measured on representative staging hosting: median of 5 mobile runs for Home, Portfolio, Article and, after 3e, Book | Open, needs staging |
 | S4-5 | SEO 95+ | 92, no meta descriptions | See the SEO decision below | Open, needs staging |
 | S4-6 | Real devices, screen readers, keyboard, system reduced motion | Not done | `docs/accessibility-signoff.md` filled in, repeated after 3e | Open, needs people |
@@ -119,8 +119,9 @@ From Task 2.1c and its reviews. None of these invents business content.
 | 7 | Gallery, moving backwards | WebKit | Test timing, explained | Measured before the smooth scroll began; after it, no photo was covered. Make the test wait for the scroll |
 | 8 | Swipe after a short mouse drag | Firefox | **Site defect, minor** | The short drag selects the caption and the next swipe is ignored. Fix: prevent selection in the photo viewer |
 | 9 | Drag onto the caption | WebKit | **Not proven** | The drag worked, but the test's last steps never ran |
-| 10 | Two project page tests | Firefox | **Not proven** | The test tool crashed at each element search, while loading, scrolling and tabbing worked. Needs a trace, a newer Firefox build and a real Firefox |
-| 11 | Editing the Home slides | WebKit | **Not proven** | Ran out of time and was not looked into |
+| 10 | Two project page tests | Firefox | **Not proven** | The test tool crashed at each element search, while loading, scrolling and tabbing worked. Phase 3e found one cause of such crashes on a page without site code (`docs/phase-3e-evidence/firefox-axe-crash.mjs`); that it is the cause here too is not shown. Needs a real Firefox |
+| 11 | Editing the Home slides | WebKit | **Site defect, minor, staff only** | In the editor, the tall title letters take the clicks meant for "Eyebrow" above them; measured 2026-12-26, same layout as Chromium. Fix: put the eyebrow above the title in the editor's styles |
+| 12 | Journal archive editor, gallery filter | Firefox | Seen once | The journal archive editor test and the gallery filter test failed once and passed alone. Watch them |
 
 ### SEO decision (owner, 2026-12-24)
 
