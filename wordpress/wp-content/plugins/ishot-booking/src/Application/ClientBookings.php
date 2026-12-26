@@ -122,7 +122,9 @@ final class ClientBookings {
 	public function reschedule( array $row, DateTimeImmutable $local_start, DateTimeImmutable $now ): RequestOutcome {
 		$this->assertChangeable( $row, $now );
 
-		$this->assertMayMoveAgain( $row );
+		if ( ! $this->mayMoveAgain( $row ) ) {
+			throw new ChangeRefused( ChangeRefused::TOO_MANY, __( 'This request has been moved several times already. Please wait for our answer, or contact the studio.', 'ishot-booking' ) );
+		}
 
 		$duration  = self::utc( $row['end_utc'] )->getTimestamp() - self::utc( $row['start_utc'] )->getTimestamp();
 		$session   = new TimeRange( $local_start, $local_start->modify( "+{$duration} seconds" ) );
@@ -170,14 +172,12 @@ final class ClientBookings {
 	 *
 	 * @param array<string, mixed> $row
 	 */
-	private function assertMayMoveAgain( array $row ): void {
+	public function mayMoveAgain( array $row ): bool {
 		if ( BookingStatus::Requested->value !== $row['status'] ) {
-			return;
+			return true;
 		}
 		$moves = array_filter( $this->repo->events( (int) $row['id'] ), static fn( array $event ): bool => 'rescheduled' === $event['action'] && null === $event['actor_user_id'] );
-		if ( count( $moves ) >= (int) apply_filters( 'ishot_booking_request_moves_limit', 3 ) ) {
-			throw new ChangeRefused( ChangeRefused::TOO_MANY, __( 'This request has been moved several times already. Please wait for our answer, or contact the studio.', 'ishot-booking' ) );
-		}
+		return count( $moves ) < (int) apply_filters( 'ishot_booking_request_moves_limit', 3 );
 	}
 
 	/** @param array<string, mixed> $row */

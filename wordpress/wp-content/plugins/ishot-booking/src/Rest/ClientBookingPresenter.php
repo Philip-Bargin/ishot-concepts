@@ -45,7 +45,7 @@ final class ClientBookingPresenter {
 			'hold_expires_at' => Format::iso( $row['hold_expires_at'] ),
 			'change_deadline' => Format::iso( $bookings->changeDeadline( $row ) ),
 			'can_cancel'      => $changeable,
-			'can_reschedule'  => $changeable,
+			'can_reschedule'  => $changeable && $bookings->mayMoveAgain( $row ),
 		);
 	}
 

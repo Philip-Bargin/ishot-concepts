@@ -530,7 +530,8 @@ const { state } = store( 'ishot/manage-panel', {
 		},
 		get deadline() {
 			const until = state.panel.booking?.change_deadline;
-			return until ? fill( state.isClosed ? state.texts.closed : state.texts.open, when( until ) ) : '';
+			const moves = state.cannotMove ? 'moved' : 'open';
+			return until ? fill( state.texts[ state.isClosed ? 'closed' : moves ], when( until ) ) : '';
 		},
 
 		get question() {

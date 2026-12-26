@@ -205,8 +205,10 @@ final class MyBookingChangeTest extends TestCase {
 		$id   = $this->mine( '10:00', array( 'token' => self::TOKEN ) );
 		$move = fn( string $time ): WP_REST_Response => $this->change( $route, $id, array( 'action' => 'reschedule', 'start' => "{$this->monday}T{$time}" ) );
 		foreach ( array( '11:00', '12:00', '13:00' ) as $time ) {
-			$this->assertSame( 200, $move( $time )->get_status() );
+			$moved = $move( $time );
+			$this->assertSame( 200, $moved->get_status() );
 		}
+		$this->assertSame( array( true, false ), array( $moved->get_data()['can_cancel'], $moved->get_data()['can_reschedule'] ) );
 		$before = $this->state( $id );
 		$this->assertSame( array( 422, 'ishot_too_many_changes' ), self::answer( $move( '14:00' ) ) );
 		$this->assertSame( $before, $this->state( $id ) );

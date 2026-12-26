@@ -141,7 +141,7 @@ final class ManagePanel {
 			. '<div class="ish-stack" data-wp-bind--hidden="!state.isHeld"><div class="ish-actions">'
 			. $button( 'm-to-move', 'fo-btn--secondary', 'move', 'cannotMove', __( 'Reschedule', 'ishot-booking' ) )
 			. $button( 'm-to-cancel', 'fo-btn--outline', 'cancel', 'cannotCancel', __( 'Cancel booking', 'ishot-booking' ) ) . '</div>'
-			. '<div class="fo-help"><p id="m-deadline" data-wp-text="state.deadline"></p><div data-wp-bind--hidden="!state.isClosed">' . FormMarkup::studioLinks() . '</div></div></div>';
+			. '<div class="fo-help"><p id="m-deadline" data-wp-text="state.deadline"></p><div data-wp-bind--hidden="!state.cannotMove">' . FormMarkup::studioLinks() . '</div></div></div>';
 	}
 
 	private static function reschedule(): string {
@@ -291,6 +291,8 @@ final class ManagePanel {
 			'open'      => __( 'You can change or cancel online until %s.', 'ishot-booking' ),
 			/* translators: %s: a date and time. */
 			'closed'    => __( 'Online changes closed on %s. To change or cancel this booking, contact the studio:', 'ishot-booking' ),
+			/* translators: %s: a date and time. */
+			'moved'     => __( 'This request has been moved several times already. You can still cancel it online until %s. To move it, contact the studio:', 'ishot-booking' ),
 			/* translators: 1: service, 2: date, 3: time. */
 			'question'  => __( '%1$s on %2$s at %3$s will be released for other clients. How any deposit is handled follows the studio\'s cancellation policy.', 'ishot-booking' ),
 			'lost'      => array(

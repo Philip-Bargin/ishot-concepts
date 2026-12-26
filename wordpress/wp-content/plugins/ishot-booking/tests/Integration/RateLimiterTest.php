@@ -59,6 +59,12 @@ final class RateLimiterTest extends WP_UnitTestCase {
 		$this->assertSame( array( '192.0.2.1', '' ), array( RateLimiter::network( '192.0.2.1' ), RateLimiter::network( '' ) ) );
 	}
 
+	public function test_asking_counts_nothing_and_a_limit_of_nought_refuses(): void {
+		$one = new RateLimiter( 'test', 1, self::WINDOW );
+		$this->assertSame( array( true, true, true, false ), array( $one->allows(), $one->allows(), $one->hit(), $one->allows() ) );
+		$this->assertFalse( ( new RateLimiter( 'test', 0, self::WINDOW ) )->allows( 'user:1' ) );
+	}
+
 	/** The store must forget the counter when the window ends, not a full window after the last request. */
 	public function test_the_counter_is_stored_only_until_its_window_ends(): void {
 		$kept = array();

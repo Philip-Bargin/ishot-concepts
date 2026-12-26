@@ -36,7 +36,7 @@ final class RateLimiter {
 	/** Whether hit() would say yes now. Counts nothing. */
 	public function allows( ?string $caller = null ): bool {
 		$window = get_transient( $this->key( $caller ) );
-		return ! is_array( $window ) || time() >= $window['ends'] || $window['count'] < $this->limit;
+		return $this->limit > 0 && ( ! is_array( $window ) || time() >= $window['ends'] || $window['count'] < $this->limit );
 	}
 
 	private function key( ?string $caller ): string {

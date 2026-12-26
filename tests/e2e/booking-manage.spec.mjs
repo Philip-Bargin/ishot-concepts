@@ -287,6 +287,7 @@ for (const [name, booking, badge, texts, not] of [
   ['confirmed', BOOKING, 'Confirmed', ['Deposit received (done)', 'Session day (to come)', 'until Saturday 12 December 2026, 09:00.'], ['Deposit needed']],
   ['confirmed without deposit', { ...BOOKING, deposit: REQUESTED.deposit }, 'Confirmed', ['No deposit needed (done)'], ['Deposit received']],
   ['confirmed, deposit still due', { ...BOOKING, deposit: { ...BOOKING.deposit, status: 'awaiting' } }, 'Confirmed', ['Deposit received (to come)'], []],
+  ['moved too often', { ...BOOKING, status: 'requested', can_reschedule: false }, 'Requested', ['You can still cancel it online until Saturday 12 December 2026, 09:00. To move it, contact the studio:'], ['Online changes closed']],
   ['past the deadline', { ...BOOKING, ...CLOSED }, 'Confirmed', ['Online changes closed on Saturday 12 December 2026, 09:00.'], ['until Saturday']],
   ['completed', { ...BOOKING, ...CLOSED, status: 'completed' }, 'Completed', ['Session day (done)'], ['Reschedule', 'Online changes']],
   ['cancelled', { ...BOOKING, ...CLOSED, status: 'cancelled' }, 'Cancelled', ['This booking is cancelled.'], ['Progress', 'Reschedule', 'Book again']],
