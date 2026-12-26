@@ -407,7 +407,7 @@ test('the edit UI picks slides in the gallery, edits words and links in place, n
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow'));
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow') && window.wp.data.select('core/editor')?.getCurrentPostType());
   const offered = await page.evaluate(() => window.wp.data.select('core/block-editor').getInserterItems().some((i) => i.name === 'ishot/hero-slideshow'));
   expect(offered, 'offered in the inserter').toBe(true);
   await page.evaluate(() => {
@@ -505,7 +505,7 @@ test('the static variant shows one image and the plain display title in the edit
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow'));
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow') && window.wp.data.select('core/editor')?.getCurrentPostType());
   const ids = await page.evaluate(() => window.wp.apiFetch({ path: '/wp/v2/media?per_page=2&media_type=image&_fields=id' }).then((m) => m.map((x) => x.id)));
   await page.evaluate((slides) => {
     window.wp.data.dispatch('core/editor').editPost({ title: 'e2e hero static' });
@@ -528,7 +528,7 @@ test('switching the variant keeps slides and title lines, and the canvas applies
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow'));
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/hero-slideshow') && window.wp.data.select('core/editor')?.getCurrentPostType());
   const media = await page.evaluate(() =>
     window.wp.apiFetch({ path: '/wp/v2/media?per_page=20&media_type=image&_fields=id,meta' }).then((m) => m.filter((x) => /%/.test(x.meta?.focus ?? '')).slice(0, 3))
   );

@@ -140,7 +140,7 @@ test('each block style shows its design-system class on the canvas element and s
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.apiFetch);
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.apiFetch && window.wp.data.select('core/editor')?.getCurrentPostType());
 
   const media = await page.evaluate(() => window.wp.apiFetch({ path: '/wp/v2/media?per_page=5&media_type=image&_fields=id,source_url' }));
   expect(media.length).toBe(5);
@@ -217,7 +217,7 @@ test('the strip style tells the owner its five-photo design and that alt text is
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/gallery'));
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/gallery') && window.wp.data.select('core/editor')?.getCurrentPostType());
   await page.evaluate(() => {
     const block = window.wp.blocks.createBlock('core/gallery', { linkTo: 'none', className: 'is-style-strip' });
     window.wp.data.dispatch('core/block-editor').insertBlocks([block]);
@@ -236,7 +236,7 @@ test('a registered style is offered in the block inspector and applying it adds 
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph'));
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.data.select('core/editor')?.getCurrentPostType());
   const clientId = await page.evaluate(() => {
     const block = window.wp.blocks.createBlock('core/paragraph', { content: 'Who we are' });
     window.wp.data.dispatch('core/block-editor').insertBlocks([block]);

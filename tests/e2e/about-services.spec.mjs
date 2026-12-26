@@ -153,6 +153,7 @@ for (const [slug, spec] of Object.entries(PAGES)) {
 
     // A first-visit modal for the new user (the welcome guide) is closed before typing.
     const modal = page.locator('.components-modal__frame');
+    await modal.first().waitFor({ timeout: 5000 }).catch(() => {}); // It can open some time after the blocks.
     if (await modal.count()) {
       testInfo.annotations.push({ type: 'modal closed', description: (await modal.first().getAttribute('aria-label')) ?? '' });
       await page.keyboard.press('Escape');

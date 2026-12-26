@@ -56,7 +56,7 @@ async function openNewPost(page) {
   await logIn(page);
   await page.goto('/wp-admin/post-new.php');
   await dismissGuides(page);
-  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.apiFetch);
+  await page.waitForFunction(() => window.wp?.blocks?.getBlockType('core/paragraph') && window.wp.apiFetch && window.wp.data.select('core/editor')?.getCurrentPostType());
 }
 
 async function saveAndReload(page) {

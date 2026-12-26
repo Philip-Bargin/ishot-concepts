@@ -86,7 +86,7 @@ test.describe('editor', () => {
 
   async function open(page, url) {
     await page.goto(url);
-    await page.waitForFunction(() => window.wp?.data?.select('core/preferences') && window.wp?.blocks?.getBlockType('ishot/founder'));
+    await page.waitForFunction(() => window.wp?.data?.select('core/preferences') && window.wp?.blocks?.getBlockType('ishot/founder') && window.wp.data.select('core/editor')?.getCurrentPostType());
     await page.evaluate(() => {
       const prefs = window.wp.data.dispatch('core/preferences');
       prefs.set('core/edit-post', 'welcomeGuide', false);

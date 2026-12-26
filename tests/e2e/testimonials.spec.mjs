@@ -182,7 +182,7 @@ test.describe('editor', () => {
     await logIn(page);
     await page.goto('/wp-admin/post-new.php?post_type=page');
     await dismissGuides(page);
-    await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/testimonials'));
+    await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/testimonials') && window.wp.data.select('core/editor')?.getCurrentPostType());
     const offered = await page.evaluate(() => window.wp.data.select('core/block-editor').getInserterItems().some((i) => i.name === 'ishot/testimonials'));
     expect(offered, 'a whole section: offered in the inserter').toBe(true);
 
@@ -211,13 +211,12 @@ test.describe('editor', () => {
   // why (EmptyResponsePlaceholder). The server render is stubbed empty so the dev site's fixtures stay untouched.
   test('with no qualifying testimonials the editor explains why the section is empty', async ({ page }, testInfo) => {
     test.setTimeout(120_000);
-    await page.route(/block-renderer(\/|%2F)ishot(\/|%2F)testimonials/, (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rendered: '' }) })
-    );
     await logIn(page);
     await page.goto('/wp-admin/post-new.php?post_type=page');
     await dismissGuides(page);
-    await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/testimonials'));
+    await page.waitForFunction(() => window.wp?.blocks?.getBlockType('ishot/testimonials') && window.wp.data.select('core/editor')?.getCurrentPostType());
+    // Answered in the page: in WebKit the editor's canvas (a blob: address) stays empty while Playwright intercepts requests.
+    await page.evaluate(() => window.wp.apiFetch.use((options, next) => (/block-renderer\/ishot\/testimonials/.test(options.path ?? '') ? Promise.resolve({ rendered: '' }) : next(options))));
     await page.evaluate(() => window.wp.data.dispatch('core/block-editor').insertBlocks(window.wp.blocks.createBlock('ishot/testimonials')));
     const block = page.frameLocator('iframe[name="editor-canvas"]').locator('[data-type="ishot/testimonials"]');
     await expect(block).toContainText('Testimonials appear here once at least 3 approved testimonials with client consent are published.', { timeout: 30000 });
