@@ -20,6 +20,9 @@ final class Retention {
 	public const HOOK   = 'ishot_booking_retention';
 	private const BATCH = 200;
 
+	/** One run starts no more bookings after this long; the rest follows a minute later. */
+	private const SECONDS = 20;
+
 	private readonly wpdb $db;
 
 	public function __construct( ?wpdb $db = null ) {
@@ -60,30 +63,45 @@ final class Retention {
 		} catch ( RuntimeException $e ) {
 			do_action( 'ishot_booking_erasure_failed', 0, $e );
 		}
-		$txn = new Transaction( $this->db );
-		try {
-			$ids = $txn->run( fn(): array => $txn->read( fn() => $this->db->get_col( $this->due( $cutoff ) ), 'find the bookings' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		} catch ( RuntimeException $e ) {
-			do_action( 'ishot_booking_erasure_failed', 0, $e );
-			return 0;
-		}
-
+		$txn        = new Transaction( $this->db );
 		$anonymiser = new Anonymiser( $this->db );
+		$stop_at    = microtime( true ) + (float) apply_filters( 'ishot_booking_retention_seconds', self::SECONDS );
 		$done       = 0;
-		foreach ( $ids as $id ) {
+		$last       = 0;
+		do {
 			try {
-				$done += (int) $anonymiser->anonymise( (int) $id, 'retention' );
+				$ids = $txn->run( fn(): array => $txn->read( fn() => $this->db->get_col( $this->due( $cutoff, $last ) ), 'find the bookings' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			} catch ( RuntimeException $e ) {
-				do_action( 'ishot_booking_erasure_failed', (int) $id, $e );
+				do_action( 'ishot_booking_erasure_failed', 0, $e );
+				return $done;
 			}
-		}
-		if ( $done > 0 && self::BATCH === count( $ids ) && function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::HOOK, array(), Queue::GROUP, true ); // more to do: continue soon
-		}
+			$found = count( $ids );
+			foreach ( $ids as $i => $id ) {
+				try {
+					$done += (int) $anonymiser->anonymise( (int) $id, 'retention' );
+				} catch ( RuntimeException $e ) {
+					do_action( 'ishot_booking_erasure_failed', (int) $id, $e );
+				}
+				$last = (int) $id; // one that failed is not tried twice in a run
+				if ( microtime( true ) >= $stop_at ) {
+					if ( $done > 0 && ( $i + 1 < $found || self::BATCH === $found ) ) {
+						self::continueSoon();
+					}
+					return $done;
+				}
+			}
+		} while ( self::BATCH === $found );
 		return $done;
 	}
 
-	private function due( string $cutoff_utc ): string {
-		return $this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' ORDER BY id LIMIT %d", $cutoff_utc, self::BATCH ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	/** Not a "unique" action: Action Scheduler refuses one while an action with its hook, this very job, is running. */
+	private static function continueSoon(): void {
+		if ( function_exists( 'as_schedule_single_action' ) ) {
+			as_schedule_single_action( time() + MINUTE_IN_SECONDS, self::HOOK, array(), Queue::GROUP );
+		}
+	}
+
+	private function due( string $cutoff_utc, int $after_id ): string {
+		return $this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . " WHERE anonymised_at IS NULL AND end_utc < %s AND kind = 'booking' AND id > %d ORDER BY id LIMIT %d", $cutoff_utc, $after_id, self::BATCH ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 }

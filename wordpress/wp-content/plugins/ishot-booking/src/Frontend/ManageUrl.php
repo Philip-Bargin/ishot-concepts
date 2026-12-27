@@ -4,7 +4,7 @@ namespace IShot\Booking\Frontend;
 use IShot\Booking\Settings;
 
 /**
- * The manage-booking link convention, for every email and the future WordPress front end:
+ * The manage-booking link convention, for every email and the page itself:
  *
  *     https://<site>/manage-booking/#token=<64 hex>
  *
@@ -14,8 +14,7 @@ use IShot\Booking\Settings;
  *   token in the X-Ishot-Manage-Token header (never in a URL), then clears the hash with
  *   history.replaceState.
  * - The manage page is served with Referrer-Policy: no-referrer, no-store and noindex.
- * - Older shapes (/manage/<token> from the prototype, ?token=<token>) are redirected once to the
- *   fragment form, with the same privacy headers.
+ * - No other shape works: a token in a path or a query would end up in access logs.
  */
 final class ManageUrl {
 
@@ -49,7 +48,7 @@ final class ManageUrl {
 		'form-action'     => "'self'",
 	);
 
-	/** @return array<string, string> Every header the manage page (and legacy redirects) send. */
+	/** @return array<string, string> Every header the manage page sends. */
 	public static function headers(): array {
 		$csp = (array) apply_filters( 'ishot_booking_manage_csp', self::CSP );
 		return self::HEADERS + array(
@@ -63,37 +62,35 @@ final class ManageUrl {
 		return Settings::manageUrl() . '#token=' . rawurlencode( $token );
 	}
 
-	/** Where an old-style link should go, or null when the request is not one. */
-	public static function legacyTarget( string $request_uri ): ?string {
-		$path  = (string) wp_parse_url( $request_uri, PHP_URL_PATH );
-		$query = (string) wp_parse_url( $request_uri, PHP_URL_QUERY );
-		if ( 1 === preg_match( '#^/manage/(' . self::TOKEN . ')/?$#', $path, $m ) ) {
-			return self::for( $m[1] );
+	/**
+	 * Whether clients may be sent to this address with their token: a page of this site, over https. The token opens the
+	 * booking, so an address elsewhere would hand it to a stranger. Any page of the same host will do.
+	 *
+	 * @param bool $local A development site, which may use http.
+	 */
+	public static function accepts( string $url, string $home, bool $local ): bool {
+		$parts = wp_parse_url( $url );
+		$own   = wp_parse_url( $home );
+		if ( ! is_array( $parts ) || ! is_array( $own ) || false === filter_var( $url, FILTER_VALIDATE_URL ) || str_contains( $url, '\\' ) || isset( $parts['user'] ) || str_contains( $url, '#' ) ) {
+			return false;
 		}
-		if ( self::isManagePath( $path ) && '' !== $query ) {
-			parse_str( $query, $args );
-			$token = is_string( $args['token'] ?? null ) ? $args['token'] : '';
-			if ( 1 === preg_match( '#^' . self::TOKEN . '$#', $token ) ) {
-				return self::for( $token );
-			}
+		$scheme = strtolower( $parts['scheme'] ?? '' );
+		if ( 'https' !== $scheme && ! ( $local && 'http' === $scheme ) ) {
+			return false;
 		}
-		return null;
+		// With the usual port left out, whichever way it is written.
+		$port = static fn( array $p ): int => in_array( $p['port'] ?? 0, array( 80, 443 ), true ) ? 0 : (int) ( $p['port'] ?? 0 );
+		return '' !== ( $own['host'] ?? '' ) && strtolower( $parts['host'] ?? '' ) === strtolower( $own['host'] ) && $port( $parts ) === $port( $own );
+	}
+
+	/** accepts(), for this site as it is set up. */
+	public static function isOurs( string $url ): bool {
+		return self::accepts( $url, home_url(), in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) );
 	}
 
 	public static function isManagePath( string $path ): bool {
 		$manage = (string) wp_parse_url( Settings::manageUrl(), PHP_URL_PATH );
 		return '' !== $manage && rtrim( $path, '/' ) === rtrim( $manage, '/' );
-	}
-
-	/** template_redirect: send old-style links to the fragment form before anything renders. */
-	public static function redirectLegacy(): void {
-		$target = self::legacyTarget( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
-		if ( null === $target ) {
-			return;
-		}
-		self::sendPrivacyHeaders();
-		wp_safe_redirect( $target, 302 );
-		exit;
 	}
 
 	/** send_headers: the manage page itself never leaks its URL onward and is never cached. */

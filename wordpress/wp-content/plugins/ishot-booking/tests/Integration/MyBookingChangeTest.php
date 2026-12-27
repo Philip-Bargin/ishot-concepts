@@ -248,7 +248,7 @@ final class MyBookingChangeTest extends TestCase {
 	/** @return array<string, array{string, array<string, string>}> */
 	public static function savedChanges(): array {
 		$cases = array();
-		foreach ( array( 'me', 'manage', 'token in the path' ) as $route ) {
+		foreach ( array( 'me', 'manage' ) as $route ) {
 			$cases[ "{$route}: cancel" ]     = array( $route, array( 'action' => 'cancel' ) );
 			$cases[ "{$route}: reschedule" ] = array( $route, array( 'action' => 'reschedule' ) );
 		}
@@ -275,7 +275,7 @@ final class MyBookingChangeTest extends TestCase {
 			},
 		);
 		try {
-			$response = 'token in the path' === $route ? self::call( 'PATCH', '/bookings/' . self::TOKEN, $body ) : $this->change( $route, $id, $body );
+			$response = $this->change( $route, $id, $body );
 		} finally {
 			DeadlockingWpdb::restore();
 		}

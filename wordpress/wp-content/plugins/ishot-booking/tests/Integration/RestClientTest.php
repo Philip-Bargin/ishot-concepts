@@ -17,7 +17,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 
 /**
- * The client's manage-booking link: /bookings/{token}. The token is the only credential, so
+ * The client's manage-booking link: /manage, with the token in a header. The token is the only credential, so
  * an unknown token is a 404 (never a 403 that would confirm a booking exists).
  */
 final class RestClientTest extends TestCase {
@@ -120,7 +120,7 @@ final class RestClientTest extends TestCase {
 	public function test_the_token_shows_the_booking_without_contact_details(): void {
 		$token = $this->book( '10:00' );
 
-		$response = self::call( 'GET', "/bookings/{$token}" );
+		$response = self::call( 'GET', '/manage', array(), $token );
 
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
@@ -137,14 +137,14 @@ final class RestClientTest extends TestCase {
 	public function test_unknown_and_malformed_tokens_are_404(): void {
 		$this->book( '10:00' );
 
-		$this->assertSame( 404, self::call( 'GET', '/bookings/' . str_repeat( 'a', 64 ) )->get_status() );
-		$this->assertSame( 404, self::call( 'GET', '/bookings/not-a-token' )->get_status() );
+		$this->assertSame( 404, self::call( 'GET', '/manage', array(), str_repeat( 'a', 64 ) )->get_status() );
+		$this->assertSame( 404, self::call( 'GET', '/manage', array(), 'not-a-token' )->get_status() );
 	}
 
 	public function test_client_cancels_before_the_cut_off_and_the_slot_is_freed(): void {
 		$token = $this->book( '10:00' );
 
-		$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'cancel' ) );
+		$response = self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $token );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'cancelled', $response->get_data()['status'] );
@@ -157,8 +157,8 @@ final class RestClientTest extends TestCase {
 	public function test_inside_the_cut_off_the_client_must_contact_the_studio(): void {
 		$token = $this->bookAt( self::hourFromNow( 48 ) );
 
-		$view   = self::call( 'GET', "/bookings/{$token}" )->get_data();
-		$cancel = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'cancel' ) );
+		$view   = self::call( 'GET', '/manage', array(), $token )->get_data();
+		$cancel = self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $token );
 
 		$this->assertFalse( $view['can_cancel'] );
 		$this->assertFalse( $view['can_reschedule'] );
@@ -170,7 +170,7 @@ final class RestClientTest extends TestCase {
 	public function test_client_reschedules_to_a_free_time(): void {
 		$token = $this->book( '10:00' );
 
-		$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ) );
+		$response = self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ), $token );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( "{$this->monday}T15:00:00+00:00", $response->get_data()['start'] );
@@ -183,7 +183,7 @@ final class RestClientTest extends TestCase {
 
 		DeadlockingWpdb::swapIn();
 		try {
-			$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ) );
+			$response = self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ), $token );
 		} finally {
 			DeadlockingWpdb::restore();
 		}
@@ -200,7 +200,7 @@ final class RestClientTest extends TestCase {
 
 		DeadlockingWpdb::swapIn()->deadlock_row_locks = true;
 		try {
-			$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'cancel' ) );
+			$response = self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $token );
 		} finally {
 			DeadlockingWpdb::restore();
 		}
@@ -215,7 +215,7 @@ final class RestClientTest extends TestCase {
 		$token = $this->book( '10:00' );
 		$this->book( '14:00', 'bea@example.com' ); // holds 14:00–15:30
 
-		$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'reschedule', 'start' => "{$this->monday}T14:30" ) );
+		$response = self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$this->monday}T14:30" ), $token );
 
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'ishot_slot_taken', $response->get_data()['code'] );
@@ -227,7 +227,7 @@ final class RestClientTest extends TestCase {
 		$token  = $this->book( '10:00' );
 		$sunday = ( new DateTimeImmutable( $this->monday ) )->modify( '-1 day' )->format( 'Y-m-d' );
 
-		$response = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'reschedule', 'start' => "{$sunday}T10:00" ) );
+		$response = self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$sunday}T10:00" ), $token );
 
 		$this->assertSame( 422, $response->get_status() );
 		$this->assertSame( 'ishot_outside_hours', $response->get_data()['code'] );
@@ -235,15 +235,15 @@ final class RestClientTest extends TestCase {
 
 	public function test_a_cancelled_booking_cannot_be_changed_again(): void {
 		$token = $this->book( '10:00' );
-		self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'cancel' ) );
+		self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $token );
 
-		$again = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ) );
+		$again = self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$this->monday}T15:00" ), $token );
 
 		$this->assertSame( 422, $again->get_status() );
 		$this->assertSame( 'ishot_not_changeable', $again->get_data()['code'] );
 
 		// A retried cancel (e.g. after a proxy 503 hid the first answer) is told the same, not a 500.
-		$retry = self::call( 'PATCH', "/bookings/{$token}", array( 'action' => 'cancel' ) );
+		$retry = self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $token );
 		$this->assertSame( array( 422, 'ishot_not_changeable' ), array( $retry->get_status(), $retry->get_data()['code'] ) );
 	}
 
@@ -251,17 +251,17 @@ final class RestClientTest extends TestCase {
 		$recent = $this->bookAt( self::hourFromNow( -24 * 29 ) );
 		$old    = $this->bookAt( self::hourFromNow( -24 * 31 ) );
 
-		$this->assertSame( 200, self::call( 'GET', "/bookings/{$recent}" )->get_status() );
-		$this->assertSame( 404, self::call( 'GET', "/bookings/{$old}" )->get_status() );
+		$this->assertSame( 200, self::call( 'GET', '/manage', array(), $recent )->get_status() );
+		$this->assertSame( 404, self::call( 'GET', '/manage', array(), $old )->get_status() );
 	}
 
 	public function test_guessing_tokens_is_rate_limited(): void {
 		add_filter( 'ishot_booking_manage_rate_limit', static fn() => 2 );
 
-		self::call( 'GET', '/bookings/' . str_repeat( 'b', 64 ) );
-		self::call( 'GET', '/bookings/' . str_repeat( 'c', 64 ) );
+		self::call( 'GET', '/manage', array(), str_repeat( 'b', 64 ) );
+		self::call( 'GET', '/manage', array(), str_repeat( 'c', 64 ) );
 
-		$this->assertSame( 429, self::call( 'GET', '/bookings/' . str_repeat( 'd', 64 ) )->get_status() );
+		$this->assertSame( 429, self::call( 'GET', '/manage', array(), str_repeat( 'd', 64 ) )->get_status() );
 		remove_all_filters( 'ishot_booking_manage_rate_limit' );
 	}
 

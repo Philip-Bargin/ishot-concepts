@@ -47,7 +47,6 @@ final class Plugin {
 		add_filter( 'retrieve_password_notification_email', array( Accounts\ClientAccounts::class, 'useStudioSenderForReset' ), 10, 4 );
 
 		// Manage-booking links: /manage-booking/#token=… (see Frontend\ManageUrl).
-		add_action( 'template_redirect', array( Frontend\ManageUrl::class, 'redirectLegacy' ), 1 );
 		add_action( 'send_headers', array( Frontend\ManageUrl::class, 'protectManagePage' ) );
 
 		// My bookings: never cached, and where clients land instead of wp-admin.

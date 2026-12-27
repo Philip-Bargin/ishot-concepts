@@ -126,25 +126,46 @@ final class ManageUrlTest extends TestCase {
 		$this->assertSame( 200, self::call( 'GET', '/manage', $token )->get_status(), 'token returned at booking time' );
 	}
 
-	public function test_the_old_path_route_still_answers_but_is_marked_deprecated(): void {
-		$token    = $this->book( '10:00' );
-		$response = self::call( 'GET', "/bookings/{$token}" );
+	public function test_a_token_in_a_path_opens_nothing(): void {
+		$token = $this->book( '10:00' );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'true', $response->get_headers()['Deprecation'] );
-		$this->assertStringContainsString( 'ishot/v1/manage', $response->get_headers()['Link'] );
+		foreach ( array( 'GET', 'PATCH' ) as $method ) {
+			$response = self::call( $method, "/bookings/{$token}", null, 'PATCH' === $method ? array( 'action' => 'cancel' ) : array() );
+			$this->assertSame( array( 404, 'rest_no_route' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		}
+		$this->assertSame( 'requested', self::call( 'GET', '/manage', $token )->get_data()['status'] );
 	}
 
-	public function test_legacy_link_shapes_redirect_to_the_fragment_form(): void {
-		$token = str_repeat( 'd', 64 );
-		$path  = (string) wp_parse_url( Settings::manageUrl(), PHP_URL_PATH );
+	/** @return iterable<string, array{string, bool, bool}> Address, on a local site, accepted. The site is https://ishot.example/studio. */
+	public static function addresses(): iterable {
+		yield 'this site' => array( 'https://ishot.example/studio/manage-booking/', false, true );
+		yield 'plain permalinks' => array( 'https://ishot.example/?page_id=12', false, true );
+		yield 'capitals in the host' => array( 'https://iShot.Example/manage/', false, true );
+		yield 'the usual port' => array( 'https://ishot.example:443/manage/', false, true );
+		yield 'http' => array( 'http://ishot.example/manage-booking/', false, false );
+		yield 'http on a local site' => array( 'http://ishot.example/manage-booking/', true, true );
+		yield 'another site' => array( 'https://evil.example/manage-booking/', false, false );
+		yield 'another site, on a local site' => array( 'https://evil.example/manage-booking/', true, false );
+		yield 'a subdomain' => array( 'https://www.ishot.example/manage-booking/', false, false );
+		yield 'another port' => array( 'https://ishot.example:8443/manage-booking/', false, false );
+		yield 'a name before the host' => array( 'https://ishot.example@evil.example/', false, false );
+		yield 'a user name' => array( 'https://me:pw@ishot.example/manage/', false, false );
+		yield 'a backslash' => array( 'https://evil.example\\@ishot.example/', false, false );
+		yield 'a fragment, where the token goes' => array( 'https://ishot.example/manage/#top', false, false );
+		yield 'another scheme' => array( 'javascript:alert(1)', false, false );
+		yield 'a path' => array( '/manage-booking/', false, false );
+	}
 
-		$this->assertSame( ManageUrl::for( $token ), ManageUrl::legacyTarget( "/manage/{$token}" ) );
-		$this->assertSame( ManageUrl::for( $token ), ManageUrl::legacyTarget( "/manage/{$token}/" ) );
-		$this->assertSame( ManageUrl::for( $token ), ManageUrl::legacyTarget( "{$path}?token={$token}" ) );
-		$this->assertNull( ManageUrl::legacyTarget( '/manage/not-a-token' ) );
-		$this->assertNull( ManageUrl::legacyTarget( "{$path}?token=short" ) );
-		$this->assertNull( ManageUrl::legacyTarget( '/portfolio/' ) );
+	/** @dataProvider addresses */
+	public function test_only_a_page_of_this_site_may_receive_the_token( string $url, bool $local, bool $accepted ): void {
+		$this->assertSame( $accepted, ManageUrl::accepts( $url, 'https://ishot.example/studio', $local ) );
+	}
+
+	public function test_a_stored_address_of_another_site_is_not_used(): void {
+		Settings::update( array( 'manage_url' => 'https://old-domain.example/manage-booking/' ) );
+		$this->assertSame( home_url( '/manage-booking/' ), Settings::manageUrl() );
+		Settings::update( array( 'manage_url' => home_url( '/my-session/' ) ) );
+		$this->assertSame( home_url( '/my-session/' ), Settings::manageUrl() );
 	}
 
 	public function test_the_manage_page_is_recognised_for_its_privacy_headers(): void {

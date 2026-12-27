@@ -43,7 +43,7 @@ final class NotificationAdminTest extends TestCase {
 				'email_studio_address' => 'studio@ishot.example',
 				'currency'             => 'LRD',
 				'deposit_instructions' => "Pay by mobile money.\nUse your booking reference.",
-				'manage_url'           => 'https://ishot.example/manage-booking/',
+				'manage_url'           => home_url( '/manage-booking/' ),
 				'templates'            => array(
 					'confirmed' => array(
 						'enabled' => '1',
@@ -104,6 +104,7 @@ final class NotificationAdminTest extends TestCase {
 	public function test_currency_and_manage_url_are_validated(): void {
 		$this->assertArrayHasKey( 'currency', EmailSettingsForm::save( self::valid( array( 'currency' => 'dollars' ) ) ) );
 		$this->assertArrayHasKey( 'manage_url', EmailSettingsForm::save( self::valid( array( 'manage_url' => 'javascript:alert(1)' ) ) ) );
+		$this->assertArrayHasKey( 'manage_url', EmailSettingsForm::save( self::valid( array( 'manage_url' => 'https://evil.example/manage-booking/' ) ) ) );
 	}
 
 	public function test_only_managers_can_save_email_settings(): void {
@@ -216,7 +217,9 @@ final class NotificationAdminTest extends TestCase {
 		$hash  = hash( 'sha256', $token );
 		$wpdb->update( $wpdb->prefix . 'ishot_bookings', array( 'public_token_hash' => $hash, 'idempotency_key' => 'idem-123' ), array( 'id' => $id ) );
 
-		$client = rest_get_server()->dispatch( new WP_REST_Request( 'GET', "/ishot/v1/bookings/{$token}" ) );
+		$request = new WP_REST_Request( 'GET', '/ishot/v1/manage' );
+		$request->set_header( 'X-Ishot-Manage-Token', $token );
+		$client = rest_get_server()->dispatch( $request );
 		$this->actAs( 'ishot_manager' );
 		$staff = rest_get_server()->dispatch( new WP_REST_Request( 'GET', "/ishot/v1/staff/bookings/{$id}" ) );
 

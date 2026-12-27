@@ -2,6 +2,7 @@
 namespace IShot\Booking\Admin;
 
 use DateTimeImmutable;
+use IShot\Booking\Persistence\ReadFailed;
 
 /** All bookings (with bulk actions and CSV export), or one booking's detail when ?booking= is present. */
 final class ListScreen {
@@ -28,7 +29,12 @@ final class ListScreen {
 	/** @param array{status?: string, when?: string, q?: string, paged?: int} $filters */
 	public static function render( array $filters ): void {
 		$table = new BookingsTable( $filters );
-		$table->prepare_items();
+		try {
+			$table->prepare_items();
+		} catch ( ReadFailed $e ) {
+			printf( '<div class="wrap ishot-admin"><h1>%1$s</h1><div class="notice notice-error"><p>%2$s</p></div></div>', esc_html__( 'All bookings', 'ishot-booking' ), esc_html( View::unreadable() ) );
+			return;
+		}
 
 		echo '<div class="wrap ishot-admin"><h1 class="wp-heading-inline">' . esc_html__( 'All bookings', 'ishot-booking' ) . '</h1>';
 		if ( CsvExport::allowed() ) {

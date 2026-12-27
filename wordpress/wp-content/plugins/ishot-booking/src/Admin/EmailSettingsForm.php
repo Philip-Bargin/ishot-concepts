@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Admin;
 
+use IShot\Booking\Frontend\ManageUrl;
 use IShot\Booking\Notifications\Rules;
 use IShot\Booking\Settings;
 
@@ -48,8 +49,8 @@ final class EmailSettingsForm {
 		$values['deposit_instructions'] = $instructions;
 
 		$url = trim( (string) ( $input['manage_url'] ?? '' ) );
-		if ( '' !== $url && ( false === filter_var( $url, FILTER_VALIDATE_URL ) || ! in_array( wp_parse_url( $url, PHP_URL_SCHEME ), array( 'http', 'https' ), true ) ) ) {
-			$errors['manage_url'] = __( 'Enter a full web address starting with https://, or leave it empty.', 'ishot-booking' );
+		if ( '' !== $url && ! ManageUrl::isOurs( $url ) ) {
+			$errors['manage_url'] = __( 'Enter the full https:// address of a page on this site, without a # part, or leave it empty.', 'ishot-booking' );
 		}
 		$values['manage_url'] = '' === $url ? '' : esc_url_raw( $url );
 

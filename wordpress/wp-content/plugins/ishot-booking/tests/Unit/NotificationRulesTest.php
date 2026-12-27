@@ -72,6 +72,10 @@ final class NotificationRulesTest extends TestCase {
 		);
 	}
 
+	public function test_renewed_links_are_sent_to_the_client_only(): void {
+		$this->assertSame( array( 'link_renewed' => null ), self::plan( 'links_renewed', null, null, array(), true, 'confirmed' ) );
+	}
+
 	public function test_unknown_actions_send_nothing(): void {
 		$this->assertSame( array(), self::plan( 'note_added', null, null ) );
 	}

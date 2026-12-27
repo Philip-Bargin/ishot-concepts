@@ -34,6 +34,11 @@ final class View {
 		return (string) wp_date( $format, ( new DateTimeImmutable( $utc, new DateTimeZone( 'UTC' ) ) )->getTimestamp() );
 	}
 
+	/** In place of a list or a booking that could not be read: never "none" or "not found". */
+	public static function unreadable(): string {
+		return __( 'The bookings could not be read just now. Nothing was changed. Please try again in a moment.', 'ishot-booking' );
+	}
+
 	public static function detailUrl( int $id ): string {
 		return add_query_arg(
 			array(

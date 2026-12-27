@@ -184,10 +184,10 @@ final class AdminActionsTest extends TestCase {
 		$pending = $this->repo->find( $pending );
 
 		$this->actAs( 'ishot_manager' );
-		$this->assertSame( array( 'confirm', 'request_deposit', 'reschedule', 'cancel' ), BookingScreen::availableActions( $requested, $now ) );
-		$this->assertSame( array( 'deposit_received', 'confirm', 'reschedule', 'cancel' ), BookingScreen::availableActions( $pending, $now ) );
-		$this->assertSame( array( 'complete', 'no_show', 'reschedule', 'cancel' ), BookingScreen::availableActions( $confirmed, $now ) );
-		$this->assertSame( array( 'reschedule', 'cancel' ), BookingScreen::availableActions( $future, $now ) );
+		$this->assertSame( array( 'confirm', 'request_deposit', 'reschedule', 'renew_link', 'cancel' ), BookingScreen::availableActions( $requested, $now ) );
+		$this->assertSame( array( 'deposit_received', 'confirm', 'reschedule', 'renew_link', 'cancel' ), BookingScreen::availableActions( $pending, $now ) );
+		$this->assertSame( array( 'complete', 'no_show', 'reschedule', 'renew_link', 'cancel' ), BookingScreen::availableActions( $confirmed, $now ) );
+		$this->assertSame( array( 'reschedule', 'renew_link', 'cancel' ), BookingScreen::availableActions( $future, $now ) );
 
 		$this->actAs( 'ishot_photographer' );
 		$this->assertSame( array( 'confirm' ), BookingScreen::availableActions( $requested, $now ) );

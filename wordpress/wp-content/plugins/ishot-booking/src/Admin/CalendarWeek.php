@@ -3,13 +3,14 @@ namespace IShot\Booking\Admin;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Domain\OpeningHours;
 use IShot\Booking\Persistence\BookingRepository;
 
 /** One studio week (Monday to Sunday, studio time) of bookings and blocks for the calendar screen. */
 final class CalendarWeek {
 
-	/** Statuses not shown on the calendar: they no longer occupy time. */
+	/** Statuses not shown on the calendar: they no longer occupy time. A lapsed hold counts as expired. */
 	private const HIDDEN = array( 'cancelled', 'expired' );
 
 	/**
@@ -34,8 +35,9 @@ final class CalendarWeek {
 			);
 		}
 
+		$now = new DateTimeImmutable( 'now' );
 		foreach ( $rows as $row ) {
-			if ( in_array( $row['status'], self::HIDDEN, true ) ) {
+			if ( in_array( HoldExpiry::asOf( $row, $now )['status'], self::HIDDEN, true ) ) {
 				continue;
 			}
 			$start = ( new DateTimeImmutable( $row['start_utc'], $utc ) )->setTimezone( $tz );

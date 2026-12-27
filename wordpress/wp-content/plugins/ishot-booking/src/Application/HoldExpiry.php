@@ -6,6 +6,7 @@ use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Domain\TimeRange;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
 use InvalidArgumentException;
@@ -142,7 +143,12 @@ final class HoldExpiry {
 		} catch ( CalendarBusy $e ) {
 			unset( $e ); // shown as expired below; a later run saves it
 		}
-		return self::asOf( $this->repo->find( (int) $row['id'] ) ?? $row, $now );
+		try {
+			$row = $this->repo->find( (int) $row['id'] ) ?? $row;
+		} catch ( ReadFailed $e ) {
+			unset( $e ); // the row as it was read is still right about everything but its status
+		}
+		return self::asOf( $row, $now );
 	}
 
 	/**
@@ -157,7 +163,7 @@ final class HoldExpiry {
 	}
 
 	/** @param array<string, mixed> $row */
-	private static function hasLapsed( array $row, DateTimeImmutable $now ): bool {
+	public static function hasLapsed( array $row, DateTimeImmutable $now ): bool {
 		return in_array( $row['status'], array( BookingStatus::Requested->value, BookingStatus::PendingDeposit->value ), true )
 			&& null !== $row['hold_expires_at'] && $row['hold_expires_at'] <= self::sql( $now );
 	}

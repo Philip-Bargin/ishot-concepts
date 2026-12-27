@@ -319,12 +319,6 @@ parameters:
 			path: ../../wordpress/wp-content/plugins/ishot-booking/src/Notifications/Rules.php
 
 		-
-			message: '#^Method IShot\\Booking\\Persistence\\BookingRepository\:\:findByTokenHash\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: ../../wordpress/wp-content/plugins/ishot-booking/src/Persistence/BookingRepository.php
-
-		-
 			message: '#^Method IShot\\Booking\\Persistence\\BookingRepository\:\:log\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1

@@ -222,15 +222,16 @@ final class BookingRepository {
 	 * rollback restores the original locks and times exactly. (Releasing first lets a booking
 	 * move by less than its own length.)
 	 *
+	 * @param DateTimeImmutable|null $hold_until A new end for the booking's hold; null leaves it as it is.
 	 * @throws SlotConflict             Part of the new time is held by another booking.
 	 * @throws StaleBooking             The booking changed since $expected_version was read.
 	 * @throws InvalidArgumentException Unknown booking, or one that no longer holds a slot.
 	 * @throws CalendarBusy             Every attempt lost a deadlock and the new time is still free.
 	 */
-	public function reschedule( int $id, DateTimeImmutable $new_start, int $expected_version, ?int $actor_user_id = null ): void {
+	public function reschedule( int $id, DateTimeImmutable $new_start, int $expected_version, ?int $actor_user_id = null, ?DateTimeImmutable $hold_until = null ): void {
 		$claim = null; // [resource id, units] the last attempt tried to lock
 		$this->inTransaction(
-			function () use ( $id, $new_start, $expected_version, $actor_user_id, &$claim ): void {
+			function () use ( $id, $new_start, $expected_version, $actor_user_id, $hold_until, &$claim ): void {
 				$row    = $this->lockForUpdate( $id, $expected_version );
 				$status = BookingStatus::from( $row['status'] );
 				if ( ! $status->holdsSlot() ) {
@@ -254,7 +255,7 @@ final class BookingRepository {
 							'block_end_utc'   => $blocked->end->format( self::DATETIME ),
 							'version'         => $expected_version + 1,
 							'updated_at'      => gmdate( self::DATETIME ),
-						),
+						) + ( null === $hold_until ? array() : array( 'hold_expires_at' => self::utc( $hold_until ) ) ),
 						array( 'id' => $id )
 					),
 					'move the booking'
@@ -276,6 +277,44 @@ final class BookingRepository {
 					$this->throwIfHeldByOthers( $e, $claim[0], $claim[1], $id );
 				}
 				throw $e;
+			}
+		);
+	}
+
+	/** A moment as the tables store it. */
+	public static function utc( DateTimeImmutable $moment ): string {
+		return gmdate( self::DATETIME, $moment->getTimestamp() );
+	}
+
+	/**
+	 * Withdraws every manage link of a live booking, the one returned at creation included, and queues an email with a new one.
+	 *
+	 * @throws StaleBooking             The booking changed since $expected_version was read.
+	 * @throws InvalidArgumentException Unknown booking, or one that can no longer happen.
+	 * @throws CalendarBusy             Every attempt lost a deadlock or lock wait; nothing changed.
+	 * @throws RuntimeException         Any other database failure (nothing changed: the old links still work).
+	 */
+	public function renewLinks( int $id, int $expected_version, ?int $actor_user_id = null ): void {
+		$this->inTransaction(
+			function () use ( $id, $expected_version, $actor_user_id ): void {
+				$row = $this->lockForUpdate( $id, $expected_version );
+				if ( ! BookingStatus::from( $row['status'] )->holdsSlot() ) {
+					throw new InvalidArgumentException( "A {$row['status']} booking needs no new link." );
+				}
+				$this->txn->write( fn() => $this->db->delete( Schema::links(), array( 'booking_id' => $id ) ), 'withdraw the links' );
+				$this->txn->write(
+					fn() => $this->db->update(
+						Schema::bookings(),
+						array(
+							'public_token_hash' => null,
+							'version'           => $expected_version + 1,
+							'updated_at'        => gmdate( self::DATETIME ),
+						),
+						array( 'id' => $id )
+					),
+					'withdraw the first link'
+				);
+				$this->log( $id, 'links_renewed', null, null, $actor_user_id );
 			}
 		);
 	}
@@ -318,18 +357,41 @@ final class BookingRepository {
 		);
 	}
 
-	/** @return array<string, mixed>|null The booking whose manage-token hash matches. */
-	/** The booking for a manage-link token hash: the one returned at creation, or one issued in an email. */
+	/**
+	 * Runs one SELECT whose failure must not pass for "nothing found". The result of query() decides, not last_error:
+	 * a lost connection leaves no text.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 * @throws ReadFailed
+	 */
+	private function rows( string $prepared ): array {
+		if ( false === $this->txn->quietly( fn() => $this->db->query( $prepared ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			throw new ReadFailed( 'Could not read the bookings: ' . $this->db->last_error, DbError::errno( $this->db ) );
+		}
+		return array_map( 'get_object_vars', $this->db->last_result ?? array() );
+	}
+
+	/**
+	 * @return array<string, mixed>|null
+	 * @throws ReadFailed
+	 */
+	private function row( string $prepared ): ?array {
+		return $this->rows( $prepared )[0] ?? null;
+	}
+
+	/**
+	 * The booking for a manage-link token hash: the one returned at creation, or one issued in an email.
+	 *
+	 * @return array<string, mixed>|null
+	 * @throws ReadFailed
+	 */
 	public function findByTokenHash( string $hash ): ?array {
-		$row = $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE public_token_hash = %s', $hash ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		$row = $this->row( $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE public_token_hash = %s', $hash ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		if ( null !== $row ) {
 			return $row;
 		}
-		$id = ( new ManageLinks( $this->db ) )->bookingFor( $hash );
-		return null === $id ? null : $this->find( $id );
+		$link = $this->row( $this->db->prepare( 'SELECT booking_id FROM ' . Schema::links() . ' WHERE token_hash = %s', $hash ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return null === $link ? null : $this->find( (int) $link['booking_id'] );
 	}
 
 	/** Unpaid and past hold_expires_at: whether or not it has been released yet, such a booking no longer holds its time. */
@@ -453,7 +515,9 @@ final class BookingRepository {
 	 *        when: 'upcoming' (soonest first), 'past' (latest first), or all (latest first).
 	 *        For staff they go by the start time alone. For an owner, upcoming means still going to
 	 *        happen: not over yet, live, and not a lapsed hold; past is everything else.
+	 *        status: with `now`, a lapsed hold counts as expired, as HoldExpiry::asOf() shows it.
 	 * @return array{rows: array<int, array<string, mixed>>, total: int}
+	 * @throws ReadFailed
 	 */
 	public function search( array $filters, int $per_page, int $page ): array {
 		$where = array( "kind = 'booking'" );
@@ -463,6 +527,11 @@ final class BookingRepository {
 		if ( ! empty( $filters['status'] ) ) {
 			$where[] = 'status = %s';
 			$args[]  = $filters['status'];
+			if ( isset( $filters['now'] ) ) {
+				$expired = BookingStatus::Expired->value === $filters['status'];
+				$where[] = '(' . array_pop( $where ) . ( $expired ? ' OR (' : ' AND NOT (' ) . self::LAPSED . '))';
+				$args[]  = $filters['now'];
+			}
 		}
 		$when = $filters['when'] ?? 'all';
 		if ( 'upcoming' === $when || 'past' === $when ) {
@@ -492,14 +561,11 @@ final class BookingRepository {
 
 		$sql_where = implode( ' AND ', $where );
 		$table     = Schema::bookings() . ' b';
-		$total     = (int) $this->db->get_var( $this->prepareMaybe( "SELECT COUNT(*) FROM {$table} WHERE {$sql_where}", $args ) );
-		$rows      = $this->db->get_results(
-			$this->db->prepare( "SELECT * FROM {$table} WHERE {$sql_where} ORDER BY {$order} LIMIT %d OFFSET %d", array_merge( $args, array( $per_page, max( 0, ( $page - 1 ) * $per_page ) ) ) ), // phpcs:ignore WordPress.DB.PreparedSQL
-			ARRAY_A
-		);
+		$total     = $this->row( $this->prepareMaybe( "SELECT COUNT(*) AS n FROM {$table} WHERE {$sql_where}", $args ) );
+		$rows      = $this->rows( $this->db->prepare( "SELECT * FROM {$table} WHERE {$sql_where} ORDER BY {$order} LIMIT %d OFFSET %d", array_merge( $args, array( $per_page, max( 0, ( $page - 1 ) * $per_page ) ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		return array(
 			'rows'  => $rows,
-			'total' => $total,
+			'total' => (int) ( $total['n'] ?? 0 ),
 		);
 	}
 
@@ -516,13 +582,13 @@ final class BookingRepository {
 			: array( 'anonymised_at IS NULL AND (client_user_id = %d OR (client_user_id IS NULL AND client_email = %s))', array( $user_id, $verified_email ) );
 	}
 
-	/** @return array<string, mixed>|null The client booking (never a staff block) with this id, if it is the account's own. */
+	/**
+	 * @return array<string, mixed>|null The client booking (never a staff block) with this id, if it is the account's own.
+	 * @throws ReadFailed
+	 */
 	public function findOwned( int $id, int $user_id, ?string $verified_email ): ?array {
 		[ $owned, $owner ] = self::ownedBy( $user_id, $verified_email );
-		return $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . " WHERE id = %d AND kind = 'booking' AND {$owned}", array_merge( array( $id ), $owner ) ), // phpcs:ignore WordPress.DB.PreparedSQL
-			ARRAY_A
-		);
+		return $this->row( $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . " WHERE id = %d AND kind = 'booking' AND {$owned}", array_merge( array( $id ), $owner ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 
 	/** Links an unclaimed booking to a client account; a booking already linked never moves. */
@@ -532,9 +598,10 @@ final class BookingRepository {
 		);
 	}
 
-	public function countWithStatus( BookingStatus $status ): int {
+	/** Client bookings with a status, not counting holds that have lapsed. */
+	public function countWithStatus( BookingStatus $status, string $now_utc ): int {
 		return (int) $this->db->get_var(
-			$this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . " WHERE kind = 'booking' AND status = %s", $status->value ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . " b WHERE kind = 'booking' AND status = %s AND NOT (" . self::LAPSED . ')', $status->value, $now_utc ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		);
 	}
 
@@ -556,20 +623,20 @@ final class BookingRepository {
 		return array() === $args ? $sql : $this->db->prepare( $sql, $args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
-	/** @return array<int, array<string, mixed>> Audit events for a booking, oldest first. */
+	/**
+	 * @return array<int, array<string, mixed>> Audit events for a booking, oldest first.
+	 * @throws ReadFailed
+	 */
 	public function events( int $booking_id ): array {
-		return $this->db->get_results(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::events() . ' WHERE booking_id = %d ORDER BY id', $booking_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		return $this->rows( $this->db->prepare( 'SELECT * FROM ' . Schema::events() . ' WHERE booking_id = %d ORDER BY id', $booking_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
-	/** @return array<string, mixed>|null */
+	/**
+	 * @return array<string, mixed>|null
+	 * @throws ReadFailed
+	 */
 	public function find( int $id ): ?array {
-		return $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d', $id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		return $this->row( $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

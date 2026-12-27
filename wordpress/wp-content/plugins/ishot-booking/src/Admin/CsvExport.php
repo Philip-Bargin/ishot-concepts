@@ -1,7 +1,10 @@
 <?php
 namespace IShot\Booking\Admin;
 
+use DateTimeImmutable;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
 
 /**
@@ -34,9 +37,11 @@ final class CsvExport {
 	/**
 	 * @param array{status?: string, when?: string, q?: string} $filters
 	 * @return array<int, string[]> Header row, then one row per booking.
+	 * @throws ReadFailed Never a file with some of the bookings only.
 	 */
 	public static function rows( array $filters ): array {
 		global $wpdb;
+		$now   = new DateTimeImmutable( 'now' );
 		$repo  = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
 		$out   = array(
 			array(
@@ -59,11 +64,12 @@ final class CsvExport {
 			'status' => (string) ( $filters['status'] ?? '' ),
 			'when'   => (string) ( $filters['when'] ?? 'all' ),
 			'q'      => (string) ( $filters['q'] ?? '' ),
-			'now'    => gmdate( 'Y-m-d H:i:s' ),
+			'now'    => BookingRepository::utc( $now ),
 		);
 		for ( $page = 1; ; $page++ ) {
 			$batch = $repo->search( $query, self::BATCH, $page )['rows'];
 			foreach ( $batch as $row ) {
+				$row   = HoldExpiry::asOf( $row, $now );
 				$out[] = array_map(
 					static fn( $v ) => self::cell( (string) $v ),
 					array(
@@ -145,7 +151,11 @@ final class CsvExport {
 			'q'      => sanitize_text_field( wp_unslash( $_GET['s'] ?? '' ) ),
 		);
 		// phpcs:enable
-		$rows = self::rows( $filters );
+		try {
+			$rows = self::rows( $filters );
+		} catch ( ReadFailed $e ) {
+			wp_die( esc_html( View::unreadable() ), '', array( 'response' => 503 ) );
+		}
 		self::log( $rows, $filters );
 
 		nocache_headers();

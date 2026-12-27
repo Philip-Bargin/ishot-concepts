@@ -6,7 +6,8 @@ use wpdb;
 /**
  * Manage-booking links issued in emails. Each email gets its own random token; only its
  * SHA-256 hash is stored, so neither the database nor the outbox can reveal a working link.
- * Earlier emails' links keep working (they expire with the booking, see ClientBookings).
+ * Earlier emails' links keep working (they expire with the booking, see ClientBookings) until staff
+ * withdraw them all (BookingRepository::renewLinks()).
  */
 final class ManageLinks {
 
@@ -38,12 +39,5 @@ final class ManageLinks {
 	/** Withdraws a link whose email was never delivered. */
 	public function revoke( string $hash ): void {
 		$this->db->delete( Schema::links(), array( 'token_hash' => $hash ) );
-	}
-
-	public function bookingFor( string $hash ): ?int {
-		$id = $this->db->get_var(
-			$this->db->prepare( 'SELECT booking_id FROM ' . Schema::links() . ' WHERE token_hash = %s', $hash ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		);
-		return null === $id ? null : (int) $id;
 	}
 }

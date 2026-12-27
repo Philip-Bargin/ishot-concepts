@@ -26,6 +26,7 @@ final class Rules {
 		'client_rescheduled'  => self::STUDIO,
 		'cancelled'           => self::CLIENT,
 		'client_cancelled'    => self::STUDIO,
+		'link_renewed'        => self::CLIENT,
 		'hold_expired'        => self::CLIENT,
 		'hold_expired_studio' => self::STUDIO,
 		'reminder'            => self::CLIENT,
@@ -33,7 +34,7 @@ final class Rules {
 	);
 
 	/** Emails to the client that can be sent before the studio has answered the request; with a calendar file it has. */
-	public const UNANSWERED = array( 'request_received', 'rescheduled', 'cancelled', 'hold_expired' );
+	public const UNANSWERED = array( 'request_received', 'rescheduled', 'cancelled', 'hold_expired', 'link_renewed' );
 
 	/**
 	 * @param array<string, mixed> $payload    The audit event's payload (e.g. ['by' => 'client']).
@@ -49,6 +50,9 @@ final class Rules {
 		}
 		if ( 'status_changed' === $action ) {
 			return self::statusChanged( $from, (string) $to, $payload, $by_staff );
+		}
+		if ( 'links_renewed' === $action ) {
+			return array( new Planned( 'link_renewed' ) );
 		}
 		if ( 'rescheduled' === $action ) {
 			$planned = array( new Planned( 'rescheduled', 'confirmed' === $status_now ? Ics::REQUEST : null ) );

@@ -6,6 +6,7 @@ use IShot\Booking\Application\ChangeRefused;
 use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Frontend\ManageUrl;
+use IShot\Booking\Persistence\ReadFailed;
 use WP_Error;
 use WP_HTTP_Response;
 use WP_REST_Request;
@@ -13,8 +14,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 /**
- * The client's manage-booking link: GET and PATCH /bookings/{token}.
- * The token is the credential. Unknown tokens get 404 so a guess reveals nothing, and
+ * The client's manage-booking link: GET and PATCH /manage, with the token in the X-Ishot-Manage-Token header.
+ * The token is the credential, so no route takes it in a URL, which would put it in access logs. Unknown tokens get 404 so a guess reveals nothing, and
  * every request counts against a per-address limit to make guessing pointless.
  */
 final class ClientController {
@@ -22,20 +23,18 @@ final class ClientController {
 	public function register(): void {
 		$change_args = ClientChange::args();
 
-		// The standard route: the token travels in the X-Ishot-Manage-Token header, never in a URL
-		// (see Frontend\ManageUrl).
 		register_rest_route(
 			PublicController::NAMESPACE,
 			'/manage',
 			array(
 				array(
 					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'show' ),
+					'callback'            => BusyError::guard( array( $this, 'show' ) ),
 					'permission_callback' => '__return_true',
 				),
 				array(
 					'methods'             => WP_REST_Server::EDITABLE,
-					'callback'            => array( $this, 'change' ),
+					'callback'            => BusyError::guard( array( $this, 'change' ) ),
 					'permission_callback' => '__return_true',
 					'args'                => $change_args,
 				),
@@ -47,7 +46,7 @@ final class ClientController {
 			BookingIcs::ROUTE,
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'calendar' ),
+				'callback'            => BusyError::guard( array( $this, 'calendar' ) ),
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -61,50 +60,17 @@ final class ClientController {
 				$route,
 				array(
 					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'times' ),
+					'callback'            => BusyError::guard( array( $this, 'times' ) ),
 					'permission_callback' => '__return_true',
 					'args'                => $args,
 				)
 			);
 		}
-
-		// Deprecated: the token in the path ends up in access logs. Kept for links and clients
-		// made during testing; responses point to /manage.
-		register_rest_route(
-			PublicController::NAMESPACE,
-			'/bookings/(?P<token>[0-9a-f]{64})',
-			array(
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'show' ),
-					'permission_callback' => '__return_true',
-				),
-				array(
-					'methods'             => WP_REST_Server::EDITABLE,
-					'callback'            => array( $this, 'change' ),
-					'permission_callback' => '__return_true',
-					'args'                => $change_args,
-				),
-			)
-		);
 	}
 
-	/** The token from the header (standard) or the path (deprecated route); '' if neither. */
+	/** The token from the header, never from the URL; '' without one. */
 	private static function token( WP_REST_Request $request ): string {
-		// Only the deprecated route's path segment counts; a ?token= query string never does.
-		$path = $request->get_url_params()['token'] ?? null;
-		if ( null !== $path ) {
-			return (string) $path;
-		}
 		return ManageUrl::tokenFromHeader( $request->get_header( 'x_ishot_manage_token' ) );
-	}
-
-	private static function withDeprecation( WP_REST_Response|WP_Error $response, WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		if ( $response instanceof WP_REST_Response && isset( $request->get_url_params()['token'] ) ) {
-			$response->header( 'Deprecation', 'true' );
-			$response->header( 'Link', '<' . rest_url( PublicController::NAMESPACE . '/manage' ) . '>; rel="successor-version"' );
-		}
-		return $response;
 	}
 
 	private static function limited(): ?WP_Error {
@@ -136,14 +102,6 @@ final class ClientController {
 		$response->header( 'Cache-Control', 'no-store' );
 		$response->header( 'X-Robots-Tag', 'noindex' );
 		return $response;
-	}
-
-	public function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return self::withDeprecation( $this->doShow( self::token( $request ) ), $request );
-	}
-
-	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return self::withDeprecation( $this->doChange( $request, self::token( $request ) ), $request );
 	}
 
 	/** The booking as a calendar file. CalendarFeed::serveRaw() sends it as it is; errors stay JSON. */
@@ -180,24 +138,24 @@ final class ClientController {
 		return null === $row ? self::notFound() : ClientChange::times( $bookings, $row, $request, $now );
 	}
 
-	private function doShow( string $token ): WP_REST_Response|WP_Error {
+	public function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$limited = self::limited();
 		if ( null !== $limited ) {
 			return $limited;
 		}
 		$now      = new DateTimeImmutable( 'now' );
 		$bookings = ClientBookings::fromSettings();
-		return self::respond( $bookings->find( $token, $now ), $bookings, $now );
+		return self::respond( $bookings->find( self::token( $request ), $now ), $bookings, $now );
 	}
 
-	private function doChange( WP_REST_Request $request, string $token ): WP_REST_Response|WP_Error {
+	public function change( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$limited = self::limited();
 		if ( null !== $limited ) {
 			return $limited;
 		}
 		$now      = new DateTimeImmutable( 'now' );
 		$bookings = ClientBookings::fromSettings();
-		$row      = $bookings->find( $token, $now );
+		$row      = $bookings->find( self::token( $request ), $now );
 		if ( null === $row ) {
 			return self::notFound();
 		}
@@ -205,7 +163,11 @@ final class ClientController {
 		if ( null !== $refused ) {
 			return $refused;
 		}
-		$row = $bookings->find( $token, $now );
-		return null === $row ? UnconfirmedError::create() : self::respond( $row, $bookings, $now ); // the change is saved: never "not found"
+		try { // the change is saved: never "not found", nor "nothing was changed"
+			$row = $bookings->find( self::token( $request ), $now );
+			return null === $row ? UnconfirmedError::create() : self::respond( $row, $bookings, $now );
+		} catch ( ReadFailed $e ) {
+			return UnconfirmedError::create();
+		}
 	}
 }

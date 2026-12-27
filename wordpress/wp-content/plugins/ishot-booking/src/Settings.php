@@ -3,6 +3,7 @@ namespace IShot\Booking;
 
 use IShot\Booking\Domain\BookingPolicy;
 use IShot\Booking\Domain\OpeningHours;
+use IShot\Booking\Frontend\ManageUrl;
 
 /**
  * Studio booking settings, stored in one option and merged over safe defaults.
@@ -63,10 +64,13 @@ final class Settings {
 		return '' !== $address ? $address : (string) get_option( 'admin_email' );
 	}
 
-	/** The page that reads the manage-booking token from the URL fragment (never sent to servers). */
+	/**
+	 * The page that reads the manage-booking token from the URL fragment (never sent to servers). A stored address of
+	 * another site, for example from before a move to a new domain, is not used: the emails would send tokens there.
+	 */
 	public static function manageUrl(): string {
 		$url = (string) self::all()['manage_url'];
-		return '' !== $url ? $url : home_url( '/manage-booking/' );
+		return '' !== $url && ManageUrl::isOurs( $url ) ? $url : home_url( '/manage-booking/' );
 	}
 
 	/** @return array<string, mixed> */

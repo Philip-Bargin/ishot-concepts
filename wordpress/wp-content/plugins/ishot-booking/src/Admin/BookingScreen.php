@@ -3,10 +3,12 @@ namespace IShot\Booking\Admin;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Notifications\Outbox;
 use IShot\Booking\Notifications\Templates;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
 
 /** One booking: details, the actions this user may take now, and its audit timeline. */
@@ -14,9 +16,9 @@ final class BookingScreen {
 
 	/** Candidate actions per status, in the order buttons appear (primary first). */
 	private const BY_STATUS = array(
-		'requested'       => array( 'confirm', 'request_deposit', 'reschedule', 'cancel' ),
-		'pending_deposit' => array( 'deposit_received', 'confirm', 'reschedule', 'cancel' ),
-		'confirmed'       => array( 'complete', 'no_show', 'reschedule', 'cancel' ),
+		'requested'       => array( 'confirm', 'request_deposit', 'reschedule', 'renew_link', 'cancel' ),
+		'pending_deposit' => array( 'deposit_received', 'confirm', 'reschedule', 'renew_link', 'cancel' ),
+		'confirmed'       => array( 'complete', 'no_show', 'reschedule', 'renew_link', 'cancel' ),
 	);
 
 	/** Only meaningful once the session has started. */
@@ -27,7 +29,7 @@ final class BookingScreen {
 	 * @return string[]
 	 */
 	public static function availableActions( array $row, DateTimeImmutable $now ): array {
-		if ( 'booking' !== $row['kind'] ) {
+		if ( 'booking' !== $row['kind'] || null !== $row['anonymised_at'] ) {
 			return array();
 		}
 		$started = $now >= new DateTimeImmutable( $row['start_utc'], new DateTimeZone( 'UTC' ) );
@@ -48,6 +50,7 @@ final class BookingScreen {
 			'complete'         => __( 'Mark completed', 'ishot-booking' ),
 			'no_show'          => __( 'Mark no-show', 'ishot-booking' ),
 			'reschedule'       => __( 'Move to new time', 'ishot-booking' ),
+			'renew_link'       => __( 'Withdraw links and send a new one', 'ishot-booking' ),
 			'cancel'           => __( 'Cancel booking', 'ishot-booking' ),
 		);
 		return $labels[ $action ];
@@ -105,6 +108,7 @@ final class BookingScreen {
 				__( 'Email not delivered: %s', 'ishot-booking' ),
 				Templates::defaults()[ $payload['template'] ?? '' ]['label'] ?? (string) ( $payload['template'] ?? '' )
 			),
+			'links_renewed'  => __( 'Links withdrawn, new one sent to the client', 'ishot-booking' ),
 			'anonymised'     => __( 'Client details anonymised', 'ishot-booking' ),
 			default          => $event['action'],
 		};
@@ -174,16 +178,26 @@ final class BookingScreen {
 	public static function render( int $id, DateTimeImmutable $now ): void {
 		global $wpdb;
 		$repo = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
-		$row  = $repo->find( $id );
+		try {
+			$row     = $repo->find( $id );
+			$events  = null === $row ? array() : $repo->events( $id );
+			$missing = __( 'Booking not found.', 'ishot-booking' );
+		} catch ( ReadFailed $e ) {
+			$row     = null;
+			$events  = array();
+			$missing = View::unreadable();
+		}
 		echo '<div class="wrap ishot-admin">';
 		printf( '<p><a href="%1$s">&larr; %2$s</a></p>', esc_url( admin_url( 'admin.php?page=' . Menu::LIST_SLUG ) ), esc_html__( 'All bookings', 'ishot-booking' ) );
 		if ( null === $row ) {
-			printf( '<div class="notice notice-error"><p>%s</p></div></div>', esc_html__( 'Booking not found.', 'ishot-booking' ) );
+			printf( '<div class="notice notice-error"><p>%s</p></div></div>', esc_html( $missing ) );
 			return;
 		}
 
+		$lapsed = HoldExpiry::hasLapsed( $row, $now );
+		$status = HoldExpiry::asOf( $row, $now )['status'];
 		/* translators: %d: booking number */
-		printf( '<h1 class="ishot-title">%1$s %2$s</h1>', esc_html( sprintf( __( 'Booking #%d', 'ishot-booking' ), $id ) ), View::badge( $row['status'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge() escapes.
+		printf( '<h1 class="ishot-title">%1$s %2$s</h1>', esc_html( sprintf( __( 'Booking #%d', 'ishot-booking' ), $id ) ), View::badge( $status ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge() escapes.
 		ActionHandler::notice();
 
 		echo '<div class="ishot-detail">';
@@ -215,6 +229,9 @@ final class BookingScreen {
 		if ( array() === $actions ) {
 			echo '<p>' . esc_html__( 'No actions are available for this booking.', 'ishot-booking' ) . '</p>';
 		}
+		if ( $lapsed && array() !== $actions ) {
+			echo '<p>' . esc_html__( 'The hold on this time has lapsed, so somebody else can book it. Requesting a deposit or moving the booking starts the hold again.', 'ishot-booking' ) . '</p>';
+		}
 		foreach ( $actions as $i => $action ) {
 			echo View::formOpen( ActionHandler::POST_ACTION, ActionHandler::nonceAction( $id ), 'ishot-action' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- formOpen() escapes.
 			printf( '<input type="hidden" name="booking" value="%1$d"><input type="hidden" name="version" value="%2$d">', (int) $id, (int) $row['version'] );
@@ -231,7 +248,7 @@ final class BookingScreen {
 		self::emails( $id );
 
 		echo '<section class="ishot-panel" aria-labelledby="ishot-history"><h2 id="ishot-history">' . esc_html__( 'History', 'ishot-booking' ) . '</h2><ol class="ishot-timeline">';
-		foreach ( $repo->events( $id ) as $event ) {
+		foreach ( $events as $event ) {
 			printf(
 				'<li><time datetime="%1$s">%2$s</time> <strong>%3$s</strong> <span>%4$s</span></li>',
 				esc_attr( str_replace( ' ', 'T', $event['created_at'] ) . 'Z' ),

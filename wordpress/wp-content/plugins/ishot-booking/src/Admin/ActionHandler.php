@@ -5,6 +5,7 @@ use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Rest\Format;
@@ -63,8 +64,12 @@ final class ActionHandler {
 			return self::result( 'error', 'forbidden' );
 		}
 		$repo = self::repo();
-		if ( null === $repo->find( $id ) ) {
-			return self::result( 'error', 'not_found' );
+		try {
+			if ( null === $repo->find( $id ) ) {
+				return self::result( 'error', 'not_found' );
+			}
+		} catch ( ReadFailed $e ) {
+			return self::result( 'error', 'busy' );
 		}
 
 		$args = array(
@@ -89,7 +94,7 @@ final class ActionHandler {
 			return self::result( 'error', 'stale' );
 		} catch ( SlotConflict $e ) {
 			return self::result( 'error', 'slot_taken' );
-		} catch ( CalendarBusy $e ) {
+		} catch ( CalendarBusy | ReadFailed $e ) {
 			return self::result( 'error', 'busy' );
 		} catch ( InvalidArgumentException $e ) {
 			return self::result( 'error', 'invalid' );
@@ -136,7 +141,11 @@ final class ActionHandler {
 			return self::result( 'error', 'forbidden' );
 		}
 		$repo = self::repo();
-		$row  = $repo->find( $id );
+		try {
+			$row = $repo->find( $id );
+		} catch ( ReadFailed $e ) {
+			return self::result( 'error', 'busy' );
+		}
 		if ( null === $row || 'block' !== $row['kind'] ) {
 			return self::result( 'error', 'not_found' );
 		}
@@ -162,6 +171,7 @@ final class ActionHandler {
 			'deposit_received' => __( 'Deposit recorded and booking confirmed.', 'ishot-booking' ),
 			'cancel'           => __( 'Booking cancelled. The time is free again.', 'ishot-booking' ),
 			'reschedule'       => __( 'Booking moved to the new time.', 'ishot-booking' ),
+			'renew_link'       => __( 'The old links no longer work. The new one goes out by email: see Emails below. If nothing is listed there, that email is switched off.', 'ishot-booking' ),
 			'blocked'          => __( 'Time blocked.', 'ishot-booking' ),
 			'unblocked'        => __( 'Block removed. The time is free again.', 'ishot-booking' ),
 			'saved'            => __( 'Settings saved.', 'ishot-booking' ),

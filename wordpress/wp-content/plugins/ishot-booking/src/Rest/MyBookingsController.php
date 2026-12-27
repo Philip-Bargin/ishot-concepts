@@ -4,6 +4,7 @@ namespace IShot\Booking\Rest;
 use DateTimeImmutable;
 use IShot\Booking\Accounts\ClientAccounts;
 use IShot\Booking\Application\ClientBookings;
+use IShot\Booking\Persistence\ReadFailed;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -28,7 +29,7 @@ final class MyBookingsController {
 			'/me/bookings',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'index' ),
+				'callback'            => BusyError::guard( array( $this, 'index' ) ),
 				'permission_callback' => array( self::class, 'canRead' ),
 				'args'                => array(
 					'page'     => array(
@@ -57,12 +58,12 @@ final class MyBookingsController {
 			array(
 				array(
 					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'show' ),
+					'callback'            => BusyError::guard( array( $this, 'show' ) ),
 					'permission_callback' => array( self::class, 'canRead' ),
 				),
 				array(
 					'methods'             => WP_REST_Server::EDITABLE,
-					'callback'            => array( $this, 'change' ),
+					'callback'            => BusyError::guard( array( $this, 'change' ) ),
 					'permission_callback' => array( self::class, 'canRead' ),
 					'args'                => ClientChange::args(),
 				),
@@ -78,7 +79,7 @@ final class MyBookingsController {
 				'/me/bookings/(?P<id>\d+)/' . $route,
 				array(
 					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'times' ),
+					'callback'            => BusyError::guard( array( $this, 'times' ) ),
 					'permission_callback' => array( self::class, 'canRead' ),
 					'args'                => $args,
 				)
@@ -134,8 +135,12 @@ final class MyBookingsController {
 		if ( null !== $refused ) {
 			return $refused;
 		}
-		$row = self::owned( $request, $bookings, $now );
-		return null === $row ? UnconfirmedError::create() : self::response( self::item( $row, $bookings, $now ) ); // the change is saved: never "not found"
+		try { // the change is saved: never "not found", nor "nothing was changed"
+			$row = self::owned( $request, $bookings, $now );
+			return null === $row ? UnconfirmedError::create() : self::response( self::item( $row, $bookings, $now ) );
+		} catch ( ReadFailed $e ) {
+			return UnconfirmedError::create();
+		}
 	}
 
 	/** Where the booking can move to; see ClientChange::times(). */

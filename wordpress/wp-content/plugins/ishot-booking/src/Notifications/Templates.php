@@ -93,6 +93,13 @@ final class Templates {
 				'intro'   => __( '{client_name} cancelled their {service} on {date} at {time}. The time is free again.', 'ishot-booking' ),
 				'cta'     => self::CTA_ADMIN,
 			),
+			'link_renewed'        => array(
+				'label'   => __( 'New booking link (client)', 'ishot-booking' ),
+				'subject' => __( 'A new link for your booking on {date}', 'ishot-booking' ),
+				'heading' => __( 'Your new booking link', 'ishot-booking' ),
+				'intro'   => __( 'Hi {client_name}, here is a new link for your {service} on {date} at {time}. The links in our earlier emails no longer work. The booking itself has not changed.', 'ishot-booking' ),
+				'cta'     => self::CTA_MANAGE,
+			),
 			'hold_expired'        => array(
 				'label'   => __( 'Request lapsed (client)', 'ishot-booking' ),
 				'subject' => __( 'Your booking request for {date} has lapsed', 'ishot-booking' ),

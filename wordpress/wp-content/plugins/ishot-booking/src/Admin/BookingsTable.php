@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Admin;
 
+use DateTimeImmutable;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Settings;
 use WP_List_Table;
@@ -51,20 +53,22 @@ final class BookingsTable extends WP_List_Table {
 		);
 	}
 
+	/** @throws \IShot\Booking\Persistence\ReadFailed The list could not be read. */
 	public function prepare_items(): void {
 		global $wpdb;
+		$now                   = new DateTimeImmutable( 'now' );
 		$repo                  = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
 		$result                = $repo->search(
 			array(
 				'status' => $this->filters['status'] ?? '',
 				'when'   => $this->filters['when'] ?? 'upcoming',
-				'now'    => gmdate( 'Y-m-d H:i:s' ),
+				'now'    => BookingRepository::utc( $now ),
 				'q'      => $this->filters['q'] ?? '',
 			),
 			self::PER_PAGE,
 			max( 1, (int) ( $this->filters['paged'] ?? 1 ) )
 		);
-		$this->items           = $result['rows'];
+		$this->items           = array_map( static fn( array $row ): array => HoldExpiry::asOf( $row, $now ), $result['rows'] );
 		$this->_column_headers = array( $this->get_columns(), array(), array() );
 		$this->set_pagination_args(
 			array(

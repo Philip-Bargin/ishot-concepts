@@ -12,6 +12,7 @@ use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\BookingUnconfirmed;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
 use WP_Error;
 use WP_REST_Request;
@@ -374,7 +375,11 @@ final class PublicController {
 	/** @return array<string, string|null>|null Null when the booking could not be read. */
 	private function summary( int $booking_id ): ?array {
 		global $wpdb;
-		$row = ( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ) )->find( $booking_id );
+		try {
+			$row = ( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ) )->find( $booking_id );
+		} catch ( ReadFailed $e ) {
+			return null;
+		}
 		if ( null === $row ) {
 			return null;
 		}

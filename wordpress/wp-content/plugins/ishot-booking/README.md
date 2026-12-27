@@ -165,10 +165,11 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
 - **The token stays in the URL fragment.** Browsers never send fragments to servers, so the token never reaches access logs, proxies, analytics or `Referer`.
 - **How the page uses it:** it reads `location.hash` and calls `GET`/`PATCH /wp-json/ishot/v1/manage` with the token in the **`X-Ishot-Manage-Token` header**. It then clears the hash with `history.replaceState`.
 - **The page itself** is served with `Referrer-Policy: no-referrer`, `Cache-Control: no-store, private` and `X-Robots-Tag: noindex`.
-- **Backward compatibility:**
+- **Older links:**
   - Links already emailed (`/manage-booking/#token=…`) keep working, including the per-email tokens in `ishot_booking_links`.
-  - Older shapes, `/manage/<token>` (the prototype's) and `/manage-booking/?token=<token>`, get a 302 to the fragment form with the same privacy headers.
-  - `GET`/`PATCH /bookings/{token}` still answers. It's **deprecated** because the token sits in the path: responses carry `Deprecation: true` and a `Link` to `/manage`. Remove it once the Phase 3e page ships.
+  - A token in a path or a query opens nothing. `/bookings/{token}` and the redirects from older shapes were removed before launch, because such addresses end up in access logs.
+- **The page's address** (`manage_url`, Bookings → Emails) must be on this site, and https except on a local or development site. A stored address elsewhere is ignored and `/manage-booking/` is used.
+- **Withdrawing links:** "Withdraw links and send a new one" on the booking (`manage_ishot_bookings`) stops every earlier link at once and queues the `link_renewed` email. If that email is switched off, no new link is sent.
 
 - **`GET`:** shows the `reference` (`#123`), status, client name, service, times, location, deposit, `hold_expires_at`, `change_deadline`, `can_cancel` and `can_reschedule` (`Rest\ClientBookingPresenter`, shared with My bookings).
   - `deposit` is `{amount, currency, status, instructions}`. `amount` is `null` when the studio entered none (or 0). `instructions` is the gateway's text only while the booking is `pending_deposit`, else `null`.
@@ -257,10 +258,11 @@ Every button posts to `admin-post.php` with a per-booking nonce and the version 
 | `hold_expired`, `hold_expired_studio` | client, studio | Hold lapsed |
 | `reminder` | client | 24 h before a confirmed session (again after a move) |
 | `thank_you` | client | Marked completed |
+| `link_renewed` | client | Staff withdrew the manage links; this has the new one |
 
 **Calendar files:** one UID per booking (`booking-{id}@{site host}`), and `SEQUENCE` equals the booking's `version`, which grows with every change. Calendar apps therefore move or remove the existing event rather than adding a duplicate.
 
-**Manage links:** every client email gets a freshly minted token. Only its SHA-256 hash is stored, in `ishot_booking_links`. The token travels in the URL fragment (`/manage-booking/#token=…`), which browsers never send to servers or put in `Referer`. Links from earlier emails keep working. A link whose email was never delivered is revoked.
+**Manage links:** every client email gets a freshly minted token. Only its SHA-256 hash is stored, in `ishot_booking_links`. The token travels in the URL fragment (`/manage-booking/#token=…`), which browsers never send to servers or put in `Referer`. Links from earlier emails keep working until staff withdraw them. A link whose email was never delivered is revoked.
 
 **Settings** (Bookings → Emails, `manage_ishot_settings`): sender name and address, Reply-To, studio notification address, currency, deposit instructions, the manage page URL, and per template an on/off switch, subject and opening paragraph. Booking details and links are always added, so an edit cannot drop them. The HTML uses the design tokens from `assets/email/theme.json`, and every email has a plain-text alternative. Delivery goes through `wp_mail()`, so production should use an SMTP plugin with SPF, DKIM and DMARC set up on the domain.
 
@@ -278,7 +280,9 @@ Adding a gateway later (PayPal, mobile money) needs no schema change. Implement 
 - **What erasure does:** past or cancelled bookings are anonymised. That clears the name, email, phone, location, notes, account link, payment reference and public token. It also deletes the booking's queued and sent email snapshots and every manage link, and strips note and reason text from the audit log. Date, service, status and deposit amount are kept for the studio's accounts. An `anonymised` audit event records it.
 - **What erasure keeps:** upcoming live bookings (requested, awaiting deposit, confirmed). The erasure screen says which ones and why; cancel them first, or erase again after the session.
 - **When erasure fails:** each booking is erased in one all-or-nothing transaction (`Persistence\Transaction`: every statement and the COMMIT checked, deadlocks and lock waits retried 3 times). If one still fails, that booking is unchanged, the eraser goes on with the others in the same batch (100 bookings, or 15 s: filter `ishot_booking_erasure_seconds`) and returns a `WP_Error` (`ishot_erasure_failed`; its data lists `removed`, `enquiries`, `retained`, `failed` and whether bookings are `unfinished`). WordPress then shows a general error and keeps the request open; an admin notice names the bookings until they are erased. Run the request again to finish. If the database connection itself is lost, WordPress ends the request with its own database error: again nothing half-erased, and the request stays open. It must not answer with `items_retained` instead: WordPress completes a request as soon as the last eraser says `done`. Each failure fires `ishot_booking_erasure_failed` (booking id, or 0 for a query about the client; exception).
-- **Retention:** a daily Action Scheduler job (`ishot_booking_retention`) anonymises bookings whose session ended more than **Keep client details** months ago (Bookings → Settings; default 24; 0 turns it off). A booking it cannot anonymise fires the same action and is tried again the next day.
+- **Retention:** a daily Action Scheduler job (`ishot_booking_retention`) anonymises bookings whose session ended more than **Keep client details** months ago (Bookings → Settings; default 24; 0 turns it off). One run works for up to 20 s (filter `ishot_booking_retention_seconds`) and continues a minute later if bookings are left. A booking it cannot anonymise fires the same action and is tried again the next day.
+- **When an export cannot read everything**, it stops with an error instead of a shorter file (action `ishot_booking_export_failed`).
+- **Anonymised bookings are final:** staff cannot change them or write on them.
 - **Policy text:** suggested wording is added to Settings → Privacy → Policy guide.
 
 ## Content types (Phase 3d)

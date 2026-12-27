@@ -4,6 +4,7 @@ namespace IShot\Booking\Calendar;
 use DateTimeImmutable;
 use DateTimeZone;
 use IShot\Booking\Admin\View;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Notifications\Renderer;
@@ -85,6 +86,7 @@ final class CalendarFeed {
 		);
 		$events = array();
 		foreach ( $rows as $row ) {
+			$row = HoldExpiry::asOf( $row, $now );
 			if ( BookingStatus::from( $row['status'] )->holdsSlot() || 'completed' === $row['status'] ) {
 				$events[] = self::event( $row );
 			}

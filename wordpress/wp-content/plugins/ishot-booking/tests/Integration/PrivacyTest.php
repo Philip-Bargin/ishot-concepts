@@ -167,6 +167,45 @@ final class PrivacyTest extends WP_UnitTestCase {
 		$this->assertSame( 0, ( new Retention() )->purge( $now ), 'already done' );
 	}
 
+	/** @return int[] Finished bookings, put in directly: there are many. */
+	private function manyPast( int $count ): array {
+		global $wpdb;
+		$rows = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$start  = gmdate( 'Y-m-d H:i:s', strtotime( '2020-01-01 10:00:00 UTC' ) + $i * DAY_IN_SECONDS );
+			$rows[] = $wpdb->prepare( "('booking', 'completed', %s, %s, %s, %s, 'Ada Test', 'ada@example.com', %s, %s)", $start, $start, $start, $start, $start, $start );
+		}
+		$wpdb->query( 'INSERT INTO ' . Schema::bookings() . ' (kind, status, start_utc, end_utc, block_start_utc, block_end_utc, client_name, client_email, created_at, updated_at) VALUES ' . implode( ', ', $rows ) ); // phpcs:ignore
+		return array_map( 'intval', $wpdb->get_col( 'SELECT id FROM ' . Schema::bookings() . ' ORDER BY id' ) ); // phpcs:ignore
+	}
+
+	private static function left(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE anonymised_at IS NULL' ); // phpcs:ignore
+	}
+
+	public function test_one_retention_run_goes_past_its_first_two_hundred_bookings(): void {
+		$this->manyPast( 203 );
+		$this->assertSame( 203, ( new Retention() )->purge( new DateTimeImmutable( 'now' ) ) );
+		$this->assertSame( 0, self::left() );
+	}
+
+	/** The job itself is still running then, and Action Scheduler refuses a second "unique" action beside a running one. */
+	public function test_a_retention_job_that_runs_out_of_time_continues_soon(): void {
+		$this->manyPast( 3 );
+		add_filter( 'ishot_booking_retention_seconds', '__return_zero' );
+		as_unschedule_all_actions( Retention::HOOK );
+		$job = as_enqueue_async_action( Retention::HOOK, array(), \IShot\Booking\Notifications\Queue::GROUP );
+
+		\ActionScheduler::runner()->process_action( $job );
+
+		$this->assertSame( 2, self::left(), 'one booking at least, whatever the time' );
+		$next = as_get_scheduled_actions( array( 'hook' => Retention::HOOK, 'status' => 'pending' ), 'ids' );
+		$this->assertCount( 1, $next );
+		\ActionScheduler::runner()->process_action( (int) reset( $next ) );
+		$this->assertSame( 1, self::left() );
+	}
+
 	public function test_retention_of_zero_months_keeps_everything(): void {
 		Settings::update( array( 'retention_months' => 0 ) );
 		$id = $this->pastBooking( '2015-01-01 10:00:00' );

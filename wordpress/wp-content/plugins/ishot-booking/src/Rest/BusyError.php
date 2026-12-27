@@ -1,6 +1,10 @@
 <?php
 namespace IShot\Booking\Rest;
 
+use Closure;
+use IShot\Booking\Persistence\ReadFailed;
+use WP_Error;
+use WP_REST_Request;
 use WP_REST_Response;
 
 /**
@@ -15,11 +19,32 @@ final class BusyError {
 	/** Seconds a client should wait before sending the request again. */
 	public const RETRY_AFTER = 2;
 
-	public static function create(): WP_REST_Response {
+	/** For ReadFailed: the booking may well be there, so never "not found". Same code: nothing changed, ask again. */
+	public static function unreadable(): WP_REST_Response {
+		return self::create( __( 'We could not look that up just now. Nothing was changed. Please try again in a moment.', 'ishot-booking' ) );
+	}
+
+	/**
+	 * Wraps a route's callback, so that a booking it could not read is answered with unreadable().
+	 * A callback that has already saved something must catch ReadFailed itself (see UnconfirmedError).
+	 *
+	 * @param callable(WP_REST_Request): (WP_REST_Response|WP_Error) $callback
+	 */
+	public static function guard( callable $callback ): Closure {
+		return static function ( WP_REST_Request $request ) use ( $callback ): WP_REST_Response|WP_Error {
+			try {
+				return $callback( $request );
+			} catch ( ReadFailed $e ) {
+				return self::unreadable();
+			}
+		};
+	}
+
+	public static function create( ?string $message = null ): WP_REST_Response {
 		return new WP_REST_Response(
 			array(
 				'code'    => 'ishot_busy',
-				'message' => __( 'The calendar is busy right now. Nothing was changed. Please try again in a moment.', 'ishot-booking' ),
+				'message' => $message ?? __( 'The calendar is busy right now. Nothing was changed. Please try again in a moment.', 'ishot-booking' ),
 				'data'    => array(
 					'status'      => 503,
 					'retry_after' => self::RETRY_AFTER,

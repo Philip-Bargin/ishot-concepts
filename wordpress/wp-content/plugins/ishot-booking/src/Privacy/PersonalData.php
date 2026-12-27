@@ -79,9 +79,26 @@ final class PersonalData {
 		);
 	}
 
-	/** @return array{data: array<int, array<string, mixed>>, done: bool} */
-	public function export( string $email, int $page = 1 ): array {
-		$rows  = $this->bookingsFor( $email, max( 1, $page ) );
+	/**
+	 * An error, never a shorter export, when something could not be read: the person would take it for all there is.
+	 *
+	 * @return array{data: array<int, array<string, mixed>>, done: bool}|WP_Error
+	 */
+	public function export( string $email, int $page = 1 ): array|WP_Error {
+		try {
+			return $this->collect( sanitize_email( $email ), max( 1, $page ) );
+		} catch ( RuntimeException $e ) {
+			do_action( 'ishot_booking_export_failed', $e );
+			return new WP_Error( 'ishot_export_failed', __( 'The studio bookings could not be read because of a database problem, so the export is not complete. Please run it again.', 'ishot-booking' ) );
+		}
+	}
+
+	/**
+	 * @return array{data: array<int, array<string, mixed>>, done: bool}
+	 * @throws RuntimeException
+	 */
+	private function collect( string $email, int $page ): array {
+		$rows  = $this->bookingsFor( $email, $page );
 		$items = array();
 		foreach ( $rows as $row ) {
 			$items[] = array(
@@ -91,8 +108,8 @@ final class PersonalData {
 				'data'        => $this->describe( $row ),
 			);
 		}
-		if ( 1 === max( 1, $page ) ) {
-			foreach ( ( new Enquiries( $this->db ) )->forEmail( sanitize_email( $email ) ) as $e ) {
+		if ( 1 === $page ) {
+			foreach ( $this->checked( fn() => ( new Enquiries( $this->db ) )->forEmail( $email ), 'read the enquiries' ) as $e ) {
 				$items[] = array(
 					'group_id'    => 'ishot-enquiries',
 					'group_label' => __( 'Studio enquiries', 'ishot-booking' ),
@@ -291,23 +308,19 @@ final class PersonalData {
 
 	/** @return array<int, array<string, mixed>> */
 	private function bookingsFor( string $email, int $page ): array {
-		$email = sanitize_email( $email );
 		if ( '' === $email ) {
 			return array();
 		}
-		$user    = get_user_by( 'email', $email );
-		$user_id = false === $user ? 0 : (int) $user->ID;
-		return $this->db->get_results(
-			$this->db->prepare(
-				'SELECT * FROM ' . Schema::bookings() . " WHERE kind = 'booking' AND ( client_email = %s OR ( %d > 0 AND client_user_id = %d ) ) ORDER BY id LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-				$email,
-				$user_id,
-				$user_id,
-				self::PAGE,
-				( $page - 1 ) * self::PAGE
-			),
-			ARRAY_A
+		$user_id = $this->userId( $email );
+		$query   = $this->db->prepare(
+			'SELECT * FROM ' . Schema::bookings() . " WHERE kind = 'booking' AND ( client_email = %s OR ( %d > 0 AND client_user_id = %d ) ) ORDER BY id LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$email,
+			$user_id,
+			$user_id,
+			self::PAGE,
+			( $page - 1 ) * self::PAGE
 		);
+		return $this->checked( fn() => $this->db->get_results( $query, ARRAY_A ), 'read the bookings' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -353,10 +366,8 @@ final class PersonalData {
 	}
 
 	private function emailsSent( int $booking_id ): string {
-		$rows = $this->db->get_results(
-			$this->db->prepare( 'SELECT template, sent_at FROM ' . Schema::notifications() . " WHERE booking_id = %d AND recipient = 'client' AND status = 'sent' ORDER BY id", $booking_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		$query = $this->db->prepare( 'SELECT template, sent_at FROM ' . Schema::notifications() . " WHERE booking_id = %d AND recipient = 'client' AND status = 'sent' ORDER BY id", $booking_id ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$rows  = $this->checked( fn() => $this->db->get_results( $query, ARRAY_A ), 'read the emails' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		return implode( '; ', array_map( static fn( array $r ): string => $r['template'] . ' (' . View::when( $r['sent_at'] ) . ')', $rows ) );
 	}
 }

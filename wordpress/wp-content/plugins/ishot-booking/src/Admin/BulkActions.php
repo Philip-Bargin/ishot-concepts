@@ -5,6 +5,7 @@ use DateTimeImmutable;
 use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
@@ -60,7 +61,12 @@ final class BulkActions {
 		$repo    = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
 		$actions = new StaffActions( $repo );
 		foreach ( $ids as $id ) {
-			$row = $repo->find( $id );
+			try {
+				$row = $repo->find( $id );
+			} catch ( ReadFailed $e ) {
+				$result['skipped'][ $id ] = 'busy';
+				continue;
+			}
 			if ( null === $row || 'booking' !== $row['kind'] ) {
 				$result['skipped'][ $id ] = 'not_found';
 				continue;
@@ -72,7 +78,7 @@ final class BulkActions {
 			try {
 				$actions->perform( $id, $action, (int) $row['version'], get_current_user_id(), array( 'bulk' => true ) );
 				++$result['done'];
-			} catch ( CalendarBusy $e ) {
+			} catch ( CalendarBusy | ReadFailed $e ) {
 				$result['skipped'][ $id ] = 'busy'; // nothing changed; the rest of the run goes on
 			} catch ( StaleBooking | SlotConflict | InvalidArgumentException $e ) {
 				$result['skipped'][ $id ] = 'changed'; // someone acted on it meanwhile

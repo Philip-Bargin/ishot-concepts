@@ -1,6 +1,8 @@
 <?php
 namespace IShot\Booking\Rest;
 
+use DateTimeImmutable;
+use IShot\Booking\Application\HoldExpiry;
 use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\BookingRepository;
@@ -9,6 +11,7 @@ use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
 use InvalidArgumentException;
+use IShot\Booking\Persistence\ReadFailed;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -47,7 +50,7 @@ final class StaffController {
 			self::BASE . "/bookings/{$id}",
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'show' ),
+				'callback'            => BusyError::guard( array( $this, 'show' ) ),
 				'permission_callback' => self::requires( 'view_ishot_calendar' ),
 			)
 		);
@@ -57,7 +60,7 @@ final class StaffController {
 			self::BASE . "/bookings/{$id}/actions",
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => array( $this, 'act' ),
+				'callback'            => BusyError::guard( array( $this, 'act' ) ),
 				'permission_callback' => static fn( WP_REST_Request $r ) => self::check( StaffActions::ACTIONS[ $r['action'] ] ?? 'do_not_allow' ),
 				'args'                => array(
 					'action'         => array(
@@ -114,7 +117,7 @@ final class StaffController {
 			self::BASE . "/blocks/{$id}",
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
-				'callback'            => array( $this, 'unblock' ),
+				'callback'            => BusyError::guard( array( $this, 'unblock' ) ),
 				'permission_callback' => self::requires( 'block_ishot_time' ),
 			)
 		);
@@ -174,6 +177,7 @@ final class StaffController {
 	 * @return array<string, mixed>
 	 */
 	public static function present( array $row ): array {
+		$row = HoldExpiry::asOf( $row, new DateTimeImmutable( 'now' ) );
 		return array(
 			'id'              => (int) $row['id'],
 			'kind'            => $row['kind'],
@@ -267,7 +271,17 @@ final class StaffController {
 			return new WP_Error( 'ishot_invalid_transition', $e->getMessage(), array( 'status' => 422 ) );
 		}
 
-		return new WP_REST_Response( self::present( $repo->find( $id ) ) );
+		return self::saved( $repo, $id, 200 );
+	}
+
+	/** The booking after a change: when it cannot be read back, the answer must not say that nothing changed. */
+	private static function saved( BookingRepository $repo, int $id, int $status ): WP_REST_Response {
+		try {
+			$row = $repo->find( $id );
+		} catch ( ReadFailed $e ) {
+			$row = null;
+		}
+		return null === $row ? UnconfirmedError::create() : new WP_REST_Response( self::present( $row ), $status );
 	}
 
 	public function block( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -285,7 +299,7 @@ final class StaffController {
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
 		}
-		return new WP_REST_Response( self::present( $repo->find( $id ) ), 201 );
+		return self::saved( $repo, $id, 201 );
 	}
 
 	public function unblock( WP_REST_Request $request ): WP_REST_Response|WP_Error {
