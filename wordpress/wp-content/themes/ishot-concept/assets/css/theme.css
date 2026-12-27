@@ -85,6 +85,10 @@ body { margin: 0; }
    controls), and the controls inside keep the design system's :focus-visible ring. */
 .fo-lightbox:focus { outline: none; }
 
+/* A short drag in the open lightbox must not select the caption or counter: dragging a selection is a native drag, which
+   cancels the pointer, so the next swipe did nothing (Firefox). */
+.fo-lightbox { -webkit-user-select: none; user-select: none; }
+
 /* The marquee toggle is printed hidden until its module starts (ishot/marquee, no JavaScript = no dead control);
    bundle.css `.fo-icon-btn { display: inline-grid }` would otherwise beat [hidden]. */
 .ish-marquee__toggle[hidden] { display: none; }

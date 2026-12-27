@@ -60,6 +60,18 @@ test('activating the skip link moves focus to main#main on every base template',
   }
 });
 
+// Safari does not focus a button that is clicked, so the opener must not be read from document.activeElement.
+test('after opening the menu with the mouse, Escape and the close button return focus to the toggle', async ({ page }) => {
+  await page.goto('/about/');
+  for (const close of [() => page.keyboard.press('Escape'), () => sheet(page).getByRole('button', { name: /close/i }).click()]) {
+    await toggle(page).click();
+    await expect(sheet(page).locator('[data-autofocus]')).toBeFocused();
+    await close();
+    await expect(sheet(page)).toBeHidden();
+    await expect(toggle(page)).toBeFocused();
+  }
+});
+
 test('the sheet is closed on load: hidden, toggle aria-expanded false and controlling it', async ({ page }) => {
   await page.goto('/about/');
   await expect(sheet(page)).toBeHidden();

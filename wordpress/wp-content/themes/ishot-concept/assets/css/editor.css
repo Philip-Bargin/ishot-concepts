@@ -51,6 +51,12 @@
 .fo-root > main { margin-block-start: 0; }
 
 /*
+ * Photo hero: the title's letters are taller than its line box, and in WebKit the part that sticks out takes the clicks
+ * meant for the eyebrow above it, so the eyebrow could not be edited with the mouse. In the canvas it lies on top.
+ */
+[data-type="ishot/hero-slideshow"] .fo-eyebrow { position: relative; z-index: 1; }
+
+/*
  * Night mode toggle (Task 3.2 review I-1): the front end prints the button `hidden` until its Interactivity region
  * hydrates (blocks/theme-toggle/render.php). The editor shows the block through ServerSideRender, where nothing
  * hydrates, so without this the owner would see an empty, hard-to-select block in the footer. The canvas shows it.

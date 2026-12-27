@@ -4,12 +4,16 @@ import { store, getElement } from '@wordpress/interactivity';
 const FOCUSABLE =
 	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// The button that opened the sheet. Not document.activeElement: Safari does not focus a button that is clicked.
+let openedBy = null;
+
 const { state, actions } = store( 'ishot/site-header', {
 	state: {
 		isOpen: false,
 	},
 	actions: {
 		open() {
+			openedBy = getElement().ref;
 			state.isOpen = true;
 		},
 		close() {
@@ -30,7 +34,7 @@ const { state, actions } = store( 'ishot/site-header', {
 			if ( ! root ) {
 				return undefined;
 			}
-			const opener = root.ownerDocument.activeElement;
+			const opener = openedBy ?? root.ownerDocument.activeElement;
 			const items = () =>
 				[ ...root.querySelectorAll( FOCUSABLE ) ].filter(
 					( el ) => el.getClientRects().length > 0

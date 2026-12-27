@@ -259,6 +259,30 @@ test.describe('six photos (recent work)', () => {
     watch.check();
   });
 
+  // Firefox: a short drag selected the caption's text; the next swipe from it was then a native drag of that text,
+  // which cancels the pointer, so the photo did not change.
+  test('a short drag over the caption selects nothing, and the next swipe still navigates', async ({ page }) => {
+    const watch = watchConsole(page);
+    await visit(page, RECENT);
+    await tile(page, 1).click();
+    const figure = await page.locator('.ish-lb__figure').boundingBox();
+    const caption = await page.locator('.ish-lb__caption').boundingBox();
+    const x = figure.x + figure.width / 2;
+    const y = figure.y + figure.height / 2;
+    const drag = async (from, to) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      await page.mouse.up();
+    };
+    await drag({ x, y }, { x: x + 10, y: caption.y + caption.height / 2 });
+    await expectShowing(page, 1, 6);
+    expect(await page.evaluate(() => getSelection().toString().trim())).toBe('');
+    await drag({ x, y }, { x: x - 60, y });
+    await expectShowing(page, 2, 6);
+    watch.check();
+  });
+
   test('fix round 1: arrows with Alt, Ctrl or Meta are left to the browser (Alt+← is Back)', async ({ page }) => {
     const watch = watchConsole(page);
     await visit(page, RECENT);
@@ -304,12 +328,14 @@ test.describe('six photos (recent work)', () => {
     await shortDrag();
     await expectShowing(page, 2, 6);
     await expect(dialog(page)).toBeVisible();
-    // With a text selection in the dialog the same drag becomes a native drag and the browser cancels the pointer
-    // (pointercancel, no pointerup): the swipe is dropped, nothing navigates, and the dialog can still be closed.
-    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.fo-lightbox')));
-    const cancelled = page.evaluate(() => new Promise((r) => document.addEventListener('pointercancel', () => r(true), { once: true })));
-    await shortDrag();
-    expect(await cancelled).toBe(true);
+    // A pointer the browser takes over (a touch scroll) is cancelled and sends no useful pointerup: the swipe is dropped,
+    // nothing navigates although the drag was long enough, and the dialog can still be closed. (Selected text can no
+    // longer start a native drag here: nothing in the dialog is selectable.)
+    await page.mouse.move(start.x, figure.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(start.x - 80, figure.y + 40, { steps: 8 });
+    await page.locator('.ish-lb__figure').dispatchEvent('pointercancel', { bubbles: true });
+    await page.mouse.up();
     await expectShowing(page, 2, 6);
     await expect(dialog(page)).toBeVisible();
     // Re-review m3: a real pointer click after the cancelled drag runs a full pointerdown/pointerup cycle: no stale
