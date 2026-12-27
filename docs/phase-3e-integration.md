@@ -34,6 +34,7 @@ The backend for all of it is built and tested; this is the contract the front en
 - **Explain the guest-booking rule:** guest bookings made under the same email appear once the client has set a password from an email link. That's how ownership of the address is proved, so the page should say so.
 - **Open and change a booking:** `GET /me/bookings/{id}` and `PATCH /me/bookings/{id}`, same body, rules and errors as `/manage` (section 3), with the `X-WP-Nonce` header.
   - Where it can move to: `GET /me/bookings/{id}/availability/month?month=` and `GET /me/bookings/{id}/availability?date=`, as `/manage/availability` in section 3.
+  - 503 `ishot_busy`: also when the booking could not be read. Nothing was changed; never show it as "not found".
   - 404 `ishot_not_found`: not this client's booking, or it doesn't exist (the answer never says which).
   - 409 has two meanings: `ishot_slot_taken` (show `data.alternatives`) and `ishot_stale` (it was changed elsewhere: load it again, then let the person decide).
   - 503 `ishot_unconfirmed`: the change **was saved** but the booking could not be read back. Load the booking again and show its state (section 3).
@@ -47,7 +48,7 @@ The backend for all of it is built and tested; this is the contract the front en
 **The page must:**
 1. Read the token from `location.hash` on load, then **immediately** remove it with `history.replaceState(null, '', location.pathname)`. That keeps it out of browser history, bookmarks and screen shares.
 2. Keep the token in memory only: no `localStorage`, `sessionStorage` or cookies.
-3. Call `GET /manage` and `PATCH /manage` (`{action:"cancel"}` or `{action:"reschedule", start:"YYYY-MM-DDTHH:MM"}`) with the token in the **`X-Ishot-Manage-Token` header**. Never use the deprecated `/bookings/{token}` route, and never use `?token=` (the server ignores it).
+3. Call `GET /manage` and `PATCH /manage` (`{action:"cancel"}` or `{action:"reschedule", start:"YYYY-MM-DDTHH:MM"}`) with the token in the **`X-Ishot-Manage-Token` header**. Never put the token in a path or a query: no route accepts it there.
    The answer has `reference`, `status`, `name`, `service`, `start`, `end`, `location`, `deposit`, `hold_expires_at`, `change_deadline`, `can_cancel` and `can_reschedule`. `deposit` is `{amount, currency, status, instructions}`:
    - `instructions` is text only while the deposit is due, else `null`: show the "Deposit needed" box only when it is there. It is plain text with line breaks; escape it.
    - `amount` is `null` when the studio entered none: say the studio will confirm it, never 0.
@@ -66,10 +67,10 @@ The backend for all of it is built and tested; this is the contract the front en
 - `Referrer-Policy: no-referrer`, `Cache-Control: no-store, private` and `X-Robots-Tag: noindex` on the page.
 - **Calendar file:** `GET /manage/calendar.ics` with the token in the same header answers `text/calendar`, not JSON; download it through a Blob URL. It has the UID of the emails' invitation and is tentative until the booking is confirmed. A booking that holds no time answers 422 `ishot_not_changeable`. It counts against the limit of `/manage`.
 - **Where it can move to:** `GET /manage/availability/month?month=YYYY-MM` and `GET /manage/availability?date=YYYY-MM-DD`, with the token in the same header. The answers have the shape of `/availability/month` and `/availability` and share their allowance, but follow the booking's own length and buffers, so they stay right when its service was edited or withdrawn. The time the booking holds now counts as free, except its current start. Do not use the service's own `/availability` to reschedule. 422 `ishot_not_changeable` or `ishot_past_cutoff` when the booking cannot be changed.
-- Old links (`/manage/<token>` and `/manage-booking/?token=`) redirect to the fragment form.
+- Links with the token in the path or the query (`/manage/<token>`, `?token=`) no longer work; production never issued any.
 - Rate limiting, and links expire 30 days after the session.
 
-**Legacy removal:** delete the `/bookings/{token}` route and the legacy redirects once no pre-standard link is still valid. On the dev site the last one expires 2027-01-07. Production has issued none yet, so they can be removed before launch.
+**Legacy removal:** done 2026-12-27, before launch. The `/bookings/{token}` route and the legacy redirects are gone.
 
 ## 4. Contact form (`/contact`)
 

@@ -95,14 +95,25 @@ From Task 2.1c and its reviews. None of these invents business content.
 
 | # | Item | Now | Closed when | Status |
 |---|---|---|---|---|
-| S4-1 | Independent technical and code-quality review of Stage 4 | Reviewed by its author only | A reviewer who did not write it has reviewed `da6c355..0bab11a` (map, newsletter, menu focus, theme files) and Critical and Important findings are fixed | Open |
-| S4-2 | Classify every Firefox and WebKit failure | Classified below, updated 2026-12-26. Rows 5, 9 and 10 lack proof; row 12 to be watched | Each row has a trace, a minimal page or a real-device result | Open |
-| S4-3 | Fix genuine cross-browser defects | Two known: S4-2, rows 8 and 11 | Fixed, with a test that fails before and passes after in that engine | Open |
+| S4-1 | Independent technical and code-quality review of Stage 4 | Reviewed 2026-12-27 by a separate reviewer agent (Claude) that did not write it: nothing Critical, one Important, five Minor (below) | A reviewer who did not write it has reviewed `da6c355..0bab11a` (map, newsletter, menu focus, theme files) and Critical and Important findings are fixed | Closed: the Important finding is fixed and tested |
+| S4-2 | Classify every Firefox and WebKit failure | Classified below, updated 2026-12-27. Rows 5 and 10 lack proof; row 12 to be watched | Each row has a trace, a minimal page or a real-device result | Open |
+| S4-3 | Fix genuine cross-browser defects | S4-2, rows 8 and 11, and the menu's focus in Safari (S4-1), each with a test that failed before and passes after in that engine | Fixed, with a test that fails before and passes after in that engine | Closed for the known defects |
 | S4-4 | Lighthouse performance 90+ | 56 to 78 on the development computer | Measured on representative staging hosting: median of 5 mobile runs for Home, Portfolio, Article and, after 3e, Book | Open, needs staging |
 | S4-5 | SEO 95+ | 92, no meta descriptions | See the SEO decision below | Open, needs staging |
 | S4-6 | Real devices, screen readers, keyboard, system reduced motion | Not done | `docs/accessibility-signoff.md` filled in, repeated after 3e | Open, needs people |
 | S4-7 | Copyright and licences | Audited, nothing changed: `docs/licensing-audit.md` | The owner decides L-1 to L-5 and the notices are updated | Open, needs the owner |
 | S4-8 | Production scheduler | Documented in the booking plugin's README, "Hold expiry" | `DISABLE_WP_CRON` set, a system cron runs `wp cron event run --due-now` every minute, and `wp cron event list` is healthy | Launch checklist |
+
+### Stage 4 review findings (S4-1, 2026-12-27)
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| R-1 | Important | In Safari, closing a menu that was opened with a click lost the keyboard focus | **Fixed**, seen failing and then passing in WebKit |
+| R-2 | Minor | The newsletter form is hidden on live sites only while it stands in a `section` group. If staff move it out, visitors see a form that sends nothing; other content put in that section disappears with it | Open |
+| R-3 | Minor | The map notice says that Google may set cookies, but not that it receives the visitor's IP address; the suggested privacy text does not mention the map | Open, needs the owner's approval of the wording |
+| R-4 | Minor | If Google's map fails to load after the button is pressed, the link to Google Maps is gone until a reload | Open |
+| R-5 | Minor | The test that the map question is not cut off does not cover 320 px or enlarged text | Open |
+| R-6 | Minor | The page behind the open menu is not `inert`, as it is behind the photo viewer | Open; also check in the screen reader round |
 
 ### Firefox and WebKit failures (S4-2)
 
@@ -117,10 +128,10 @@ From Task 2.1c and its reviews. None of these invents business content.
 | 5 | Focus ring after a mouse click | both | **Not proven** | Assumed to be each browser's own rule. Needs a minimal page that shows it |
 | 6 | Hero timing (4 tests) | WebKit | Test tool, explained | With a real clock, slides changed every 6 s, and pause and play worked. Rewrite the tests to use a real clock there |
 | 7 | Gallery, moving backwards | WebKit | Test timing, explained | Measured before the smooth scroll began; after it, no photo was covered. Make the test wait for the scroll |
-| 8 | Swipe after a short mouse drag | Firefox | **Site defect, minor** | The short drag selects the caption and the next swipe is ignored. Fix: prevent selection in the photo viewer |
-| 9 | Drag onto the caption | WebKit | **Not proven** | The drag worked, but the test's last steps never ran |
+| 8 | Swipe after a short mouse drag | Firefox | Site defect, **fixed 2026-12-27** | The short drag selected the caption and the next swipe was ignored. Nothing in the photo viewer can be selected now |
+| 9 | Drag onto the caption | WebKit | Test, explained | The test waited for a native drag of selected text to cancel the pointer. It now sends the cancel itself, and all its steps pass in the three engines |
 | 10 | Two project page tests | Firefox | **Not proven** | The test tool crashed at each element search, while loading, scrolling and tabbing worked. Phase 3e found one cause of such crashes on a page without site code (`docs/phase-3e-evidence/firefox-axe-crash.mjs`); that it is the cause here too is not shown. Needs a real Firefox |
-| 11 | Editing the Home slides | WebKit | **Site defect, minor, staff only** | In the editor, the tall title letters take the clicks meant for "Eyebrow" above them; measured 2026-12-26, same layout as Chromium. Fix: put the eyebrow above the title in the editor's styles |
+| 11 | Editing the Home slides | WebKit | Site defect, **fixed 2026-12-27** | The tall title letters took the clicks meant for "Eyebrow". The eyebrow now lies on top, in the editor only |
 | 12 | Journal archive editor, gallery filter | Firefox | Seen once | The journal archive editor test and the gallery filter test failed once and passed alone. Watch them |
 
 ### SEO decision (owner, 2026-12-24)
@@ -142,11 +153,11 @@ All were there before these fixes. None can cause a double booking or a false "e
 | # | Item | Recommendation |
 |---|---|---|
 | F-1 | **The eraser does not cover client accounts.** WordPress leaves user accounts to the administrator, and a client's account keeps their name and email after an erasure | Owner decision: delete the account by hand as part of an erasure (add to the privacy procedure), or have the eraser say so |
-| F-2 | **The daily retention job clears at most 200 bookings a day.** Its "continue soon" request is refused while the job itself is running (confirmed by reading Action Scheduler 3.9.3) | Fix with a test. Harmless at the studio's size |
-| F-3 | **The personal-data export does not check its reads,** so a failed read could look like "no data" | Fix as C1 was, before launch |
-| F-4 | Staff can add a note or payment reference to a booking that is already anonymised | Refuse it, before launch |
-| F-5 | **Staff can request a deposit on a lapsed hold.** The email then promises to hold a time until a moment already past, and the next clean-up expires the booking. Moving such a booking also succeeds, and it then expires | Owner decision: restart the hold in both cases (recommended) or refuse |
-| F-6 | Staff lists, dashboard counts and the calendar feed show a lapsed request as live until the clean-up runs | My bookings: **done in Phase 3e**. Staff screens: before launch |
+| F-2 | The daily retention job cleared at most 200 bookings a day | **Done 2026-12-27**: a run goes on for up to 20 s, and continues a minute later if bookings are left |
+| F-3 | The personal-data export did not check its reads, so a failed read could look like "no data" | **Done 2026-12-27**: the export stops with an error and can be run again |
+| F-4 | Staff could add a note or payment reference to an anonymised booking | **Done 2026-12-27**: every staff action on it is refused, and none is offered |
+| F-5 | Staff could request a deposit on a lapsed hold, or move it, and it then expired | **Done 2026-12-27**, as the owner decided: the hold starts again. A hold that still runs is not made longer |
+| F-6 | Staff lists, dashboard counts and the calendar feed showed a lapsed request as live until the clean-up ran | **Done 2026-12-27**: shown as Expired, and left out of the calendar, counts and feed. The booking's own screen explains it and still offers the actions |
 | F-7 | `Enquiries::store()` ignored a failed insert | **Done in Phase 3e:** the person is told, the failure is logged |
 
 ## 8. Phase 3e: booking front end (recorded 2026-12-26)
@@ -160,11 +171,11 @@ Built, reviewed and tested on the development computer: `docs/phase-3e-verificat
 | E-1 | **Flooding from many connections.** One email address holds 3 unanswered requests, one connection makes 30 bookings a day. Somebody with many connections can still fill the calendar, and three false requests in a person's name keep that person from booking online until they are answered, cancelled or lapse | Owner decision: accept and watch, or hold a time only after the email address is confirmed, or add a challenge. The last two change the booking journey |
 | E-2 | The visitor's real address behind the host's proxy | Staging script, S7 and S8. Without it all visitors share one limit |
 | E-3 | WordPress's own login tells whether an account exists, and does not limit attempts | Host or security plugin; staging script, S9 |
-| E-4 | Old routes and addresses with the manage token in the path still work, though nothing sends them any more | Remove `/bookings/{token}` and the redirects before launch |
+| E-4 | Old routes and addresses with the manage token in the path | **Done 2026-12-27**: removed |
 | E-5 | A Contact page saved before Phase 3e shows no form until its block is replaced | At deployment; staging script, S5 |
-| E-6 | A read of a booking that fails in the database answers "not found" instead of "try again" | Fix before production |
-| E-7 | `manage_url` in the settings accepts another site or plain http | Accept only this site, and https outside local sites |
-| E-8 | A leaked manage link cannot be withdrawn by staff; it ends 30 days after the session | A staff action "withdraw all links and send a new one" |
+| E-6 | A booking that could not be read was answered "not found" | **Done 2026-12-27**: 503 `ishot_busy`, "try again"; after a saved change, `ishot_unconfirmed`. Staff screens and the export file say so too |
+| E-7 | `manage_url` accepted another site or plain http | **Done 2026-12-27**: only this site, https outside local sites. A stored address elsewhere is ignored |
+| E-8 | A leaked manage link could not be withdrawn | **Done 2026-12-27**: "Withdraw links and send a new one" on the booking, for managers |
 
 **Small, can be scheduled**
 
