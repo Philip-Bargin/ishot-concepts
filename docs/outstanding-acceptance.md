@@ -109,11 +109,20 @@ From Task 2.1c and its reviews. None of these invents business content.
 | # | Severity | Finding | Status |
 |---|---|---|---|
 | R-1 | Important | In Safari, closing a menu that was opened with a click lost the keyboard focus | **Fixed**, seen failing and then passing in WebKit |
-| R-2 | Minor | The newsletter form is hidden on live sites only while it stands in a `section` group. If staff move it out, visitors see a form that sends nothing; other content put in that section disappears with it | Open |
-| R-3 | Minor | The map notice says that Google may set cookies, but not that it receives the visitor's IP address; the suggested privacy text does not mention the map | Open, needs the owner's approval of the wording |
-| R-4 | Minor | If Google's map fails to load after the button is pressed, the link to Google Maps is gone until a reload | Open |
-| R-5 | Minor | The test that the map question is not cut off does not cover 320 px or enlarged text | Open |
-| R-6 | Minor | The page behind the open menu is not `inert`, as it is behind the photo viewer | Open; also check in the screen reader round |
+| R-2 | Minor | The newsletter form is hidden on live sites only while it stands in a `section` group. If staff move it out, visitors see a form that sends nothing; other content put in that section disappears with it | **Fixed 2026-12-28**: on a live site the form prints nothing wherever it stands, and a section with other content stays, with its heading |
+| R-3 | Minor | The map notice says that Google may set cookies, but not that it receives the visitor's IP address; the suggested privacy text does not mention the map | Open, needs the owner's approval of the wording drafted below |
+| R-4 | Minor | If Google's map fails to load after the button is pressed, the link to Google Maps is gone until a reload | **Fixed 2026-12-28**: "Open in Google Maps" stands below the map once it was asked for. A page cannot detect that a frame from another site failed, so the link is always there |
+| R-5 | Minor | The test that the map question is not cut off does not cover 320 px or enlarged text | **Fixed 2026-12-28**. The new tests found a real defect: at 320 px the bottom 20 px of the question, part of the button, was cut off. The frame now grows with its content |
+| R-6 | Minor | The page behind the open menu is not `inert`, as it is behind the photo viewer | **Fixed 2026-12-28**, tested in Chromium, Firefox and WebKit. Still to check in the screen reader round |
+
+#### Draft wording for R-3 (2026-12-28, not in the site; needs the owner's approval)
+
+| Where | Now | Draft |
+|---|---|---|
+| Notice in the map's place | The map comes from Google, which may set cookies. | The map comes from Google. If you show it, Google receives your IP address and may set cookies. |
+| Suggested privacy policy text (Settings, Privacy, Policy guide) | Nothing about the map | Our Contact page can show a map from Google. It loads only when you press "Show map". Google then receives your IP address and information about your browser, and may set cookies. Google explains how it uses this in its privacy policy: https://policies.google.com/privacy |
+
+On phones the longer notice may make the map's place slightly taller than the prototype's 21:9 until the map is shown. The studio's own privacy policy must be checked by the owner, as this is not legal advice.
 
 ### Firefox and WebKit failures (S4-2)
 

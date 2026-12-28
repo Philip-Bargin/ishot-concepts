@@ -7,6 +7,18 @@ const FOCUSABLE =
 // The button that opened the sheet. Not document.activeElement: Safari does not focus a button that is clicked.
 let openedBy = null;
 
+/**
+ * What to make `inert` while the sheet is open, as behind the photo viewer (inertTargets() in ishot-blocks' lightbox.js):
+ * the siblings of the sheet and of each of its ancestors, without those that are inert already.
+ */
+const pageBehind = ( sheet ) => {
+	const out = [];
+	for ( let node = sheet; node.parentElement && node !== node.ownerDocument.body; node = node.parentElement ) {
+		out.push( ...[ ...node.parentElement.children ].filter( ( el ) => el !== node && ! el.hasAttribute( 'inert' ) ) );
+	}
+	return out;
+};
+
 const { state, actions } = store( 'ishot/site-header', {
 	state: {
 		isOpen: false,
@@ -23,8 +35,8 @@ const { state, actions } = store( 'ishot/site-header', {
 	callbacks: {
 		/**
 		 * Runs on the sheet whenever `isOpen` changes. While open: focus moves inside (to
-		 * [data-autofocus] or the first focusable element), Tab and Shift+Tab wrap, Escape closes and
-		 * the body cannot scroll. The cleanup (on close) undoes that and returns focus to the opener.
+		 * [data-autofocus] or the first focusable element), Tab and Shift+Tab wrap, Escape closes, the
+		 * page behind is inert and the body cannot scroll. The cleanup (on close) undoes that and returns focus to the opener.
 		 */
 		trap() {
 			if ( ! state.isOpen ) {
@@ -78,11 +90,14 @@ const { state, actions } = store( 'ishot/site-header', {
 			const { body } = root.ownerDocument;
 			const prevOverflow = body.style.overflow;
 			body.style.overflow = 'hidden';
+			const behind = pageBehind( root );
+			behind.forEach( ( el ) => el.setAttribute( 'inert', '' ) );
 			root.ownerDocument.addEventListener( 'keydown', onKey );
 			return () => {
 				root.ownerDocument.defaultView.cancelAnimationFrame( frame );
 				root.ownerDocument.removeEventListener( 'keydown', onKey );
 				body.style.overflow = prevOverflow;
+				behind.forEach( ( el ) => el.removeAttribute( 'inert' ) ); // before focus(): an inert opener takes none
 				if (
 					opener instanceof HTMLElement &&
 					opener.isConnected

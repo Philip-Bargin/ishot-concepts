@@ -397,6 +397,54 @@ for (const [name, viewport] of [['375', { width: 375, height: 667 }], ['1440', {
   });
 }
 
+// Stage 4 review, R-4: the frame shows the browser's own error page then, which this page cannot detect.
+test('when the map does not load, the link to Google Maps is still there', async ({ page }) => {
+  await page.route(/google\.|gstatic\./, (route) => route.abort());
+  await page.goto('/contact/');
+  const section = page.locator('main section[aria-labelledby="map-title"]');
+  const show = section.getByRole('link', { name: 'Show map', exact: true });
+  const href = await show.getAttribute('href');
+  await show.click();
+  await expect(section.locator('iframe')).toHaveCount(1);
+  const open = section.getByRole('link', { name: 'Open in Google Maps', exact: true });
+  await expect(open).toHaveAttribute('href', href);
+  const [frame, link] = [await section.locator('.ish-map').boundingBox(), await open.boundingBox()];
+  expect(link.y, 'below the frame, never covered by it').toBeGreaterThanOrEqual(frame.y + frame.height);
+  expect(link.height, 'target size').toBeGreaterThanOrEqual(24);
+  const { violations } = await (await axeOn(page)).include('.ish-map__link').analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+});
+
+// Stage 4 review, R-5: 320 px, the zoom of the browser (200% of 1280 px is 640 px), WCAG 1.4.12's text spacing, and
+// text alone at 200%, as Firefox can enlarge it.
+for (const [name, width, change] of [['320 px', 320], ['200% zoom', 640], ['text spacing', 320, 'spacing'], ['text at 200%', 375, 'text'], ['text at 200%, 320 px', 320, 'text']]) {
+  test(`the map question is not cut off: ${name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/contact/');
+    const frame = page.locator('main section[aria-labelledby="map-title"] .ish-map');
+    if (change === 'spacing') await page.addStyleTag({ content: '.ish-map * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } .ish-map p { margin-bottom: 2em !important; }' });
+    if (change === 'text') {
+      await frame.evaluate((el) => {
+        const sizes = [...el.querySelectorAll('*')].map((n) => [n, getComputedStyle(n)]).map(([n, s]) => [n, parseFloat(s.fontSize), parseFloat(s.lineHeight)]);
+        for (const [n, size, line] of sizes) Object.assign(n.style, { fontSize: `${size * 2}px`, lineHeight: `${line * 2}px` });
+      });
+    }
+    await frame.scrollIntoViewIfNeeded();
+    await saveShot(page, testInfo, `contact-map-ask-${name.replace(/\W+/g, '-')}.png`);
+    const cut = await frame.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const out = (r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1;
+      return [...el.querySelectorAll('p, a')].filter((n) => {
+        const text = document.createRange();
+        text.selectNodeContents(n);
+        return out(n.getBoundingClientRect()) || out(text.getBoundingClientRect());
+      }).map((n) => n.textContent);
+    });
+    expect(cut).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll').toBe(true);
+  });
+}
+
 test('without JavaScript, Show map is a link to Google Maps and nothing is loaded from Google', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
   try {

@@ -78,14 +78,43 @@ function ishot_theme_holds_newsletter_shell( array $block ): bool {
 }
 
 /**
+ * Whether a parsed block holds anything, at any depth, besides the newsletter section's own blocks: groups, headings,
+ * eyebrows and the shell. An empty paragraph, a spacer and a separator say nothing without it.
+ *
+ * @param array<string, mixed> $block Parsed block.
+ */
+function ishot_theme_holds_more_than_newsletter( array $block ): bool {
+	foreach ( is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array() as $inner ) {
+		$name = $inner['blockName'] ?? null;
+		if ( 'core/group' === $name ) {
+			if ( ishot_theme_holds_more_than_newsletter( $inner ) ) {
+				return true;
+			}
+			continue;
+		}
+		if ( in_array( $name, array( 'core/heading', 'core/spacer', 'core/separator' ), true ) || ( 'ishot/form-shell' === $name && 'newsletter' === ( $inner['attrs']['variant'] ?? '' ) ) ) {
+			continue;
+		}
+		$is_eyebrow = in_array( 'fo-eyebrow', explode( ' ', (string) ( $inner['attrs']['className'] ?? '' ) ), true );
+		if ( 'core/paragraph' === $name && ( $is_eyebrow || '' === trim( wp_strip_all_tags( (string) ( $inner['innerHTML'] ?? '' ) ) ) ) ) {
+			continue;
+		}
+		return true;
+	}
+	return false;
+}
+
+/**
  * Whether a section is the newsletter shell's on a live site (Q-7, owner decision 2026-12-23): the form sends and stores
  * nothing, so visitors are not offered it. "Live" is the rule for placeholder content (`Services::placeholdersShown()`:
- * local and development sites show it). A section whose shell was replaced by a real sign-up form prints everywhere.
+ * local and development sites show it). A section whose shell was replaced by a real sign-up form prints everywhere, and
+ * so does one to which staff added something of their own: the shell itself prints nothing on a live site.
  *
  * @param array<string, mixed> $block Parsed block.
  */
 function ishot_theme_is_unready_newsletter_section( array $block ): bool {
 	return ishot_theme_holds_newsletter_shell( $block )
+		&& ! ishot_theme_holds_more_than_newsletter( $block )
 		&& ! ( class_exists( '\IShot\Blocks\Services' ) && \IShot\Blocks\Services::placeholdersShown() );
 }
 

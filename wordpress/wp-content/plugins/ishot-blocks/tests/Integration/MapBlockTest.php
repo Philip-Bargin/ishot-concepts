@@ -47,6 +47,7 @@ final class MapBlockTest extends WP_UnitTestCase {
 		$frame = self::frame( $html );
 		$this->assertSame( 'https://www.google.com/maps?q=Monrovia%2C+Liberia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ), 'the prototype embed, for view.js' );
 		$this->assertSame( 'Map of Monrovia, Liberia', $frame->getAttribute( 'data-ishot-map-title' ) );
+		$this->assertSame( 'Open in Google Maps', $frame->getAttribute( 'data-ishot-map-link' ), 'R-4: the link view.js leaves below the loaded map' );
 		$this->assertSame( 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', $frame->getElementsByTagName( 'a' )->item( 0 )->getAttribute( 'href' ), 'without JavaScript the link opens Google Maps' );
 	}
 

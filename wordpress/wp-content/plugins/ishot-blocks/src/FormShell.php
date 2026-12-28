@@ -18,14 +18,15 @@ final class FormShell {
 	public const NEWSLETTER = 'newsletter';
 
 	/**
-	 * The form, or its status when this request is the form's own no-JS submit. '' for any other variant.
+	 * The form, or its status when this request is the form's own no-JS submit. '' for any other variant, and on a live
+	 * site (Q-7: visitors are not offered a form that sends nothing), wherever the block stands.
 	 *
 	 * @param array<string, mixed> $attributes Block attributes.
 	 * @param array<string, mixed> $post       The request's POST fields (only the marker is read).
 	 * @param string               $method     The request method.
 	 */
 	public static function render( array $attributes, array $post, string $method ): string {
-		if ( self::NEWSLETTER !== ( $attributes['variant'] ?? '' ) ) {
+		if ( self::NEWSLETTER !== ( $attributes['variant'] ?? '' ) || ! Services::placeholdersShown() ) {
 			return '';
 		}
 		$status = self::newsletterStatus();

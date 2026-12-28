@@ -133,16 +133,38 @@ test('Tab never leaves the open sheet, whichever elements the browser lets Tab r
       expect(await inside(), `${key} ${i + 1}`).toBe(true);
     }
   }
-  // Focus that landed on the page behind comes back at the next Tab, to the sheet's first or last element.
+  // Focus that was lost (a click on the sheet's empty part) comes back at the next Tab, to its first or last element.
   for (const [key, end] of [['Tab', 'first'], ['Shift+Tab', 'last']]) {
-    await page.evaluate(() => document.querySelector('main a[href]').focus());
+    await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press(key);
     const links = sheet(page).locator('a[href]:visible, button:visible');
-    await expect(links[end](), `${key} from the page behind`).toBeFocused();
+    await expect(links[end](), `${key} with the focus lost`).toBeFocused();
   }
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toBeHidden();
   await expect(page.locator('.fo-menu-toggle')).toBeFocused();
+});
+
+// Stage 4 review, R-6: as behind the photo viewer (D27), so a screen reader's cursor cannot wander into the page behind.
+test('the page behind the open sheet is inert, and only then', async ({ page }) => {
+  await page.goto('/about/');
+  // The page's own inert must survive.
+  await page.evaluate(() => {
+    const own = document.createElement('div');
+    own.id = 'own-inert';
+    own.setAttribute('inert', '');
+    document.body.append(own);
+  });
+  const live = () => page.evaluate(() => Object.fromEntries(['.ish-skip', 'header.fo-header', '#main', 'footer', '#site-menu', '#own-inert'].map((s) => [s, !document.querySelector(s).closest('[inert]')])));
+  const atRest = { '.ish-skip': true, 'header.fo-header': true, '#main': true, footer: true, '#site-menu': true, '#own-inert': false };
+  expect(await live()).toEqual(atRest);
+  for (let i = 0; i < 2; i += 1) {
+    await openWithKeyboard(page);
+    expect(await live()).toEqual({ '.ish-skip': false, 'header.fo-header': false, '#main': false, footer: false, '#site-menu': true, '#own-inert': false });
+    await page.keyboard.press('Escape');
+    await expect(toggle(page)).toBeFocused();
+    expect(await live()).toEqual(atRest);
+  }
 });
 
 // Regression (Task 1.4): opening the sheet before its Interactivity region had hydrated left focus on

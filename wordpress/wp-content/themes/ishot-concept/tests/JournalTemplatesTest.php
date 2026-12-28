@@ -124,6 +124,20 @@ final class JournalTemplatesTest extends WP_UnitTestCase {
 		$this->assertSame( '', trim( $section( '<!-- wp:ishot/form-shell {"variant":"newsletter"} /-->' ) ) );
 	}
 
+	/** Stage 4 review, R-2: content that staff add to the newsletter's section does not disappear with the form. */
+	public function test_a_live_site_keeps_what_staff_add_to_the_newsletter_section(): void {
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$shell   = '<!-- wp:paragraph {"className":"fo-eyebrow"} --><p class="fo-eyebrow">Newsletter</p><!-- /wp:paragraph --><!-- wp:heading --><h2 class="wp-block-heading">New stories</h2><!-- /wp:heading --><!-- wp:ishot/form-shell {"variant":"newsletter"} /-->';
+		$section = static fn( string $extra ): string => trim( do_blocks( '<!-- wp:group {"tagName":"section"} --><section class="wp-block-group"><!-- wp:group --><div class="wp-block-group">' . $shell . $extra . '</div><!-- /wp:group --></section><!-- /wp:group -->' ) );
+		$this->assertSame( '', $section( '' ) );
+		$this->assertSame( '', $section( '<!-- wp:paragraph --><p></p><!-- /wp:paragraph --><!-- wp:spacer --><div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->' ), 'an empty paragraph and a spacer say nothing' );
+		foreach ( array( '<!-- wp:paragraph --><p>Follow us on Instagram</p><!-- /wp:paragraph -->', '<!-- wp:group --><div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="/a.jpg" alt=""/></figure><!-- /wp:image --></div><!-- /wp:group -->' ) as $extra ) {
+			$html = $section( $extra );
+			$this->assertStringContainsString( false === strpos( $extra, 'img' ) ? 'Follow us on Instagram' : '/a.jpg', $html );
+			$this->assertStringNotContainsString( '<form', $html );
+		}
+	}
+
 	public function test_the_list_holds_twelve_posts_whatever_the_reading_setting(): void {
 		update_option( 'posts_per_page', 2 );
 		$this->posts( 15 );

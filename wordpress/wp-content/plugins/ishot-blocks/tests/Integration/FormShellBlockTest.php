@@ -81,6 +81,16 @@ final class FormShellBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $xpath->query( '//*[@name]' )->length, 'the address is never sent' );
 	}
 
+	/** Stage 4 review, R-2: wherever staff put it, a live site never offers a form that sends nothing, nor its status. */
+	public function test_a_live_site_prints_nothing(): void {
+		$this->assertStringContainsString( '<form', self::block( array( 'variant' => 'newsletter' ) ), 'shown on this local test site' );
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' ); // as on staging and production
+		$this->assertSame( '', self::block( array( 'variant' => 'newsletter' ) ) );
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array( 'ishot_form_shell' => 'newsletter' );
+		$this->assertSame( '', self::block( array( 'variant' => 'newsletter' ) ) );
+	}
+
 	/** Journal.jsx:18-22: the status takes the form's place. */
 	public function test_a_newsletter_post_prints_the_status_in_place_of_the_form_and_echoes_nothing(): void {
 		$_SERVER['REQUEST_METHOD'] = 'POST';
