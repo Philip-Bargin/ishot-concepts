@@ -1141,3 +1141,13 @@ Phase 3e has its own record: `docs/phase-3e-verification.md`. Open items: `docs/
 - **Comparison with the prototype** (Home, Contact, Journal only): Home and Journal 12 of 12. **Contact 0 of 6:** everything below the map stands 36 px lower. That is the "Open in Google Maps" link of R-4: without it the page has the prototype's height to the pixel, and styles and alignment agree. No exception was added; it needs the owner's agreement.
 - **Unsteady test fixed** (`booking-account-screens`, "back while a cancel is on its way"): the test moved the focus before the page had. While a change is on its way the lists load again and the title takes the focus, as intended; the test now waits for that. Six tests, six times each: 36 of 36. The site's code did not change.
 - **Not authorised:** merging PR #1, staging, production and Stage 5.
+
+### Map notice and Contact exception (2026-12-28, R-3 and R-4)
+
+- **Owner decisions and details:** `docs/outstanding-acceptance.md`, R-3 and R-4.
+- **Changed:** `ishot/map` prints the notice, a real "Show map" button and the link to Google Maps; the plugin offers the "Google Maps" section in the policy guide; the comparison has an exception for exactly the link's 36 px.
+- **Tests, seen failing first:** `MapBlockTest` 10, `PagePatternsTest` 50, script tests 412 passed and 1 skipped, plus 22 in the browser.
+- **Contact e2e, forms included:** Chromium 36, Firefox 36, WebKit 35 and 1 skipped; the ten map tests again in all three after the review. No request to any other site before the press.
+- **Comparison:** Contact 6 of 6, Home and Journal 12 of 12. **axe:** Contact 12 of 12. PHPCS, PHPStan, tokens and build clean.
+- **Independent reviews:** code quality approved, five Minor (four fixed, one recorded). Specification: approved after one Important (no upper limit for the notice's height on phones) was corrected.
+- **Not authorised:** merging PR #1, push to `main`, any deployment.

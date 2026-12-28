@@ -34,7 +34,7 @@ Also open two project pages in desktop **Firefox** and scroll through them: they
 | Book: errors are read and lead to their field; "Request received" is read | | | |
 | Manage booking and My bookings: status is read; reschedule and cancel can be done and their result is read | | | |
 | My bookings: after "Load more" the reading goes on at the first new booking | | | |
-| Map: after "Show map", the map's name is read | | | |
+| Map: "Show map" is read as a button with the notice about Google; after it, the map's name is read; "Open in Google Maps" is read as a link | | | |
 | Headings and page areas make sense when listed | | | |
 
 On a Mac, also try the menu with Safari's setting "Press Tab to highlight each item on a webpage" off and on.

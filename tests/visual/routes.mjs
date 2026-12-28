@@ -7,8 +7,9 @@
 // exceptions: optional (Task 3.0b, R-3-7), the component fields of components.mjs { skip?, styles?, geometry?, reason }
 //   plus rebase?: { landmark, contains }. Prototype landmarks at or below the bottom of `landmark` (e.g. 'section[3]')
 //   are compared with y shifted by its height difference (WordPress minus prototype) and its own height is excluded;
-//   the capture fails unless `landmark` contains the `contains` selector. Each needs a reason and owner agreement in
-//   the Stage 3 pack; compare-report.html lists every applied exception with its reason.
+//   the capture fails unless `landmark` contains the `contains` selector. With `delta` (px) the exception is for
+//   exactly that height, taken up by `contains` alone, and nothing is excluded; WordPress only (exceptionsFor).
+//   Each needs a reason and owner agreement in the Stage 3 pack; compare-report.html lists every applied exception with its reason.
 import { categories } from '../../src/data.js';
 import { projects, posts, sampleBookings } from '../../src/prototype/sampleContent.js';
 
@@ -69,8 +70,16 @@ export const ROUTES = [
   },
   { name: 'journal-article', prototypePath: `/journal/${post}`, wpPath: `/journal/${post}/`, landmarks: 'page' },
   // Q-8 (owner decision 2026-12-21): WordPress loads the map only on request, the prototype with the page. "Show map" is
-  // pressed first, so the same state is compared with no exception; contact.spec.mjs covers the state before the press.
-  { name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form', wpPress: '.ish-map__ask > a' },
+  // pressed first, so the same state is compared; contact.spec.mjs covers the state before the press.
+  {
+    name: 'contact', prototypePath: '/contact', wpPath: '/contact/', landmarks: 'form', wpPress: '.ish-map__ask > button',
+    exceptions: {
+      rebase: { landmark: 'section[1]', contains: '.ish-map__link', delta: 36 },
+      reason:
+        'R-4 (owner decision 2026-12-28): the link "Open in Google Maps" below the map takes up 36 px that the prototype does not ' +
+        'have. The capture measures the link; any other height, or a difference from anything else, still fails.',
+    },
+  },
   { name: 'book', prototypePath: '/book', wpPath: '/book/', landmarks: 'book', exceptions: bookingPage('steps', 'step-options', 'step-option', 'step-nav', 'summary') },
   { name: 'account', prototypePath: '/account', wpPath: '/account/', landmarks: 'page', exceptions: bookingPage('lead') },
   // Prototype route is /manage/<mock token>; the WordPress page is /manage-booking/ (token supplied by the plugin).
@@ -88,3 +97,6 @@ export const ROUTES = [
   // A second project page so the "Sample content" PrototypeNotice (label default) is covered as its own state.
   { name: 'sample-notice', prototypePath: `/work/${secondProject}`, wpPath: `/work/${secondProject}/`, landmarks: 'notice' },
 ];
+
+/** The route's exceptions for this target: one with an agreed `delta` is about a WordPress part the prototype lacks. */
+export const exceptionsFor = (route, isWp) => (!isWp && route.exceptions?.rebase?.delta !== undefined ? null : route.exceptions ?? null);

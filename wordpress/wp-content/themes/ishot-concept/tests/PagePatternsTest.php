@@ -707,12 +707,13 @@ final class PagePatternsTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $map->length, 'Contact.jsx:230-237' );
 		$this->assertSame( 'Map of Monrovia, Liberia', $map->item( 0 )->getAttribute( 'data-ishot-map-title' ) );
 		$this->assertSame( 0, $xpath->query( '//iframe' )->length, 'Q-8: nothing loads from Google until Show map is pressed' );
+		$this->assertSame( array( 'Show map' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//button' ) );
+		$this->assertSame( array( 'Open in Google Maps' ), self::texts( $html, '//section[@aria-labelledby="map-title"]//a' ) );
 		$this->assertSame( array( 'Know your date?' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[contains(@class,"fo-eyebrow")]' ) );
 		$this->assertSame( array( 'Book a session' ), self::texts( $html, '//h2[@id="cta-title"]' ) );
 		$this->assertSame( array( 'Pick a service, a date and a time in a few steps.' ), self::texts( $html, '//section[@aria-labelledby="cta-title"]//p[@class="lead"]' ) );
 		$this->assertSame(
 			array(
-				array( 'fo-btn fo-btn--primary fo-btn--sm', 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', 'Show map' ),
 				array( 'fo-btn fo-btn--primary fo-btn--lg', '/book/', 'Start booking' ),
 			),
 			self::buttons( $html )

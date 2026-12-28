@@ -330,10 +330,12 @@ a.fo-btn--secondary:hover { color: var(--ink); }
 .fo-prose a:where(.wp-element-button:not(.has-text-color):hover) { color: var(--on-highlight); }
 
 /* The map before "Show map" is pressed (ishot/map, Q-8): the prototype's 21:9 frame with the question centred in it. The
-   frame grows only when the question needs more room than its ratio gives (a long address, 320 px, enlarged text): a
+   frame grows only when the question needs more room than its ratio gives (phones, enlarged text): a
    box with a ratio does that by itself, but not with .fo-img's `overflow: hidden`. */
 .ish-map { display: grid; place-items: center; overflow: visible; }
 .ish-map__ask { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); text-align: center; }
-/* Below the map once it was asked for (map.js). */
+/* Without JavaScript the button could do nothing, and its notice would be about nothing. The link below stays. */
+@media (scripting: none) { .ish-map__ask :is(button, [id]) { display: none; } }
+/* Below the map, before and after it is shown. Its 36 px are the Contact page's agreed difference (R-4, routes.mjs). */
 .ish-map__link { margin-top: var(--space-1); }
 .ish-map__link a { display: inline-block; padding-block: var(--space-0-5); }

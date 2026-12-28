@@ -1,9 +1,9 @@
 /**
  * ishot/map (Q-8, owner decision 2026-12-21): "Show map" loads the Google map in place. Nothing is requested from Google
- * before that; without this module the link opens Google Maps.
+ * before that.
  */
 import { showMap } from './map.js';
 
-for ( const link of document.querySelectorAll( '[data-ishot-map] .ish-map__ask > a' ) ) {
-	link.addEventListener( 'click', ( event ) => showMap( event, link ) );
+for ( const button of document.querySelectorAll( '[data-ishot-map] button' ) ) {
+	button.addEventListener( 'click', () => showMap( button ) );
 }

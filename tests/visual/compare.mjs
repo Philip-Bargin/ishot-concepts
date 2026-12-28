@@ -148,6 +148,8 @@ export const dropGeometryFields = (failures, fields = {}) => failures.filter((f)
  * the landmark must exist on both sides, and a capture-time check (capture.mjs checkRebase, recorded as
  * `rebaseCheck`) must say it contains the `contains` selector on each side that carries one. Returns
  * { landmark, contains, top / bottom: its prototype top and bottom, delta: WordPress height minus prototype height }.
+ * With an agreed `delta` (owner decision 2026-12-28) that is the shift, whatever the real difference, so anything else
+ * that grows still fails; the capture must have measured that `contains` takes up exactly that height.
  */
 export function resolveRebase(ref, actual, rebase) {
   const { landmark, contains } = rebase;
@@ -162,7 +164,12 @@ export function resolveRebase(ref, actual, rebase) {
   const a = ref.geometry.find((l) => l.name === landmark);
   const b = actual.geometry.find((l) => l.name === landmark);
   if (!a || !b) throw new Error(`Rebase landmark "${landmark}" not found on the ${a ? 'actual' : 'reference'} side`);
-  return { landmark, contains, top: r2(a.y), bottom: r2(a.y + a.height), delta: r2(b.height - a.height) };
+  const box = { landmark, contains, top: r2(a.y), bottom: r2(a.y + a.height) };
+  if (rebase.delta === undefined) return { ...box, delta: r2(b.height - a.height) };
+  const extent = actual.rebaseCheck?.extent;
+  if (typeof extent !== 'number') throw new Error(`Rebase part "${contains}" was not measured`);
+  if (Math.abs(extent - rebase.delta) > 0.5) throw new Error(`Rebase part "${contains}" takes up ${r2(extent)} px, not the agreed ${rebase.delta} px`);
+  return { ...box, delta: rebase.delta, agreed: true };
 }
 
 /** Prototype landmarks at or below the rebased landmark's bottom, with y moved by its height difference (check A only). */
@@ -192,10 +199,10 @@ export function compareStates(ref, actual, opts = {}) {
   const mismatches = countMismatches(a, b);
   const skip = new Set(mismatches.map((m) => m.name));
   const ancestors = shift ? rebaseAncestors(a.geometry, shift) : [];
-  const refGeometry = shift ? rebaseAncestorHeights(rebaseGeometry(a.geometry, shift), shift, ancestors) : a.geometry;
+  const refGeometry = shift ? rebaseAncestorHeights(rebaseGeometry(a.geometry, shift), shift, shift.agreed ? [...ancestors, shift.landmark] : ancestors) : a.geometry;
   let geometry = compareGeometry(refGeometry, b.geometry, tolerance, skip);
   if (exceptions) geometry = dropGeometryFields(geometry, exceptions.geometry);
-  if (shift) geometry = geometry.filter((f) => !(f.name === shift.landmark && f.field === 'height'));
+  if (shift && !shift.agreed) geometry = geometry.filter((f) => !(f.name === shift.landmark && f.field === 'height'));
   const geometryFailures = [...mismatches, ...geometry];
   const styleFailures = compareStyles(a.styles, b.styles, skip);
   const havePngs = Boolean(ref.png && actual.png);
@@ -259,7 +266,7 @@ export function exceptionLines(exceptions, shift = null) {
   for (const [name, fields] of Object.entries(exceptions.geometry ?? {})) lines.push(`geometry (A) ${name}: ${fields.join(', ')}`);
   if (exceptions.rebase) {
     const { landmark, contains } = exceptions.rebase;
-    const moved = shift ? `: y at or below ${shift.bottom} shifted by ${shift.delta} px, its height excluded` : '';
+    const moved = shift ? `: y at or below ${shift.bottom} shifted by ${shift.delta} px, ${shift.agreed ? 'the agreed height of that part' : 'its height excluded'}` : '';
     lines.push(`rebase below ${landmark} (contains ${contains})${moved}`);
     if (shift?.ancestors?.length) lines.push(`height rebased on ancestors: ${shift.ancestors.join(', ')} (${shift.delta} px)`);
   }

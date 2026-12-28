@@ -190,24 +190,27 @@ async function settle(page, viewportHeight) {
  * Task 3.0b (R-3-7): a route's exceptions.rebase names a landmark (e.g. section[3]) that must contain the `contains`
  * selector, on whichever side is being captured. The landmark is found the way probeLandmarks names it (rendered
  * matches of its spec, in order). Returns the check, recorded on the capture as `rebaseCheck`; throws when it fails.
+ * With an agreed `delta` it also measures the height `contains` takes up: from the bottom of the part above it to its own.
  */
-export async function checkRebase(page, specs, { landmark, contains }, url) {
+export async function checkRebase(page, specs, { landmark, contains, delta }, url) {
   const [, base, index] = landmark.match(/^(.+?)(?:\[(\d+)\])?$/);
   const spec = specs.find((s) => s.name === base);
   if (!spec) throw new Error(`Rebase landmark "${landmark}": no landmark spec "${base}" at ${url}`);
-  const contained = await page.evaluate(
+  const { contained, extent } = await page.evaluate(
     ({ selector, all, i, inner }) => {
       const rendered = [...document.querySelectorAll(selector)].filter((el) => {
         const r = el.getBoundingClientRect();
         return r.width !== 0 || r.height !== 0;
       });
       const el = all ? rendered[i] : rendered[0];
-      return Boolean(el && el.querySelector(inner));
+      const part = el?.querySelector(inner);
+      const above = part?.previousElementSibling;
+      return { contained: Boolean(part), extent: above ? part.getBoundingClientRect().bottom - above.getBoundingClientRect().bottom : null };
     },
     { selector: spec.selector, all: spec.all, i: Number(index ?? 0), inner: contains }
   );
   if (!contained) throw new Error(`Rebase landmark "${landmark}" does not contain "${contains}" at ${url}`);
-  return { landmark, contains, contained };
+  return delta === undefined ? { landmark, contains, contained } : { landmark, contains, contained, extent };
 }
 
 /** Controlled rendering up to a settled page: viewport, media, fixed clock, theme, freeze stylesheet, load. */

@@ -40,6 +40,7 @@ final class Plugin {
 		Reveal::boot();
 		StudioBinding::boot();
 		CountsBinding::boot();
+		Map::boot();
 	}
 
 	/** Absolute path of the compiled blocks folder, always inside this plugin (never a theme). */

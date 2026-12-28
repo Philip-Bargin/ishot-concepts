@@ -1,6 +1,6 @@
 <?php
 /**
- * Map (R-3-22, Q-8): the `place` attribute, else the Studio address, with a "Show map" link that loads the prototype's
+ * Map (R-3-22, Q-8): the `place` attribute, else the Studio address, with a "Show map" button that loads the prototype's
  * Google Maps embed; nothing when neither is set.
  *
  * @package IShot\Blocks

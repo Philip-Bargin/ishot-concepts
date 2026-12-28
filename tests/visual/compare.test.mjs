@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { compareStates, evaluateGate, flaggedRegions, regionsGate, renderReport, resolveRebase } from './compare.mjs';
-import { ROUTES } from './routes.mjs';
+import { ROUTES, exceptionsFor } from './routes.mjs';
 
 const lm = (over = {}) => ({ name: 'card[0]', x: 20, y: 100, width: 100, height: 60, ...over });
 const st = (over = {}) => ({
@@ -330,6 +330,31 @@ test('report: every applied exception is listed with its reason', () => {
   assert.match(html, /rebase below section\[0\] \(contains #t-title\): y at or below 500 shifted by 40 px/);
   // a state without exceptions has no such list
   assert.doesNotMatch(renderReport([{ key: 'k', refImage: 'r', actualImage: 'a', ...compareStates(page(0, 500), page(0, 500)) }]), /Exceptions applied/);
+});
+
+// Owner decision 2026-12-28 (R-4): an exception for one part of one known height, never for whatever the difference is.
+test('rebase with an agreed delta: only that height, and only when the named part alone takes it up', () => {
+  const agreed = { reason: 'test', rebase: { landmark: 'section[0]', contains: '#x', delta: 36 } };
+  const act = (extra, extent = 36) => page(extra, 500 + extra, { rebaseCheck: { landmark: 'section[0]', contains: '#x', contained: true, extent } });
+  const names = (r) => r.geometryFailures.map((f) => [f.name, f.field]);
+  const pass = compareStates(page(0, 500), act(36), { exceptions: agreed });
+  assert.deepEqual(names(pass), []);
+  assert.deepEqual(pass.rebase.ancestors, [], 'the section is not its own ancestor');
+  assert.deepEqual(names(compareStates(page(0, 500), act(40), { exceptions: agreed })), [['section[0]', 'height'], ['footer', 'y']], 'something else grew');
+  assert.throws(() => compareStates(page(0, 500), act(40, 40), { exceptions: agreed }), /takes up 40 px, not the agreed 36 px/, 'the part itself grew');
+  assert.deepEqual(names(compareStates(page(0, 500), act(0), { exceptions: agreed })), [['section[0]', 'height'], ['footer', 'y']], 'the part is gone');
+  assert.throws(() => compareStates(page(0, 500), act(36, 20), { exceptions: agreed }), /takes up 20 px, not the agreed 36 px/);
+  assert.throws(() => compareStates(page(0, 500), page(36, 536), { exceptions: agreed }), /not measured/);
+});
+
+test('ROUTES: contact carries only the 36 px of the Google Maps link, and only for WordPress', () => {
+  const contact = ROUTES.find((r) => r.name === 'contact');
+  assert.deepEqual(Object.keys(contact.exceptions).sort(), ['reason', 'rebase']);
+  assert.deepEqual(contact.exceptions.rebase, { landmark: 'section[1]', contains: '.ish-map__link', delta: 36 });
+  assert.match(contact.exceptions.reason, /R-4/);
+  assert.equal(exceptionsFor(contact, true), contact.exceptions);
+  assert.equal(exceptionsFor(contact, false), null, 'the prototype has no such link: compared with itself, nothing is excused');
+  assert.deepEqual(ROUTES.filter((r) => r.exceptions?.rebase?.delta !== undefined).map((r) => r.name), ['contact']);
 });
 
 // Task 3.2: home's only exception is the testimonials rebase (D33 cause); the live stats (Q-3 b) need none.

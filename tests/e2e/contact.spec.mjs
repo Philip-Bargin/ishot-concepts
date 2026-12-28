@@ -360,31 +360,46 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+const MAP_NOTICE = 'This map is provided by Google. If you choose to display it, your browser connects to Google, which receives your IP address and may use cookies.';
+
 // Q-8 (owner decision 2026-12-21): nothing is requested from Google before "Show map". Google itself is stubbed.
 for (const [name, viewport] of [['375', { width: 375, height: 667 }], ['1440', { width: 1440, height: 900 }]]) {
-  test(`the map loads only when Show map is pressed (${name}px, keyboard)`, async ({ page }, testInfo) => {
+  test(`the map loads only when Show map is pressed (${name}px, keyboard)`, async ({ page, baseURL, browserName }, testInfo) => {
     await page.setViewportSize(viewport);
     const google = [];
-    await page.route(/google\.|gstatic\./, (route) => {
+    const elsewhere = [];
+    page.on('request', (r) => /^https?:/.test(r.url()) && new URL(r.url()).host !== new URL(baseURL).host && elsewhere.push(r.url()));
+    await page.route(/google\.|gstatic\.|googleapis\./, (route) => {
       google.push(route.request().url());
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>map</title>' });
     });
     await page.goto('/contact/');
+    expect(await page.locator('link[rel="preconnect"], link[rel="dns-prefetch"]').evaluateAll((all) => all.map((l) => l.href)), 'no connection is prepared').toEqual([]);
     const frame = page.locator('main section[aria-labelledby="map-title"] .ish-map');
-    const show = frame.getByRole('link', { name: 'Show map', exact: true });
+    const show = frame.getByRole('button', { name: 'Show map', exact: true });
+    await expect(frame.getByText('Google Maps', { exact: true })).toBeVisible();
+    await expect(frame.getByText(MAP_NOTICE, { exact: true })).toBeVisible();
+    await expect(show, 'a screen reader reads the notice with the button').toHaveAccessibleDescription(MAP_NOTICE);
     await show.scrollIntoViewIfNeeded();
     await page.waitForLoadState('networkidle');
-    expect(google, 'nothing before the press').toEqual([]);
+    expect(elsewhere, 'nothing from any other site before the press').toEqual([]);
     await expect(frame.locator('iframe')).toHaveCount(0);
     const before = await frame.boundingBox();
-    expect(before.width / before.height, 'the prototype frame, 21:9').toBeCloseTo(21 / 9, 1);
+    if (viewport.width > 375) expect(before.width / before.height, 'the prototype frame, 21:9').toBeCloseTo(21 / 9, 1);
+    // On phones it grows with the notice, and not further.
+    const asks = await frame.locator('.ish-map__ask').boundingBox();
+    expect(Math.abs(before.height - Math.max(asks.height, (before.width * 9) / 21)), 'no higher than the notice needs').toBeLessThanOrEqual(1);
     expect(await frame.evaluate((el) => el.scrollHeight <= el.clientHeight), 'nothing is cut off').toBe(true);
     await saveShot(page, testInfo, `contact-map-ask-${name}.png`);
     const { violations } = await (await axeOn(page)).include('.ish-map').analyze();
     expect(violations.map((v) => v.id)).toEqual([]);
 
+    const open = page.getByRole('link', { name: 'Open in Google Maps', exact: true });
     await show.focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    if (browserName !== 'webkit') await expect(open, 'the link comes after the button').toBeFocused(); // Safari's Tab skips links.
+    await show.focus();
+    await page.keyboard.press(name === '375' ? 'Space' : 'Enter');
     const map = frame.locator('iframe');
     await expect(map).toHaveAttribute('title', /^Map of /);
     await expect(map).toBeFocused();
@@ -392,7 +407,9 @@ for (const [name, viewport] of [['375', { width: 375, height: 667 }], ['1440', {
     await expect.poll(() => google.length).toBe(1);
     expect(google[0]).toMatch(/^https:\/\/www\.google\.com\/maps\?q=.+&output=embed$/);
     const after = await map.boundingBox();
-    expect([after.width, after.height]).toEqual([before.width, before.height]);
+    expect(after.width / after.height, 'the loaded map is 21:9').toBeCloseTo(21 / 9, 1);
+    if (viewport.width > 375) expect([after.width, after.height]).toEqual([before.width, before.height]);
+    await expect(open, 'the link stays').toBeVisible();
     expect(new URL(page.url()).pathname, 'still on the page').toBe('/contact/');
   });
 }
@@ -402,12 +419,11 @@ test('when the map does not load, the link to Google Maps is still there', async
   await page.route(/google\.|gstatic\./, (route) => route.abort());
   await page.goto('/contact/');
   const section = page.locator('main section[aria-labelledby="map-title"]');
-  const show = section.getByRole('link', { name: 'Show map', exact: true });
-  const href = await show.getAttribute('href');
-  await show.click();
-  await expect(section.locator('iframe')).toHaveCount(1);
   const open = section.getByRole('link', { name: 'Open in Google Maps', exact: true });
-  await expect(open).toHaveAttribute('href', href);
+  await expect(open, 'before the map too').toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=.+/);
+  await section.getByRole('button', { name: 'Show map', exact: true }).click();
+  await expect(section.locator('iframe')).toHaveCount(1);
+  await expect(open).toHaveCount(1);
   const [frame, link] = [await section.locator('.ish-map').boundingBox(), await open.boundingBox()];
   expect(link.y, 'below the frame, never covered by it').toBeGreaterThanOrEqual(frame.y + frame.height);
   expect(link.height, 'target size').toBeGreaterThanOrEqual(24);
@@ -434,7 +450,7 @@ for (const [name, width, change] of [['320 px', 320], ['200% zoom', 640], ['text
     const cut = await frame.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const out = (r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1;
-      return [...el.querySelectorAll('p, a')].filter((n) => {
+      return [...el.querySelectorAll('p, button')].filter((n) => {
         const text = document.createRange();
         text.selectNodeContents(n);
         return out(n.getBoundingClientRect()) || out(text.getBoundingClientRect());
@@ -445,14 +461,16 @@ for (const [name, width, change] of [['320 px', 320], ['200% zoom', 640], ['text
   });
 }
 
-test('without JavaScript, Show map is a link to Google Maps and nothing is loaded from Google', async ({ browser, baseURL }) => {
+test('without JavaScript there is the link to Google Maps, no dead button, and nothing is loaded from Google', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
   try {
     const page = await context.newPage();
     const google = [];
     page.on('request', (r) => /google\.|gstatic\./.test(r.url()) && google.push(r.url()));
     await page.goto('/contact/');
-    await expect(page.getByRole('link', { name: 'Show map', exact: true })).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=.+/);
+    await expect(page.getByRole('button', { name: 'Show map', exact: true })).toHaveCount(0);
+    await expect(page.getByText(MAP_NOTICE)).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Open in Google Maps', exact: true })).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=.+/);
     expect(google).toEqual([]);
   } finally {
     await context.close();

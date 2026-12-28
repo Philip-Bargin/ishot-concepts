@@ -9,8 +9,9 @@ use WP_UnitTestCase;
 
 /**
  * Task 3.3c and Q-8 (owner decision 2026-12-21): the `ishot/map` block, placed from the `place` attribute or else the
- * Studio address. The prototype's frame (src/pages/Contact.jsx:230-237 at eafae59) holds the place and a "Show map"
- * link; the prototype's Google embed is loaded by view.js only when the link is pressed.
+ * Studio address. The prototype's frame (src/pages/Contact.jsx:230-237 at eafae59) holds the owner's notice (R-3,
+ * 2026-12-28) and a "Show map" button; the prototype's Google embed is loaded by view.js only when it is pressed. The
+ * link to Google Maps below the frame needs neither the button nor JavaScript.
  */
 final class MapBlockTest extends WP_UnitTestCase {
 
@@ -19,12 +20,16 @@ final class MapBlockTest extends WP_UnitTestCase {
 		delete_option( Settings::OPTION );
 	}
 
-	private static function frame( string $html ): \DOMElement {
+	private static function parse( string $html ): \DOMDocument {
 		$doc = new \DOMDocument();
 		libxml_use_internal_errors( true );
 		$doc->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
 		libxml_clear_errors();
-		$el = $doc->getElementsByTagName( 'div' )->item( 0 );
+		return $doc;
+	}
+
+	private static function frame( string $html ): \DOMElement {
+		$el = self::parse( $html )->getElementsByTagName( 'div' )->item( 0 );
 		self::assertInstanceOf( \DOMElement::class, $el );
 		return $el;
 	}
@@ -41,14 +46,61 @@ final class MapBlockTest extends WP_UnitTestCase {
 	public function test_it_asks_before_loading_the_map(): void {
 		$html = Map::render( 'Monrovia, Liberia' );
 		$this->assertSame(
-			MarkupNormaliser::normalise( '<div class="fo-img ish-r-wide ish-map"><div class="ish-map__ask"><p class="h5">Monrovia, Liberia</p><p class="small">The map comes from Google, which may set cookies.</p><a class="fo-btn fo-btn--primary fo-btn--sm" href="#">Show map</a></div></div>' ),
-			MarkupNormaliser::normalise( $html )
+			MarkupNormaliser::normalise( '<div class="fo-img ish-r-wide ish-map"><div class="ish-map__ask"><p class="h5">Google Maps</p><p class="small">This map is provided by Google. If you choose to display it, your browser connects to Google, which receives your IP address and may use cookies.</p><button class="fo-btn fo-btn--primary fo-btn--sm">Show map</button></div></div><p class="small ish-map__link"><a href="#">Open in Google Maps</a></p>' ),
+			MarkupNormaliser::normalise( (string) preg_replace( '/ aria-describedby="[^"]+"/', '', $html ) )
 		);
 		$frame = self::frame( $html );
 		$this->assertSame( 'https://www.google.com/maps?q=Monrovia%2C+Liberia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ), 'the prototype embed, for view.js' );
 		$this->assertSame( 'Map of Monrovia, Liberia', $frame->getAttribute( 'data-ishot-map-title' ) );
-		$this->assertSame( 'Open in Google Maps', $frame->getAttribute( 'data-ishot-map-link' ), 'R-4: the link view.js leaves below the loaded map' );
-		$this->assertSame( 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', $frame->getElementsByTagName( 'a' )->item( 0 )->getAttribute( 'href' ), 'without JavaScript the link opens Google Maps' );
+		$this->assertSame( 0, $frame->getElementsByTagName( 'a' )->length, 'the link stands outside the frame, so loading the map leaves it alone' );
+		$this->assertSame( 'https://www.google.com/maps/search/?api=1&query=Monrovia%2C+Liberia', $frame->ownerDocument->getElementsByTagName( 'a' )->item( 0 )->getAttribute( 'href' ) );
+	}
+
+	/** The notice is read with the button, and two maps on one page keep their own. */
+	public function test_the_button_is_described_by_the_notice(): void {
+		$ids = array();
+		foreach ( array( 'Monrovia', 'Paynesville' ) as $place ) {
+			$frame  = self::frame( Map::render( $place ) );
+			$button = $frame->getElementsByTagName( 'button' )->item( 0 );
+			$this->assertSame( 'button', $button->getAttribute( 'type' ), 'never sends a form' );
+			$notice = $frame->getElementsByTagName( 'p' )->item( 1 );
+			$this->assertSame( $notice->getAttribute( 'id' ), $button->getAttribute( 'aria-describedby' ) );
+			$ids[] = $notice->getAttribute( 'id' );
+		}
+		$this->assertNotSame( '', $ids[0] );
+		$this->assertNotSame( $ids[0], $ids[1] );
+	}
+
+	/** R-3 (owner's text, 2026-12-28): offered in Settings, Privacy, Policy guide. */
+	public function test_the_privacy_policy_guide_has_a_google_maps_section(): void {
+		$this->assertNotFalse( has_action( 'admin_init', array( Map::class, 'policyText' ) ) );
+		$html = Map::policyHtml();
+		$this->assertStringStartsWith( '<h2>Google Maps</h2><p>', $html );
+		$this->assertSame(
+			"Google MapsOur Contact page offers an interactive map provided by Google. The map does not load until you choose to display it. When activated, your browser connects to Google's servers, which may receive your IP address, browser information and other technical data. Google may also use cookies in connection with its services. You can view our contact information without loading the map. For more information, see Google's Privacy Policy.",
+			html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES )
+		);
+		$link = self::parse( $html )->getElementsByTagName( 'a' );
+		$this->assertSame( 1, $link->length );
+		$this->assertSame( 'https://policies.google.com/privacy', $link->item( 0 )->getAttribute( 'href' ) );
+		$this->assertSame( "Google's Privacy Policy", $link->item( 0 )->textContent );
+		$this->assertSame( $html, wp_kses_post( $html ), 'nothing WordPress would strip from a page' );
+	}
+
+	public function test_the_section_reaches_the_policy_guide(): void {
+		global $wp_actions;
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+		$before = $wp_actions['admin_init'] ?? null;
+		set_current_screen( 'options-privacy' );
+		$wp_actions['admin_init'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- WordPress takes the text only then; running the action itself does much more.
+		Map::policyText();
+		if ( null === $before ) {
+			unset( $wp_actions['admin_init'] );
+		}
+		set_current_screen( 'front' );
+		$texts = array_column( \WP_Privacy_Policy_Content::get_suggested_policy_text(), 'policy_text', 'plugin_name' );
+		$this->assertSame( Map::policyHtml(), $texts['iShot Blocks'] ?? '' );
 	}
 
 	public function test_it_loads_nothing_from_google(): void {
@@ -59,7 +111,7 @@ final class MapBlockTest extends WP_UnitTestCase {
 		$frame = self::frame( Map::render( '1 "Broad" St & <Ashmun>, Monrovia' ) );
 		$this->assertSame( 'Map of 1 "Broad" St & <Ashmun>, Monrovia', $frame->getAttribute( 'data-ishot-map-title' ) );
 		$this->assertSame( 'https://www.google.com/maps?q=1+%22Broad%22+St+%26+%3CAshmun%3E%2C+Monrovia&z=12&output=embed', $frame->getAttribute( 'data-ishot-map' ) );
-		$this->assertSame( '1 "Broad" St & <Ashmun>, Monrovia', $frame->getElementsByTagName( 'p' )->item( 0 )->textContent );
+		$this->assertSame( 'https://www.google.com/maps/search/?api=1&query=1+%22Broad%22+St+%26+%3CAshmun%3E%2C+Monrovia', $frame->ownerDocument->getElementsByTagName( 'a' )->item( 0 )->getAttribute( 'href' ) );
 		$this->assertStringNotContainsString( '<Ashmun>', Map::render( '<Ashmun>' ) );
 	}
 

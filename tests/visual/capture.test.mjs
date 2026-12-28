@@ -163,6 +163,9 @@ test('rebase: checkRebase finds the named landmark and fails the capture when it
     assert.deepEqual(await checkRebase(page, specs, { landmark: 'section[1]', contains: '#t-title' }, 'data:'), { landmark: 'section[1]', contains: '#t-title', contained: true });
     await assert.rejects(checkRebase(page, specs, { landmark: 'section[0]', contains: '#t-title' }, 'data:'), /Rebase landmark "section\[0\]" does not contain "#t-title" at data:/);
     await assert.rejects(checkRebase(page, specs, { landmark: 'section[5]', contains: '#t-title' }, 'data:'), /does not contain/);
+    // With an agreed `delta`, the height the named part takes up is measured too: from the part above it to its own bottom.
+    await page.setContent('<main><section><div style="height:50px"></div><p id="x" style="margin:12px 0 0;height:24px"></p></section></main>');
+    assert.equal((await checkRebase(page, specs, { landmark: 'section[0]', contains: '#x', delta: 36 }, 'data:')).extent, 36);
     await assert.rejects(checkRebase(page, specs, { landmark: 'nonsense[0]', contains: '#t-title' }, 'data:'), /no landmark spec "nonsense"/);
   } finally {
     await browser.close();
