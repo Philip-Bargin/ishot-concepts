@@ -14,6 +14,7 @@ use IShot\Booking\Persistence\BookingUnconfirmed;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
+use RuntimeException;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -43,7 +44,7 @@ final class PublicController {
 			'/availability',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'availability' ),
+				'callback'            => BusyError::guard( array( $this, 'availability' ) ),
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'service' => array(
@@ -65,7 +66,7 @@ final class PublicController {
 			'/availability/month',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'month' ),
+				'callback'            => BusyError::guard( array( $this, 'month' ) ),
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'service' => array(
@@ -257,12 +258,11 @@ final class PublicController {
 			return self::unknownService();
 		}
 
-		$refusal = self::tooMany( $requests, sanitize_email( (string) $request['email'] ) );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-
 		try {
+			$refusal = self::tooMany( $requests, sanitize_email( (string) $request['email'] ) );
+			if ( null !== $refusal ) {
+				return $refusal;
+			}
 			$outcome = $requests->submit(
 				$service,
 				$start,
@@ -278,8 +278,10 @@ final class PublicController {
 			);
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
-		} catch ( BookingUnconfirmed $e ) {
-			return UnconfirmedError::create();
+		} catch ( ReadFailed $e ) {
+			return BusyError::unreadable();
+		} catch ( RuntimeException $e ) {
+			return UnconfirmedError::create(); // BookingUnconfirmed, or any other database failure: COMMIT itself may have been the one
 		}
 
 		if ( RequestOutcome::CREATED === $outcome->kind ) {

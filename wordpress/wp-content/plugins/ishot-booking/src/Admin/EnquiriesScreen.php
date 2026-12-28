@@ -2,6 +2,7 @@
 namespace IShot\Booking\Admin;
 
 use IShot\Booking\Contact\Enquiries;
+use IShot\Booking\Persistence\ReadFailed;
 
 /**
  * Bookings → Enquiries: every contact-form message with its delivery state, so nothing is lost
@@ -17,8 +18,14 @@ final class EnquiriesScreen {
 			return;
 		}
 		$enquiries = new Enquiries();
-		$rows      = $enquiries->recent();
-		$labels    = array(
+		try {
+			$rows   = $enquiries->recent();
+			$failed = $enquiries->countFailed();
+		} catch ( ReadFailed $e ) {
+			printf( '<div class="wrap ishot-admin"><h1>%1$s</h1><div class="notice notice-error"><p>%2$s</p></div></div>', esc_html__( 'Enquiries', 'ishot-booking' ), esc_html__( 'The enquiries could not be read just now. Please try again in a moment.', 'ishot-booking' ) );
+			return;
+		}
+		$labels = array(
 			'pending' => __( 'Sending', 'ishot-booking' ),
 			'sending' => __( 'Sending', 'ishot-booking' ),
 			'sent'    => __( 'Emailed', 'ishot-booking' ),
@@ -26,7 +33,6 @@ final class EnquiriesScreen {
 		);
 
 		echo '<div class="wrap ishot-admin"><h1>' . esc_html__( 'Enquiries', 'ishot-booking' ) . '</h1>';
-		$failed = $enquiries->countFailed();
 		if ( $failed > 0 ) {
 			/* translators: %d: number of enquiries */
 			echo '<div class="notice notice-error"><p>' . esc_html( sprintf( _n( '%d enquiry could not be emailed. Read it below and reply directly.', '%d enquiries could not be emailed. Read them below and reply directly.', $failed, 'ishot-booking' ), $failed ) ) . '</p></div>';

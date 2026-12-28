@@ -4,7 +4,7 @@
 	"name": "ishot/form-shell",
 	"title": "Form (preview)",
 	"category": "widgets",
-	"description": "The journal's newsletter form as it will look. It sends nothing yet: submitting shows that it isn't switched on. Part of that section, so it is not offered in the inserter.",
+	"description": "The journal's newsletter form as it will look. It sends nothing yet, so visitors to a live site do not see it. Part of that section, so it is not offered in the inserter.",
 	"attributes": {
 		"variant": {
 			"type": "string",

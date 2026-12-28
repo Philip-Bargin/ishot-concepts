@@ -2,7 +2,9 @@
 namespace IShot\Booking\Notifications;
 
 use DateTimeImmutable;
+use IShot\Booking\Persistence\CheckedRead;
 use IShot\Booking\Persistence\ManageLinks;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\Schema;
 use Throwable;
 use wpdb;
@@ -104,10 +106,15 @@ final class Dispatcher {
 
 	/** @return string 'sent' | 'skipped' | 'retry' | 'failed' */
 	private function deliver( int $id, DateTimeImmutable $now ): string {
-		$row = $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::notifications() . ' WHERE id = %d', $id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		try {
+			$row = CheckedRead::rows( $this->db, $this->db->prepare( 'SELECT * FROM ' . Schema::notifications() . ' WHERE id = %d', $id ) )[0] ?? null; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( ReadFailed $e ) {
+			$this->retryLater( $id, $now, 1, 'Could not read the email.' );
+			return 'retry';
+		}
+		if ( null === $row ) {
+			return 'skipped'; // erased since it was claimed
+		}
 
 		if ( ! isset( Rules::TEMPLATES[ $row['template'] ] ) || ! Templates::get( $row['template'] )['enabled'] ) {
 			$this->settle( $id, 'skipped', $now );
@@ -137,6 +144,11 @@ final class Dispatcher {
 			$this->auditFailure( $row, $attempts, $error, $now );
 			return 'failed';
 		}
+		$this->retryLater( $id, $now, $attempts, $error );
+		return 'retry';
+	}
+
+	private function retryLater( int $id, DateTimeImmutable $now, int $attempts, string $error ): void {
 		$this->db->update(
 			Schema::notifications(),
 			array(
@@ -148,7 +160,6 @@ final class Dispatcher {
 			),
 			array( 'id' => $id )
 		);
-		return 'retry';
 	}
 
 	private function settle( int $id, string $status, DateTimeImmutable $now, string $error = '' ): void {

@@ -384,9 +384,14 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( 422, $this->book( '10:00' )->get_status(), 'a new request is refused' );
 	}
 
-	/** Nobody knows then whether the key has a booking, so neither a refusal nor "nothing was changed" may be said. */
-	public function test_a_key_that_cannot_be_looked_up_is_unconfirmed(): void {
-		DeadlockingWpdb::swapIn()->fail_pattern = '/SELECT id FROM .* WHERE idempotency_key/i';
+	/**
+	 * Nobody knows then whether the key has a booking, so neither a refusal nor "nothing was changed" may be said.
+	 *
+	 * @testWith ["fail_pattern"]
+	 *           ["drop_pattern"]
+	 */
+	public function test_a_key_that_cannot_be_looked_up_is_unconfirmed( string $how ): void {
+		DeadlockingWpdb::swapIn()->$how = '/SELECT id FROM .* WHERE idempotency_key/i';
 		try {
 			$response = $this->book( '10:00', array(), array( 'Idempotency-Key' => 'c0ffee00-0000-4000-8000-000000000006' ) );
 		} finally {

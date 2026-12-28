@@ -9,6 +9,7 @@ use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Frontend\BookingIcs;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Rest\BusyError;
 use IShot\Booking\Rest\Format;
 use IShot\Booking\Rest\RateLimiter;
 use IShot\Booking\Settings;
@@ -54,7 +55,7 @@ final class CalendarFeed {
 			self::ROUTE,
 			array(
 				'methods'             => 'GET',
-				'callback'            => array( $this, 'serve' ),
+				'callback'            => BusyError::guard( array( $this, 'serve' ) ), // unreadable: 503, so a subscribed calendar keeps what it has
 				'permission_callback' => '__return_true', // the key is checked in serve(); a miss is a 404
 				'args'                => array(
 					'key' => array(

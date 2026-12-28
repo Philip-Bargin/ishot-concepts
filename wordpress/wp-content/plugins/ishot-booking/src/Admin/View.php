@@ -36,7 +36,7 @@ final class View {
 
 	/** In place of a list or a booking that could not be read: never "none" or "not found". */
 	public static function unreadable(): string {
-		return __( 'The bookings could not be read just now. Nothing was changed. Please try again in a moment.', 'ishot-booking' );
+		return __( 'The bookings could not be read just now. Please try again in a moment.', 'ishot-booking' );
 	}
 
 	public static function detailUrl( int $id ): string {

@@ -1,6 +1,7 @@
 <?php
 namespace IShot\Booking\Persistence;
 
+use RuntimeException;
 use wpdb;
 
 /**
@@ -18,11 +19,14 @@ final class ManageLinks {
 		$this->db = $db ?? $wpdb;
 	}
 
-	/** @return array{token: string, hash: string} The raw token goes into the email and nowhere else. */
+	/**
+	 * @return array{token: string, hash: string} The raw token goes into the email and nowhere else.
+	 * @throws RuntimeException The link was not stored, so it would open nothing: do not send it.
+	 */
 	public function issue( int $booking_id ): array {
-		$token = bin2hex( random_bytes( 32 ) );
-		$hash  = hash( 'sha256', $token );
-		$this->db->insert(
+		$token  = bin2hex( random_bytes( 32 ) );
+		$hash   = hash( 'sha256', $token );
+		$stored = $this->db->insert(
 			Schema::links(),
 			array(
 				'token_hash' => $hash,
@@ -30,6 +34,9 @@ final class ManageLinks {
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
 			)
 		);
+		if ( false === $stored ) {
+			throw new RuntimeException( 'Could not store a manage link.' );
+		}
 		return array(
 			'token' => $token,
 			'hash'  => $hash,

@@ -9,11 +9,16 @@ use WP_REST_Response;
  */
 final class UnconfirmedError {
 
-	public static function create(): WP_REST_Response {
+	/** For staff: a second try could clash with their own change. */
+	public static function forStaff(): WP_REST_Response {
+		return self::create( __( 'We cannot tell whether the change was saved. Check the booking or the calendar before you try again.', 'ishot-booking' ) );
+	}
+
+	public static function create( ?string $message = null ): WP_REST_Response {
 		return new WP_REST_Response(
 			array(
 				'code'    => 'ishot_unconfirmed',
-				'message' => __( 'We could not check your booking just now. It may already be saved. Please try again.', 'ishot-booking' ),
+				'message' => $message ?? __( 'We could not check your booking just now. It may already be saved. Please try again.', 'ishot-booking' ),
 				'data'    => array(
 					'status'      => 503,
 					'retry_after' => BusyError::RETRY_AFTER,

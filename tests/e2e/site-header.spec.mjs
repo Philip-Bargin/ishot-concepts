@@ -167,6 +167,23 @@ test('the page behind the open sheet is inert, and only then', async ({ page }) 
   }
 });
 
+test('what is added to the page while the sheet is open is inert until it closes', async ({ page }) => {
+  await page.goto('/about/');
+  await openWithKeyboard(page);
+  await page.evaluate(() => {
+    for (const [id, parent] of [['late-body', document.body], ['late-main', document.querySelector('#main')], ['late-sheet', document.querySelector('#site-menu')]]) {
+      const el = document.createElement('div');
+      el.id = id;
+      parent.append(el);
+    }
+  });
+  const inert = () => page.evaluate(() => ['late-body', 'late-main', 'late-sheet'].map((id) => Boolean(document.getElementById(id).closest('[inert]'))));
+  await expect.poll(inert).toEqual([true, true, false]);
+  await page.keyboard.press('Escape');
+  await expect(toggle(page)).toBeFocused();
+  expect(await inert()).toEqual([false, false, false]);
+});
+
 // Regression (Task 1.4): opening the sheet before its Interactivity region had hydrated left focus on
 // the toggle about 1 time in 10, because the trap ran while the sheet still had `hidden`. A slowed CPU
 // and an open at DOMContentLoaded make that window wide; every early open must still focus the first link.

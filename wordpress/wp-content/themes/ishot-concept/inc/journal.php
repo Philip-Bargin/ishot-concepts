@@ -78,25 +78,32 @@ function ishot_theme_holds_newsletter_shell( array $block ): bool {
 }
 
 /**
- * Whether a parsed block holds anything, at any depth, besides the newsletter section's own blocks: groups, headings,
- * eyebrows and the shell. An empty paragraph, a spacer and a separator say nothing without it.
+ * Whether a parsed block holds anything, at any depth, besides the newsletter section's own blocks: groups, columns, one
+ * heading, one eyebrow (the first of each) and the shell. An empty text, a spacer and a separator say nothing without it.
  *
  * @param array<string, mixed> $block Parsed block.
+ * @param array<string, true>  $own   Which of the section's own texts were met; for the recursion.
  */
-function ishot_theme_holds_more_than_newsletter( array $block ): bool {
+function ishot_theme_holds_more_than_newsletter( array $block, array &$own = array() ): bool {
 	foreach ( is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array() as $inner ) {
 		$name = $inner['blockName'] ?? null;
-		if ( 'core/group' === $name ) {
-			if ( ishot_theme_holds_more_than_newsletter( $inner ) ) {
+		if ( in_array( $name, array( 'core/group', 'core/columns', 'core/column' ), true ) ) {
+			if ( ishot_theme_holds_more_than_newsletter( $inner, $own ) ) {
 				return true;
 			}
 			continue;
 		}
-		if ( in_array( $name, array( 'core/heading', 'core/spacer', 'core/separator' ), true ) || ( 'ishot/form-shell' === $name && 'newsletter' === ( $inner['attrs']['variant'] ?? '' ) ) ) {
+		if ( in_array( $name, array( 'core/spacer', 'core/separator' ), true ) || ( 'ishot/form-shell' === $name && 'newsletter' === ( $inner['attrs']['variant'] ?? '' ) ) ) {
 			continue;
 		}
 		$is_eyebrow = in_array( 'fo-eyebrow', explode( ' ', (string) ( $inner['attrs']['className'] ?? '' ) ), true );
-		if ( 'core/paragraph' === $name && ( $is_eyebrow || '' === trim( wp_strip_all_tags( (string) ( $inner['innerHTML'] ?? '' ) ) ) ) ) {
+		$html       = (string) ( $inner['innerHTML'] ?? '' );
+		if ( in_array( $name, array( 'core/paragraph', 'core/heading' ), true ) && '' === trim( wp_strip_all_tags( $html ) ) && 1 !== preg_match( '/<(?:img|svg|video|audio|iframe|object|embed)\b/i', $html ) ) {
+			continue;
+		}
+		$part = 'core/heading' === $name ? 'heading' : ( 'core/paragraph' === $name && $is_eyebrow ? 'eyebrow' : '' );
+		if ( '' !== $part && ! isset( $own[ $part ] ) ) {
+			$own[ $part ] = true;
 			continue;
 		}
 		return true;

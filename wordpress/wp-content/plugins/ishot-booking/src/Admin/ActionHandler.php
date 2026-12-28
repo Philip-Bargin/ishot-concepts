@@ -11,6 +11,7 @@ use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Rest\Format;
 use IShot\Booking\Settings;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Form posts from the booking screens (admin-post.php). Each is checked for a nonce tied to the
@@ -96,6 +97,8 @@ final class ActionHandler {
 			return self::result( 'error', 'slot_taken' );
 		} catch ( CalendarBusy | ReadFailed $e ) {
 			return self::result( 'error', 'busy' );
+		} catch ( RuntimeException $e ) {
+			return self::result( 'error', 'unconfirmed' ); // any other database failure: COMMIT itself may have been the one
 		} catch ( InvalidArgumentException $e ) {
 			return self::result( 'error', 'invalid' );
 		}
@@ -122,8 +125,10 @@ final class ActionHandler {
 			( new StaffActions( self::repo() ) )->block( $start, $end, sanitize_text_field( (string) ( $post['reason'] ?? '' ) ), get_current_user_id() );
 		} catch ( SlotConflict $e ) {
 			return self::result( 'error', 'slot_taken' );
-		} catch ( CalendarBusy $e ) {
+		} catch ( CalendarBusy | ReadFailed $e ) {
 			return self::result( 'error', 'busy' );
+		} catch ( RuntimeException $e ) {
+			return self::result( 'error', 'unconfirmed' );
 		}
 		return self::result( 'success', 'blocked' );
 	}
@@ -154,8 +159,10 @@ final class ActionHandler {
 				$repo->transition( $id, BookingStatus::Cancelled, (int) $row['version'], get_current_user_id() );
 			} catch ( StaleBooking $e ) {
 				return self::result( 'error', 'stale' );
-			} catch ( CalendarBusy $e ) {
+			} catch ( CalendarBusy | ReadFailed $e ) {
 				return self::result( 'error', 'busy' );
+			} catch ( RuntimeException $e ) {
+				return self::result( 'error', 'unconfirmed' );
 			}
 		}
 		return self::result( 'success', 'unblocked' );
@@ -171,7 +178,7 @@ final class ActionHandler {
 			'deposit_received' => __( 'Deposit recorded and booking confirmed.', 'ishot-booking' ),
 			'cancel'           => __( 'Booking cancelled. The time is free again.', 'ishot-booking' ),
 			'reschedule'       => __( 'Booking moved to the new time.', 'ishot-booking' ),
-			'renew_link'       => __( 'The old links no longer work. The new one goes out by email: see Emails below. If nothing is listed there, that email is switched off.', 'ishot-booking' ),
+			'renew_link'       => __( 'The old links no longer work. The email with a new one is queued: see Emails below. If it says "Switched off" there, the client gets no new link.', 'ishot-booking' ),
 			'blocked'          => __( 'Time blocked.', 'ishot-booking' ),
 			'unblocked'        => __( 'Block removed. The time is free again.', 'ishot-booking' ),
 			'saved'            => __( 'Settings saved.', 'ishot-booking' ),
@@ -181,6 +188,7 @@ final class ActionHandler {
 			'stale'            => __( 'Someone else changed this booking while you were looking. The latest version is shown below; try again.', 'ishot-booking' ),
 			'slot_taken'       => __( 'That time overlaps another booking or block. Nothing was changed.', 'ishot-booking' ),
 			'busy'             => __( 'The calendar is busy right now. Nothing was changed. Please try again in a moment.', 'ishot-booking' ),
+			'unconfirmed'      => __( 'Something went wrong, and we cannot tell whether the change was saved. Check the booking or the calendar before you try again.', 'ishot-booking' ),
 			'invalid'          => __( 'That change is not possible for this booking. Check the details and try again.', 'ishot-booking' ),
 			'settings_invalid' => __( 'Some values need fixing. Nothing was saved.', 'ishot-booking' ),
 			'feed_key'         => __( 'A new calendar address was created. The old one no longer works.', 'ishot-booking' ),

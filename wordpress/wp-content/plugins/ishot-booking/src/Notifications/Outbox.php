@@ -1,7 +1,9 @@
 <?php
 namespace IShot\Booking\Notifications;
 
+use IShot\Booking\Persistence\CheckedRead;
 use IShot\Booking\Persistence\DbError;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Persistence\TransientLockError;
 use wpdb;
@@ -36,6 +38,7 @@ final class Outbox {
 	 *
 	 * @param array<string, mixed> $payload
 	 * @return int How many emails were queued.
+	 * @throws ReadFailed The booking could not be read: the change must not be saved without its emails.
 	 */
 	public function recordEvent( int $booking_id, int $event_id, string $action, ?string $from, ?string $to, ?int $actor_user_id, array $payload ): int {
 		$booking = $this->booking( $booking_id );
@@ -53,28 +56,32 @@ final class Outbox {
 
 	/** Queues a time-based email (reminders). False when that dedupe key was already queued. */
 	public function queueTimed( int $booking_id, string $template, string $dedupe_key ): bool {
-		$booking = $this->booking( $booking_id );
+		try {
+			$booking = $this->booking( $booking_id );
+		} catch ( ReadFailed $e ) {
+			return false; // the next run looks again
+		}
 		return null !== $booking && $this->insert( $booking, $template, $dedupe_key, null, null, array() );
 	}
 
-	/** @return array<int, array<string, mixed>> In queue order. */
+	/**
+	 * @return array<int, array<string, mixed>> In queue order.
+	 * @throws ReadFailed
+	 */
 	public function forBooking( int $booking_id ): array {
-		return $this->db->get_results(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::notifications() . ' WHERE booking_id = %d ORDER BY id', $booking_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		return CheckedRead::rows( $this->db, $this->db->prepare( 'SELECT * FROM ' . Schema::notifications() . ' WHERE booking_id = %d ORDER BY id', $booking_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	public function count(): int {
 		return (int) $this->db->get_var( 'SELECT COUNT(*) FROM ' . Schema::notifications() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
-	/** @return array<string, mixed>|null */
+	/**
+	 * @return array<string, mixed>|null
+	 * @throws ReadFailed
+	 */
 	private function booking( int $id ): ?array {
-		return $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d', $id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			ARRAY_A
-		);
+		return CheckedRead::rows( $this->db, $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d', $id ) )[0] ?? null; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

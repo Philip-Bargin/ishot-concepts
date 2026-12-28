@@ -3,6 +3,7 @@ namespace IShot\Booking\Admin;
 
 use DateTimeImmutable;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
 
 /** "Studio today" on the WordPress dashboard for anyone who can see the calendar. */
@@ -16,8 +17,13 @@ final class DashboardWidget {
 
 	public static function render(): void {
 		global $wpdb;
-		$summary = DashboardSummary::build( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ), new DateTimeImmutable( 'now' ) );
-		$list    = admin_url( 'admin.php?page=' . Menu::LIST_SLUG );
+		try {
+			$summary = DashboardSummary::build( new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) ), new DateTimeImmutable( 'now' ) );
+		} catch ( ReadFailed $e ) {
+			printf( '<div class="ishot-admin ishot-widget"><p>%s</p></div>', esc_html( View::unreadable() ) );
+			return;
+		}
+		$list = admin_url( 'admin.php?page=' . Menu::LIST_SLUG );
 
 		echo '<div class="ishot-admin ishot-widget"><ul class="ishot-stats">';
 		$stats = array(

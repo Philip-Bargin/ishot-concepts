@@ -67,9 +67,9 @@ final class BookingRepository {
 	 */
 	public function store( NewBooking $booking ): StoredBooking {
 		if ( null !== $booking->idempotency_key ) {
-			$existing = $this->idForKey( $booking->idempotency_key );
+			$existing = $this->savedEarlier( $booking->idempotency_key );
 			if ( null !== $existing ) {
-				return new StoredBooking( $existing, false );
+				return $existing;
 			}
 		}
 
@@ -323,16 +323,16 @@ final class BookingRepository {
 	 * Row lock for a change: the booking must exist and still be at the version the caller saw.
 	 *
 	 * @return array<string, mixed>
+	 * @throws ReadFailed The booking could not be read; the change is rolled back.
 	 */
 	private function lockForUpdate( int $id, int $expected_version ): array {
-		$row = $this->txn->quietly(
-			fn() => $this->db->get_row(
-				$this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d FOR UPDATE', $id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-				ARRAY_A
-			)
-		);
-		if ( null === $row ) {
+		$sql = $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d FOR UPDATE', $id ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		if ( false === $this->txn->quietly( fn() => $this->db->query( $sql ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			$this->txn->throwIfTransient(); // a lost row lock is "busy", not a missing booking
+			throw new ReadFailed( 'Could not lock the booking: ' . $this->db->last_error, DbError::errno( $this->db ) );
+		}
+		$row = isset( $this->db->last_result[0] ) ? get_object_vars( $this->db->last_result[0] ) : null;
+		if ( null === $row ) {
 			throw new InvalidArgumentException( "Booking {$id} does not exist." );
 		}
 		if ( (int) $row['version'] !== $expected_version ) {
@@ -345,15 +345,15 @@ final class BookingRepository {
 	 * Bookings and blocks whose buffered range overlaps [from, to), UTC, in start order.
 	 *
 	 * @return array<int, array<string, mixed>>
+	 * @throws ReadFailed
 	 */
 	public function between( string $from_utc, string $to_utc ): array {
-		return $this->db->get_results(
+		return $this->rows(
 			$this->db->prepare(
 				'SELECT * FROM ' . Schema::bookings() . ' WHERE block_start_utc < %s AND block_end_utc > %s ORDER BY start_utc, id', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				$to_utc,
 				$from_utc
-			),
-			ARRAY_A
+			)
 		);
 	}
 
@@ -377,6 +377,15 @@ final class BookingRepository {
 	 */
 	private function row( string $prepared ): ?array {
 		return $this->rows( $prepared )[0] ?? null;
+	}
+
+	/**
+	 * The number a `SELECT COUNT(*) AS n` gives.
+	 *
+	 * @throws ReadFailed
+	 */
+	private function number( string $prepared ): int {
+		return (int) ( $this->row( $prepared )['n'] ?? 0 );
 	}
 
 	/**
@@ -417,27 +426,29 @@ final class BookingRepository {
 	/**
 	 * Lapsed holds whose slot units touch a buffered range: at most one per unit.
 	 *
-	 * @return array<int, array{id: string, version: string}>
+	 * @return array<int, array<string, mixed>> Their id and version.
+	 * @throws ReadFailed
 	 */
 	public function lapsedHoldsOn( TimeRange $blocked, string $now_utc, int $resource_id = 1 ): array {
 		$units = SlotUnits::cover( $blocked, $this->granularity_minutes );
 		$in    = implode( ', ', array_fill( 0, count( $units ), '%s' ) );
-		return $this->db->get_results(
+		return $this->rows(
 			$this->db->prepare(
 				'SELECT DISTINCT b.id, b.version FROM ' . Schema::locks() . ' l JOIN ' . Schema::bookings() . " b ON b.id = l.booking_id WHERE l.resource_id = %d AND l.unit_start_utc IN ({$in}) AND " . self::LAPSED . ' ORDER BY b.id', // phpcs:ignore WordPress.DB.PreparedSQL
 				array_merge( array( $resource_id ), $units, array( $now_utc ) )
-			),
-			ARRAY_A
+			)
 		);
 	}
 
 	/**
 	 * Requests from this address that hold a time and that the studio has not answered, and those of the last day that were
 	 * cancelled: cancelling must not make room for the next one at once.
+	 *
+	 * @throws ReadFailed
 	 */
 	public function countOpenRequests( string $email, DateTimeImmutable $now ): int {
 		$now = $now->setTimezone( new DateTimeZone( 'UTC' ) );
-		return (int) $this->db->get_var( $this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE client_email = %s AND ( ( status = %s AND hold_expires_at > %s ) OR ( status = %s AND created_at > %s ) )', $email, BookingStatus::Requested->value, $now->format( self::DATETIME ), BookingStatus::Cancelled->value, $now->modify( '-1 day' )->format( self::DATETIME ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return $this->number( $this->db->prepare( 'SELECT COUNT(*) AS n FROM ' . Schema::bookings() . ' WHERE client_email = %s AND ( ( status = %s AND hold_expires_at > %s ) OR ( status = %s AND created_at > %s ) )', $email, BookingStatus::Requested->value, $now->format( self::DATETIME ), BookingStatus::Cancelled->value, $now->modify( '-1 day' )->format( self::DATETIME ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/** @return string[] Statuses that hold a slot. */
@@ -561,11 +572,11 @@ final class BookingRepository {
 
 		$sql_where = implode( ' AND ', $where );
 		$table     = Schema::bookings() . ' b';
-		$total     = $this->row( $this->prepareMaybe( "SELECT COUNT(*) AS n FROM {$table} WHERE {$sql_where}", $args ) );
+		$total     = $this->number( $this->prepareMaybe( "SELECT COUNT(*) AS n FROM {$table} WHERE {$sql_where}", $args ) );
 		$rows      = $this->rows( $this->db->prepare( "SELECT * FROM {$table} WHERE {$sql_where} ORDER BY {$order} LIMIT %d OFFSET %d", array_merge( $args, array( $per_page, max( 0, ( $page - 1 ) * $per_page ) ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		return array(
 			'rows'  => $rows,
-			'total' => (int) ( $total['n'] ?? 0 ),
+			'total' => $total,
 		);
 	}
 
@@ -598,18 +609,26 @@ final class BookingRepository {
 		);
 	}
 
-	/** Client bookings with a status, not counting holds that have lapsed. */
+	/**
+	 * Client bookings with a status, not counting holds that have lapsed.
+	 *
+	 * @throws ReadFailed
+	 */
 	public function countWithStatus( BookingStatus $status, string $now_utc ): int {
-		return (int) $this->db->get_var(
-			$this->db->prepare( 'SELECT COUNT(*) FROM ' . Schema::bookings() . " b WHERE kind = 'booking' AND status = %s AND NOT (" . self::LAPSED . ')', $status->value, $now_utc ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return $this->number(
+			$this->db->prepare( 'SELECT COUNT(*) AS n FROM ' . Schema::bookings() . " b WHERE kind = 'booking' AND status = %s AND NOT (" . self::LAPSED . ')', $status->value, $now_utc ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		);
 	}
 
-	/** Unpaid holds that lapse in (from, to], UTC. */
+	/**
+	 * Unpaid holds that lapse in (from, to], UTC.
+	 *
+	 * @throws ReadFailed
+	 */
 	public function countHoldsExpiringBetween( string $from_utc, string $to_utc ): int {
-		return (int) $this->db->get_var(
+		return $this->number(
 			$this->db->prepare(
-				'SELECT COUNT(*) FROM ' . Schema::bookings() . ' WHERE status IN (%s, %s) AND hold_expires_at > %s AND hold_expires_at <= %s', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				'SELECT COUNT(*) AS n FROM ' . Schema::bookings() . ' WHERE status IN (%s, %s) AND hold_expires_at > %s AND hold_expires_at <= %s', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				BookingStatus::Requested->value,
 				BookingStatus::PendingDeposit->value,
 				$from_utc,
@@ -645,6 +664,7 @@ final class BookingRepository {
 	 * @param string|null $now_utc When given, units still locked by a hold that has lapsed by then
 	 *                             are left out: that time is free, released or not.
 	 * @return string[]
+	 * @throws ReadFailed Never "all free" because they could not be read.
 	 */
 	public function lockedUnits( int $resource_id, string $from_utc, string $to_utc, ?string $now_utc = null, ?int $except_booking = null ): array {
 		$sql  = 'SELECT l.unit_start_utc FROM ' . Schema::locks() . ' l WHERE l.resource_id = %d AND l.unit_start_utc >= %s AND l.unit_start_utc < %s';
@@ -657,7 +677,7 @@ final class BookingRepository {
 			$sql   .= ' AND l.booking_id <> %d'; // a booking's own units never conflict with its move
 			$args[] = $except_booking;
 		}
-		return $this->db->get_col( $this->db->prepare( $sql . ' ORDER BY l.unit_start_utc', $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return array_column( $this->rows( $this->db->prepare( $sql . ' ORDER BY l.unit_start_utc', $args ) ), 'unit_start_utc' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -730,18 +750,12 @@ final class BookingRepository {
 	 * @throws BookingUnconfirmed When the lookup fails, so there may be one. (wpdb answers a failed read exactly like "none".)
 	 */
 	public function savedEarlier( string $key ): ?StoredBooking {
-		$id = $this->idForKey( $key );
-		if ( null === $id && '' !== $this->db->last_error ) {
-			throw new BookingUnconfirmed( 'Could not check for a booking saved under this key.' );
+		try {
+			$row = $this->row( $this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . ' WHERE idempotency_key = %s', $key ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( ReadFailed $e ) {
+			throw new BookingUnconfirmed( 'Could not check for a booking saved under this key.', 0, $e );
 		}
-		return null === $id ? null : new StoredBooking( $id, false );
-	}
-
-	private function idForKey( string $key ): ?int {
-		$id = $this->db->get_var(
-			$this->db->prepare( 'SELECT id FROM ' . Schema::bookings() . ' WHERE idempotency_key = %s', $key ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		);
-		return null === $id ? null : (int) $id;
+		return null === $row ? null : new StoredBooking( (int) $row['id'], false );
 	}
 
 	/**

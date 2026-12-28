@@ -3,6 +3,7 @@ namespace IShot\Booking\Admin;
 
 use DateTimeImmutable;
 use IShot\Booking\Persistence\BookingRepository;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Rest\Format;
 use IShot\Booking\Settings;
 
@@ -22,8 +23,12 @@ final class CalendarScreen {
 		global $wpdb;
 		$day  = Format::localDate( $week ) ?? new DateTimeImmutable( 'now', wp_timezone() );
 		$repo = new BookingRepository( $wpdb, Settings::int( 'granularity_minutes' ) );
-		$data = CalendarWeek::build( $repo, $day, Settings::policy()->hours );
-		$url  = static fn( string $date ) => add_query_arg(
+		try {
+			$data = CalendarWeek::build( $repo, $day, Settings::policy()->hours );
+		} catch ( ReadFailed $e ) {
+			$data = null;
+		}
+		$url = static fn( string $date ) => add_query_arg(
 			array(
 				'page' => Menu::SLUG,
 				'week' => $date,
@@ -33,6 +38,10 @@ final class CalendarScreen {
 
 		echo '<div class="wrap ishot-admin"><h1 class="wp-heading-inline">' . esc_html__( 'Calendar', 'ishot-booking' ) . '</h1><hr class="wp-header-end">';
 		ActionHandler::notice();
+		if ( null === $data ) {
+			printf( '<div class="notice notice-error"><p>%s</p></div></div>', esc_html( View::unreadable() ) ); // never an empty week
+			return;
+		}
 
 		$first = new DateTimeImmutable( $data['start'], wp_timezone() );
 		printf(

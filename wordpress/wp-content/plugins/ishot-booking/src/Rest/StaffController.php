@@ -12,6 +12,7 @@ use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
 use InvalidArgumentException;
 use IShot\Booking\Persistence\ReadFailed;
+use RuntimeException;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -36,7 +37,7 @@ final class StaffController {
 			self::BASE . '/bookings',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'index' ),
+				'callback'            => BusyError::guard( array( $this, 'index' ) ),
 				'permission_callback' => self::requires( 'view_ishot_calendar' ),
 				'args'                => array(
 					'from' => self::dateArg(),
@@ -267,6 +268,10 @@ final class StaffController {
 			return self::slotTaken();
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
+		} catch ( ReadFailed $e ) {
+			return BusyError::unreadable();
+		} catch ( RuntimeException $e ) {
+			return UnconfirmedError::forStaff(); // any other database failure: COMMIT itself may have been the one
 		} catch ( InvalidArgumentException $e ) {
 			return new WP_Error( 'ishot_invalid_transition', $e->getMessage(), array( 'status' => 422 ) );
 		}
@@ -281,7 +286,7 @@ final class StaffController {
 		} catch ( ReadFailed $e ) {
 			$row = null;
 		}
-		return null === $row ? UnconfirmedError::create() : new WP_REST_Response( self::present( $row ), $status );
+		return null === $row ? UnconfirmedError::forStaff() : new WP_REST_Response( self::present( $row ), $status );
 	}
 
 	public function block( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -298,6 +303,10 @@ final class StaffController {
 			return self::slotTaken();
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
+		} catch ( ReadFailed $e ) {
+			return BusyError::unreadable();
+		} catch ( RuntimeException $e ) {
+			return UnconfirmedError::forStaff();
 		}
 		return self::saved( $repo, $id, 201 );
 	}
@@ -315,6 +324,10 @@ final class StaffController {
 				return new WP_Error( 'ishot_stale', __( 'This block was just changed. Reload and try again.', 'ishot-booking' ), array( 'status' => 409 ) );
 			} catch ( CalendarBusy $e ) {
 				return BusyError::create();
+			} catch ( ReadFailed $e ) {
+				return BusyError::unreadable();
+			} catch ( RuntimeException $e ) {
+				return UnconfirmedError::forStaff();
 			}
 		}
 		return new WP_REST_Response(

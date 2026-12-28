@@ -122,10 +122,11 @@ final class ListScreen {
 		$busy    = absint( $_GET['ishot_busy'] ?? 0 );
 		// phpcs:enable
 		$errors = array(
-			'nonce'     => __( 'That form had expired. Please try again.', 'ishot-booking' ),
-			'forbidden' => __( 'You do not have permission for that action.', 'ishot-booking' ),
-			'invalid'   => __( 'That action cannot be applied in bulk.', 'ishot-booking' ),
-			'too_many'  => __( 'Select at most 100 bookings at a time.', 'ishot-booking' ),
+			'nonce'       => __( 'That form had expired. Please try again.', 'ishot-booking' ),
+			'forbidden'   => __( 'You do not have permission for that action.', 'ishot-booking' ),
+			'invalid'     => __( 'That action cannot be applied in bulk.', 'ishot-booking' ),
+			'unconfirmed' => __( 'Something went wrong part of the way, and the run was stopped. Some bookings may have been changed: check the list before you try again.', 'ishot-booking' ),
+			'too_many'    => __( 'Select at most 100 bookings at a time.', 'ishot-booking' ),
 		);
 		if ( isset( $errors[ $code ] ) ) {
 			echo '<div class="notice notice-error"><p>' . esc_html( $errors[ $code ] ) . '</p></div>';

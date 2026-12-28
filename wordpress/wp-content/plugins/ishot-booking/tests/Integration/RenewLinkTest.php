@@ -80,6 +80,30 @@ final class RenewLinkTest extends TestCase {
 		}
 	}
 
+	/** Its link shows an expired request, and the next clean-up would expire it for good: there is nothing to send a link to. */
+	public function test_a_lapsed_hold_gets_no_new_link(): void {
+		$id  = $this->bookingAt( gmdate( 'Y-m-d 10:00:00', time() + 20 * DAY_IN_SECONDS ), array( 'hold' => '-1 hour' ) );
+		$now = new DateTimeImmutable( 'now' );
+		$this->actAs( 'ishot_manager' );
+		$this->assertNotContains( 'renew_link', BookingScreen::availableActions( $this->repo->find( $id ), $now ) );
+		$this->expectException( InvalidArgumentException::class );
+		( new StaffActions( $this->repo ) )->perform( $id, 'renew_link', 1, 1 );
+	}
+
+	public function test_the_staff_route_withdraws_links_for_managers_only(): void {
+		$id   = $this->booking();
+		$send = static function () use ( $id ): int {
+			$request = new WP_REST_Request( 'POST', "/ishot/v1/staff/bookings/{$id}/actions" );
+			$request->set_header( 'content-type', 'application/json' );
+			$request->set_body( '{"action":"renew_link","version":1}' );
+			return rest_get_server()->dispatch( $request )->get_status();
+		};
+		$this->actAs( 'ishot_photographer' );
+		$this->assertSame( array( 403, 200 ), array( $send(), self::status( $this->token ) ) );
+		$this->actAs( 'ishot_manager' );
+		$this->assertSame( array( 200, 404 ), array( $send(), self::status( $this->token ) ) );
+	}
+
 	public function test_only_managers_and_only_for_a_booking_that_can_still_happen(): void {
 		$id   = $this->booking();
 		$row  = $this->repo->find( $id );
@@ -97,7 +121,8 @@ final class RenewLinkTest extends TestCase {
 		ob_start();
 		BookingScreen::render( $id, $now );
 		$html = (string) ob_get_clean();
-		$this->assertStringContainsString( 'Links withdrawn', $html, 'in the history' );
+		$this->assertStringContainsString( 'Links withdrawn, email with a new one queued', $html, 'in the history: it may not have been sent yet' );
+		$this->assertStringContainsString( 'Switched off', ActionHandler::message( 'renew_link' ), 'what the list of emails says when that email is off' );
 
 		$this->repo->transition( $id, BookingStatus::Cancelled, 2 );
 		$this->expectException( InvalidArgumentException::class );

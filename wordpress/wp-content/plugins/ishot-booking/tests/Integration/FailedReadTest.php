@@ -4,10 +4,19 @@ namespace IShot\Booking\Tests\Integration;
 use IShot\Booking\Admin\ActionHandler;
 use IShot\Booking\Admin\BookingScreen;
 use IShot\Booking\Admin\BulkActions;
+use IShot\Booking\Admin\CalendarScreen;
+use IShot\Booking\Admin\DashboardWidget;
+use IShot\Booking\Admin\EnquiriesScreen;
 use IShot\Booking\Admin\ListScreen;
+use IShot\Booking\Application\StaffActions;
+use IShot\Booking\Calendar\CalendarFeed;
 use IShot\Booking\Contact\Enquiries;
 use IShot\Booking\Domain\BookingStatus;
+use IShot\Booking\Notifications\Dispatcher;
+use IShot\Booking\Notifications\Outbox;
+use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\ManageLinks;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Privacy\PersonalData;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
@@ -27,6 +36,9 @@ final class FailedReadTest extends TestCase {
 	private const EVENTS   = '/^\s*SELECT \* FROM `?\w*ishot_booking_events\b/i';
 	private const ACCOUNT  = '/^\s*SELECT ID FROM `?\w*users\b/i';
 	private const OUTBOX   = '/^\s*SELECT template, sent_at FROM/i';
+	private const LOCKS    = '/^\s*SELECT l\.unit_start_utc FROM/i';
+	private const COUNTS   = '/^\s*SELECT COUNT\(\*\)(?: AS \w+)? FROM `?\w*ishot_bookings\b/i';
+	private const EMAILS   = '/^\s*SELECT \* FROM `?\w*ishot_notifications\b/i';
 	private const ENQUIRY  = '/^\s*SELECT \* FROM `?\w*ishot_enquiries\b/i';
 
 	private string $token;
@@ -191,6 +203,228 @@ final class FailedReadTest extends TestCase {
 		$list = $html( static fn() => ListScreen::render( array( 'when' => 'all' ) ) );
 		$this->assertStringNotContainsString( 'No bookings match', $list );
 		$this->assertStringContainsString( 'try again', $list );
+	}
+
+	/** E-6: an unreadable diary must never look like an empty one. @dataProvider failures */
+	public function test_the_calendar_and_the_dashboard_do_not_show_an_empty_diary( string $how ): void {
+		$this->actAs( 'ishot_manager' );
+		$html = static function ( string $pattern, callable $render ) use ( $how ): string {
+			ob_start();
+			try {
+				self::whileFailing( $pattern, $render, $how );
+			} finally {
+				$out = (string) ob_get_clean();
+			}
+			return $out;
+		};
+
+		$calendar = $html( self::BOOKING, static fn() => CalendarScreen::render( '' ) );
+		$this->assertStringNotContainsString( 'Nothing booked', $calendar );
+		$this->assertStringContainsString( 'try again', $calendar );
+		$this->assertStringContainsString( '<h1', $calendar );
+		$this->assertSame( substr_count( $calendar, '<div' ), substr_count( $calendar, '</div>' ) );
+
+		foreach ( array( self::BOOKING, self::COUNTS ) as $pattern ) {
+			$widget = $html( $pattern, static fn() => DashboardWidget::render() );
+			$this->assertStringNotContainsString( 'No sessions today', $widget );
+			$this->assertStringNotContainsString( 'New requests', $widget );
+			$this->assertStringContainsString( 'try again', $widget );
+		}
+	}
+
+	/** @dataProvider failures */
+	public function test_the_feed_and_the_staff_list_route_answer_503( string $how ): void {
+		$key  = CalendarFeed::regenerateKey();
+		$feed = static function () use ( $key ): WP_REST_Response {
+			$request = new WP_REST_Request( 'GET', '/ishot/v1/calendar.ics' );
+			$request->set_query_params( array( 'key' => $key ) );
+			return rest_get_server()->dispatch( $request );
+		};
+		$this->actAs( 'ishot_manager' );
+		$list = static function (): WP_REST_Response {
+			$request = new WP_REST_Request( 'GET', '/ishot/v1/staff/bookings' );
+			$request->set_query_params( array( 'from' => gmdate( 'Y-m-d' ), 'to' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) ) );
+			return rest_get_server()->dispatch( $request );
+		};
+		try {
+			$this->assertTryAgain( self::whileFailing( self::BOOKING, $feed, $how ), 'feed' );
+			$this->assertTryAgain( self::whileFailing( self::BOOKING, $list, $how ), 'list' );
+			$this->assertSame( array( 200, 200 ), array( $feed()->get_status(), $list()->get_status() ) );
+		} finally {
+			delete_option( CalendarFeed::OPTION );
+		}
+	}
+
+	/** @dataProvider failures */
+	public function test_free_times_are_not_offered_when_the_taken_ones_cannot_be_read( string $how ): void {
+		$service = wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => 'Portrait', 'meta_input' => array( 'bookable' => 1, 'duration_min' => 60 ) ) );
+		$day     = gmdate( 'Y-m-d', time() + 20 * DAY_IN_SECONDS );
+		try {
+			foreach ( array( '/availability' => array( 'date' => $day ), '/availability/month' => array( 'month' => substr( $day, 0, 7 ) ) ) as $route => $params ) {
+				$ask = static function () use ( $route, $params, $service ): WP_REST_Response {
+					$request = new WP_REST_Request( 'GET', '/ishot/v1' . $route );
+					$request->set_query_params( $params + array( 'service' => $service ) );
+					return rest_get_server()->dispatch( $request );
+				};
+				$this->assertTryAgain( self::whileFailing( self::LOCKS, $ask, $how ), $route );
+				$this->assertSame( 200, $ask()->get_status() );
+			}
+		} finally {
+			wp_delete_post( $service, true );
+		}
+	}
+
+	/** The time is taken for certain; only the suggestions are missing. */
+	public function test_a_taken_time_is_still_reported_when_no_other_times_can_be_read(): void {
+		$start = ( new \DateTimeImmutable( '+20 days' ) )->modify( 'next monday' )->format( 'Y-m-d' );
+		$this->bookingAt( "{$start} 10:00:00" );
+		$send = fn() => self::call( 'PATCH', '/manage', array( 'action' => 'reschedule', 'start' => "{$start}T10:00" ), $this->token );
+		$response = self::whileFailing( self::LOCKS, $send );
+		$this->assertSame( array( 409, 'ishot_slot_taken' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		$this->assertSame( array(), $response->get_data()['data']['alternatives'] );
+	}
+
+	/** A request is refused, not let past the limit on open requests, when those cannot be counted; nothing is saved. */
+	public function test_a_new_request_says_try_again_when_a_read_fails(): void {
+		global $wpdb;
+		$service = wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => 'Portrait', 'meta_input' => array( 'bookable' => 1, 'duration_min' => 60 ) ) );
+		$start   = ( new \DateTimeImmutable( '+20 days' ) )->modify( 'next monday' )->format( 'Y-m-d' ) . 'T11:00';
+		$body    = array( 'service' => $service, 'start' => $start, 'name' => 'Bea Test', 'email' => 'bea@example.com', 'consent' => true );
+		$count   = static fn(): int => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ishot_bookings" );
+		try {
+			foreach ( array( 'open requests' => self::COUNTS, 'lapsed holds' => '/^\s*SELECT DISTINCT b\.id/i', 'the booking for its email' => self::BOOKING ) as $what => $pattern ) {
+				$this->assertTryAgain( self::whileFailing( $pattern, static fn() => self::call( 'POST', '/bookings', $body ) ), $what );
+				$this->assertSame( 1, $count(), $what );
+			}
+			$this->assertSame( 201, self::call( 'POST', '/bookings', $body )->get_status() );
+		} finally {
+			wp_delete_post( $service, true );
+		}
+	}
+
+	/** @dataProvider failures */
+	public function test_a_row_lock_that_cannot_be_read_is_not_a_missing_booking( string $how ): void {
+		$db       = DeadlockingWpdb::connect();
+		$db->$how = '/FOR UPDATE\s*$/i';
+		$this->expectException( ReadFailed::class );
+		( new BookingRepository( $db, 30 ) )->transition( $this->id, BookingStatus::Cancelled, 1 );
+	}
+
+	/** Without its email a withdrawal would leave the client with no link at all. */
+	public function test_nothing_is_saved_when_the_booking_cannot_be_read_for_its_email(): void {
+		$db                     = DeadlockingWpdb::connect();
+		$db->allow_lock_inserts = true;
+		$db->after_query        = array( '/FOR UPDATE\s*$/i', 1, static fn() => $db->fail_pattern = self::BOOKING );
+		try {
+			( new StaffActions( new BookingRepository( $db, 30 ) ) )->perform( $this->id, 'renew_link', 1, 1 );
+			$this->fail( 'The email could not be queued.' );
+		} catch ( ReadFailed $e ) {
+			$this->assertSame( array( 'confirmed', '1' ), array( $this->repo->find( $this->id )['status'], $this->repo->find( $this->id )['version'] ) );
+			$this->assertSame( 200, self::call( 'GET', '/manage', array(), $this->token )->get_status(), 'the old link still works' );
+		}
+	}
+
+	public function test_a_link_that_was_not_stored_is_never_sent(): void {
+		$db               = DeadlockingWpdb::connect();
+		$db->fail_pattern = '/^\s*INSERT INTO `?\w*ishot_booking_links\b/i';
+		$db->suppress_errors( true );
+		$this->expectException( \RuntimeException::class );
+		( new ManageLinks( $db ) )->issue( $this->id );
+	}
+
+	/** @dataProvider failures */
+	public function test_the_emails_of_a_booking_are_not_called_none( string $how ): void {
+		$this->actAs( 'ishot_manager' );
+		$this->assertNotSame( array(), ( new Outbox() )->forBooking( $this->id ) );
+		ob_start();
+		self::whileFailing( self::EMAILS, fn() => BookingScreen::render( $this->id, new \DateTimeImmutable( 'now' ) ), $how );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'No emails yet', $html );
+		$this->assertStringContainsString( 'The emails could not be read', $html );
+		$this->assertStringNotContainsString( 'Nothing was changed', $html, 'this page also follows a change that was saved' );
+	}
+
+	/** Any other database failure: an answer, not a fatal error, and no claim about what was saved. */
+	public function test_staff_get_an_answer_when_a_change_fails_for_another_reason(): void {
+		$this->actAs( 'ishot_manager' );
+		$blocked = $this->bookingAt( gmdate( 'Y-m-d 10:00:00', time() + 22 * DAY_IN_SECONDS ), array( 'kind' => 'block', 'status' => BookingStatus::Confirmed ) );
+		foreach ( array( '/^\s*INSERT INTO `?\w*ishot_booking_events\b/i', '/^\s*COMMIT/i' ) as $pattern ) {
+			$post   = array( 'booking' => (string) $this->id, 'version' => '1', 'booking_action' => 'cancel', '_wpnonce' => wp_create_nonce( ActionHandler::nonceAction( $this->id ) ) );
+			$result = self::whileFailing( $pattern, static fn() => ActionHandler::process( $post ) );
+			$this->assertSame( array( 'type' => 'error', 'code' => 'unconfirmed' ), $result );
+
+			$rest = self::whileFailing( $pattern, fn() => self::call( 'POST', "/staff/bookings/{$this->id}/actions", array( 'action' => 'cancel', 'version' => 1 ) ) );
+			$this->assertSame( array( 503, 'ishot_unconfirmed' ), array( $rest->get_status(), $rest->get_data()['code'] ?? null ) );
+
+			$bulk = self::whileFailing( $pattern, fn() => BulkActions::apply( array( $this->id ), 'cancel', new \DateTimeImmutable( 'now' ) ) );
+			$this->assertSame( 'unconfirmed', $bulk['error'] );
+
+			$times = array( 'start' => gmdate( 'Y-m-d', time() + 25 * DAY_IN_SECONDS ) . 'T10:00', 'end' => gmdate( 'Y-m-d', time() + 25 * DAY_IN_SECONDS ) . 'T11:00' );
+			$block = self::whileFailing( $pattern, static fn() => ActionHandler::processBlock( $times + array( '_wpnonce' => wp_create_nonce( ActionHandler::BLOCK_NONCE ) ) ) );
+			$this->assertSame( 'unconfirmed', $block['code'] );
+			$rest = self::whileFailing( $pattern, static fn() => self::call( 'POST', '/staff/blocks', $times ) );
+			$this->assertSame( 'ishot_unconfirmed', $rest->get_data()['code'] );
+			$this->assertStringContainsString( 'before you try again', $rest->get_data()['message'], 'a second try would clash with their own block' );
+
+			$unblock = array( 'booking' => (string) $blocked, '_wpnonce' => wp_create_nonce( ActionHandler::nonceAction( $blocked ) ) );
+			$this->assertSame( 'unconfirmed', self::whileFailing( $pattern, static fn() => ActionHandler::processUnblock( $unblock ) )['code'] );
+			$this->assertSame( 'ishot_unconfirmed', self::whileFailing( $pattern, static fn() => self::call( 'DELETE', "/staff/blocks/{$blocked}" ) )->get_data()['code'] );
+		}
+		$this->assertSame( 'confirmed', $this->repo->find( $this->id )['status'] );
+		$this->assertNotSame( '', ActionHandler::message( 'unconfirmed' ) );
+		$this->assertStringNotContainsString( 'Nothing was changed', ActionHandler::message( 'unconfirmed' ) );
+	}
+
+	/** The same for clients: a cancellation or a request whose COMMIT got no answer may be saved. */
+	public function test_clients_get_an_answer_when_a_change_fails_for_another_reason(): void {
+		$service = wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => 'Portrait', 'meta_input' => array( 'bookable' => 1, 'duration_min' => 60 ) ) );
+		$start   = ( new \DateTimeImmutable( '+20 days' ) )->modify( 'next monday' )->format( 'Y-m-d' ) . 'T11:00';
+		$body    = array( 'service' => $service, 'start' => $start, 'name' => 'Bea Test', 'email' => 'bea@example.com', 'consent' => true );
+		try {
+			foreach ( array( fn() => self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $this->token ), static fn() => self::call( 'POST', '/bookings', $body ) ) as $send ) {
+				$response = self::whileFailing( '/^\s*COMMIT/i', $send );
+				$this->assertSame( array( 503, 'ishot_unconfirmed' ), array( $response->get_status(), $response->get_data()['code'] ?? null ) );
+			}
+		} finally {
+			wp_delete_post( $service, true );
+		}
+	}
+
+	/** An email that cannot be read is not one that is switched off: it is sent later. @dataProvider failures */
+	public function test_an_email_that_cannot_be_read_is_sent_later( string $how ): void {
+		global $wpdb;
+		( new StaffActions( $this->repo ) )->perform( $this->id, 'renew_link', 1, 1 );
+		$wpdb->query( "DELETE FROM {$wpdb->prefix}ishot_notifications WHERE template <> 'link_renewed'" );
+		$now              = new \DateTimeImmutable( '+1 minute' );
+		$db               = DeadlockingWpdb::connect();
+		$db->fail_pattern = '/^\s*SELECT \* FROM `?\w*ishot_notifications\b/i';
+		$db->suppress_errors( true );
+		if ( 'drop_pattern' === $how ) {
+			$db->fail_error = ''; // as a lost connection: no text
+		}
+		$this->assertSame( 0, ( new Dispatcher( $db ) )->sendDue( $now ) );
+		$this->assertSame( 'pending', ( new Outbox() )->forBooking( $this->id )[0]['status'] );
+
+		$sent = static fn() => true;
+		add_filter( 'pre_wp_mail', $sent );
+		try {
+			$this->assertSame( 1, ( new Dispatcher() )->sendDue( $now->modify( '+6 minutes' ) ) );
+		} finally {
+			remove_filter( 'pre_wp_mail', $sent );
+		}
+		$this->assertSame( 'sent', ( new Outbox() )->forBooking( $this->id )[0]['status'] );
+	}
+
+	/** @dataProvider failures */
+	public function test_unreadable_enquiries_are_not_called_none( string $how ): void {
+		$this->actAs( 'ishot_manager' );
+		foreach ( array( self::ENQUIRY, '/^\s*SELECT COUNT\(\*\)(?: AS \w+)? FROM `?\w*ishot_enquiries\b/i' ) as $pattern ) {
+			ob_start();
+			self::whileFailing( $pattern, static fn() => EnquiriesScreen::page(), $how );
+			$html = (string) ob_get_clean();
+			$this->assertStringNotContainsString( 'No enquiries yet', $html );
+			$this->assertStringContainsString( 'could not be read', $html );
+		}
 	}
 
 	/** @return iterable<string, array{string}> */

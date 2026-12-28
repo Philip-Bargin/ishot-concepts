@@ -38,21 +38,23 @@ final class Retention {
 
 	public static function unschedule(): void {
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
-			as_unschedule_all_actions( self::HOOK, array(), Queue::GROUP );
+			as_unschedule_all_actions( self::HOOK ); // whatever its arguments (see continueSoon())
 		}
 	}
 
-	public static function run(): void {
-		( new self() )->purge( new DateTimeImmutable( 'now' ) );
+	/** @param int $after The last booking an unfinished run tried; 0 (the daily job) starts from the beginning. */
+	public static function run( int $after = 0 ): void {
+		( new self() )->purge( new DateTimeImmutable( 'now' ), $after );
 	}
 
 	/**
 	 * A booking (or the enquiries) that cannot be cleared is left unchanged, reported through
 	 * `ishot_booking_erasure_failed`, and tried again on the next daily run.
 	 *
+	 * @param int $after Only bookings with a higher id.
 	 * @return int How many bookings were anonymised.
 	 */
-	public function purge( DateTimeImmutable $now ): int {
+	public function purge( DateTimeImmutable $now, int $after = 0 ): int {
 		$months = Settings::int( 'retention_months' );
 		if ( $months <= 0 ) {
 			return 0;
@@ -67,7 +69,7 @@ final class Retention {
 		$anonymiser = new Anonymiser( $this->db );
 		$stop_at    = microtime( true ) + (float) apply_filters( 'ishot_booking_retention_seconds', self::SECONDS );
 		$done       = 0;
-		$last       = 0;
+		$last       = $after;
 		do {
 			try {
 				$ids = $txn->run( fn(): array => $txn->read( fn() => $this->db->get_col( $this->due( $cutoff, $last ) ), 'find the bookings' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -84,8 +86,8 @@ final class Retention {
 				}
 				$last = (int) $id; // one that failed is not tried twice in a run
 				if ( microtime( true ) >= $stop_at ) {
-					if ( $done > 0 && ( $i + 1 < $found || self::BATCH === $found ) ) {
-						self::continueSoon();
+					if ( $i + 1 < $found || self::BATCH === $found ) {
+						self::continueSoon( $last ); // behind this one, so bookings that keep failing never hold up the rest
 					}
 					return $done;
 				}
@@ -95,9 +97,9 @@ final class Retention {
 	}
 
 	/** Not a "unique" action: Action Scheduler refuses one while an action with its hook, this very job, is running. */
-	private static function continueSoon(): void {
+	private static function continueSoon( int $after ): void {
 		if ( function_exists( 'as_schedule_single_action' ) ) {
-			as_schedule_single_action( time() + MINUTE_IN_SECONDS, self::HOOK, array(), Queue::GROUP );
+			as_schedule_single_action( time() + MINUTE_IN_SECONDS, self::HOOK, array( $after ), Queue::GROUP );
 		}
 	}
 

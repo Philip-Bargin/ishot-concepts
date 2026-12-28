@@ -32,11 +32,13 @@ final class BookingScreen {
 		if ( 'booking' !== $row['kind'] || null !== $row['anonymised_at'] ) {
 			return array();
 		}
+		$lapsed  = HoldExpiry::hasLapsed( $row, $now ); // its links show an expired request: no new one is sent
 		$started = $now >= new DateTimeImmutable( $row['start_utc'], new DateTimeZone( 'UTC' ) );
 		return array_values(
 			array_filter(
 				self::BY_STATUS[ $row['status'] ] ?? array(),
 				static fn( string $action ) => ( $started || ! in_array( $action, self::AFTER_START, true ) )
+					&& ! ( $lapsed && 'renew_link' === $action )
 					&& current_user_can( StaffActions::ACTIONS[ $action ] )
 			)
 		);
@@ -108,7 +110,7 @@ final class BookingScreen {
 				__( 'Email not delivered: %s', 'ishot-booking' ),
 				Templates::defaults()[ $payload['template'] ?? '' ]['label'] ?? (string) ( $payload['template'] ?? '' )
 			),
-			'links_renewed'  => __( 'Links withdrawn, new one sent to the client', 'ishot-booking' ),
+			'links_renewed'  => __( 'Links withdrawn, email with a new one queued', 'ishot-booking' ),
 			'anonymised'     => __( 'Client details anonymised', 'ishot-booking' ),
 			default          => $event['action'],
 		};
@@ -143,8 +145,16 @@ final class BookingScreen {
 
 	/** Every email queued for the booking and how delivery went. Errors are stored already redacted. */
 	private static function emails( int $id ): void {
-		$rows = ( new Outbox() )->forBooking( $id );
+		try {
+			$rows = ( new Outbox() )->forBooking( $id );
+		} catch ( ReadFailed $e ) {
+			$rows = null;
+		}
 		echo '<section class="ishot-panel" aria-labelledby="ishot-emails"><h2 id="ishot-emails">' . esc_html__( 'Emails', 'ishot-booking' ) . '</h2>';
+		if ( null === $rows ) {
+			echo '<p>' . esc_html__( 'The emails could not be read just now. Reload the page to see them.', 'ishot-booking' ) . '</p></section>';
+			return;
+		}
 		if ( array() === $rows ) {
 			echo '<p class="ishot-muted">' . esc_html__( 'No emails yet.', 'ishot-booking' ) . '</p></section>';
 			return;

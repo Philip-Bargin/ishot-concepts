@@ -136,6 +136,18 @@ final class JournalTemplatesTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( false === strpos( $extra, 'img' ) ? 'Follow us on Instagram' : '/a.jpg', $html );
 			$this->assertStringNotContainsString( '<form', $html );
 		}
+		$heading = '<!-- wp:heading --><h2 class="wp-block-heading">Visit the studio</h2><!-- /wp:heading -->';
+		$this->assertStringContainsString( 'Visit the studio', $section( $heading ), 'only the first heading is the form\'s own' );
+		$this->assertStringContainsString( '/b.jpg', $section( '<!-- wp:paragraph --><p><img src="/b.jpg" alt=""/></p><!-- /wp:paragraph -->' ), 'a picture in the text' );
+		$this->assertStringContainsString( 'Studio news', $section( '<!-- wp:paragraph {"className":"fo-eyebrow"} --><p class="fo-eyebrow">Studio news</p><!-- /wp:paragraph -->' ) );
+	}
+
+	/** Columns are layout, like groups: they count for what is in them. */
+	public function test_a_live_site_leaves_out_the_newsletter_shell_in_columns(): void {
+		add_filter( 'ishot_booking_allow_placeholder_publish', '__return_false' );
+		$columns = static fn( string $second ): string => trim( do_blocks( '<!-- wp:group {"tagName":"section"} --><section class="wp-block-group"><!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><!-- wp:heading --><h2 class="wp-block-heading">New stories</h2><!-- /wp:heading --></div><!-- /wp:column --><!-- wp:column --><div class="wp-block-column"><!-- wp:ishot/form-shell {"variant":"newsletter"} /-->' . $second . '</div><!-- /wp:column --></div><!-- /wp:columns --></section><!-- /wp:group -->' ) );
+		$this->assertSame( '', $columns( '' ) );
+		$this->assertStringContainsString( 'Call us', $columns( '<!-- wp:paragraph --><p>Call us</p><!-- /wp:paragraph -->' ) );
 	}
 
 	public function test_the_list_holds_twelve_posts_whatever_the_reading_setting(): void {

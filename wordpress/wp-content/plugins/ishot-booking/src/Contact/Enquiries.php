@@ -6,8 +6,10 @@ use DateTimeZone;
 use IShot\Booking\Notifications\Mailer;
 use IShot\Booking\Notifications\Message;
 use IShot\Booking\Notifications\Queue;
+use IShot\Booking\Persistence\CheckedRead;
 use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\IdempotentReplay;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\Schema;
 use IShot\Booking\Persistence\Transaction;
 use IShot\Booking\Settings;
@@ -140,7 +142,10 @@ final class Enquiries {
 			if ( 1 !== $claimed ) {
 				continue;
 			}
-			$row   = $this->db->get_row( $this->db->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$row = $this->db->get_row( $this->db->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( null === $row ) {
+				continue; // erased, or not readable now: a claim left behind is taken up again after STALE_MINUTES
+			}
 			$error = $this->mailer->send( self::message( $row ) );
 			if ( null === $error ) {
 				$this->db->update(
@@ -197,8 +202,9 @@ final class Enquiries {
 		return new Message( Settings::studioAddress(), $subject, $html, $text, array(), null, sanitize_email( (string) $row['email'] ) );
 	}
 
+	/** @throws ReadFailed */
 	public function countFailed(): int {
-		return (int) $this->db->get_var( 'SELECT COUNT(*) FROM ' . Schema::enquiries() . " WHERE status = 'failed'" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return (int) CheckedRead::rows( $this->db, 'SELECT COUNT(*) AS n FROM ' . Schema::enquiries() . " WHERE status = 'failed'" )[0]['n']; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/** @return array<int, array<string, mixed>> */
@@ -206,9 +212,12 @@ final class Enquiries {
 		return $this->db->get_results( $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' WHERE email = %s ORDER BY id', $email ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
-	/** @return array<int, array<string, mixed>> Newest first, for the admin list. */
+	/**
+	 * @return array<int, array<string, mixed>> Newest first, for the admin list.
+	 * @throws ReadFailed
+	 */
 	public function recent( int $limit = 100 ): array {
-		return $this->db->get_results( $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' ORDER BY id DESC LIMIT %d', $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return CheckedRead::rows( $this->db, $this->db->prepare( 'SELECT * FROM ' . Schema::enquiries() . ' ORDER BY id DESC LIMIT %d', $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/** @throws RuntimeException When the database could not delete them (none were deleted). */

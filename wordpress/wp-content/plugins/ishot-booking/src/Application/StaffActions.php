@@ -82,7 +82,7 @@ final class StaffActions {
 			'deposit_received' => $this->repo->transition( $id, BookingStatus::Confirmed, $version, $actor, $confirm + self::depositReceived( (string) ( $args['reference'] ?? '' ) ), $note ),
 			'cancel'           => $this->repo->transition( $id, BookingStatus::Cancelled, $version, $actor, array(), array( 'by' => 'studio' ) + $reason ),
 			'reschedule'       => $this->move( $row, $args['start'] ?? throw new InvalidArgumentException( 'A new start time is required.' ), $version, $actor, $hold ),
-			'renew_link'       => $this->repo->renewLinks( $id, $version, $actor ),
+			'renew_link'       => null === $hold ? $this->repo->renewLinks( $id, $version, $actor ) : throw new InvalidArgumentException( 'The hold on this booking has lapsed: its links show an expired request.' ),
 			default            => throw new InvalidArgumentException( "Unknown action {$action}." ),
 		};
 	}

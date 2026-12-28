@@ -71,7 +71,7 @@ NODE_OPTIONS="--require /path/to/dns-lookup-shim.cjs" npm run wp:start
 | `GET /availability/month?service=&month=YYYY-MM` | `{month, today, first_month, last_month, open: ["YYYY-MM-DD", …]}`: the days with at least one free start, by the same rules as the day route, and the months a calendar may show (today's month to the end of the booking window). A month outside them has no open days. `Cache-Control: no-store`; 400 for a bad month, 422 `ishot_unknown_service` |
 | `POST /bookings` | Body: `service`, `start` (`YYYY-MM-DDTHH:MM`, studio time), `name`, `email`, `phone`, `location`, `notes`, `consent: true`, `website` (honeypot, leave empty). Optional `Idempotency-Key` header. |
 
-The two availability routes share one limit: 120 requests per 10 minutes per address (filter `ishot_booking_read_rate_limit`), then 429 `ishot_rate_limited`. Every limit in this plugin works the same way (`Rest\RateLimiter`): the window starts at the first request and ends that long after it; later requests don't extend it.
+When the taken times cannot be read, both availability routes answer 503 `ishot_busy` with `Retry-After: 2`, never a day that looks free. They share one limit: 120 requests per 10 minutes per address (filter `ishot_booking_read_rate_limit`), then 429 `ishot_rate_limited`. Every limit in this plugin works the same way (`Rest\RateLimiter`): the window starts at the first request and ends that long after it; later requests don't extend it.
 
 `POST /bookings` responses:
 - **201**: `{reference, status, start, end, token}`. Every new booking gets this answer, with its token, even when it cannot be read back after saving. `reference` is the booking number as the emails print it (`#123`). The token is the client's manage-booking secret. Only its SHA-256 hash is stored.
@@ -83,8 +83,8 @@ The two availability routes share one limit: 120 requests per 10 minutes per add
 - **429**: rate limited. The default is 10 requests per 10 minutes per address; change it with the `ishot_booking_rate_limit` filter. An IPv6 /64 network counts as one address, here and in every limit.
 - **422** `ishot_too_many_open`: this email address has 3 requests that the studio has not answered, or that were made within the last day and cancelled since (filter `ishot_booking_open_requests_limit`). **422** `ishot_too_many_today`: 30 bookings made from this address, or by this signed-in client, within a day (filter `ishot_booking_daily_rate_limit`). Repeated requests with a known key count for neither.
 - Until the studio has answered, emails to the client leave out what was typed: "Hi there" instead of the name, and no location. The address may be a stranger's.
-- **503** `ishot_unconfirmed`: an earlier request with this Idempotency-Key has saved a booking, or may have, and it cannot be read right now. It never means that nothing changed. Send the same request again with the same key; `Retry-After: 2`, as for `ishot_busy`.
-- **503** `ishot_busy`: every retry lost a database deadlock while the time was still free. Nothing was stored; send the same request again (with the same Idempotency-Key).
+- **503** `ishot_unconfirmed`: an earlier request with this Idempotency-Key has saved a booking, or may have, and it cannot be read right now; or the database failed in a way that leaves it unknown whether this one was saved. It never means that nothing changed. Send the same request again with the same key; `Retry-After: 2`, as for `ishot_busy`.
+- **503** `ishot_busy`: every retry lost a database deadlock while the time was still free, or a read failed before anything was saved. Nothing was stored; send the same request again (with the same Idempotency-Key).
   The response carries `Retry-After: 2` (also `data.retry_after`) and never the database's own error text.
   Retries are bounded (3 attempts with jitter, each rolled back first). After the last one the repository
   re-checks before answering: a same-key twin that committed meanwhile is returned as that booking (no 409
@@ -141,7 +141,7 @@ The two availability routes share one limit: 120 requests per 10 minutes per add
 |---|---|
 | `GET /bookings?from=YYYY-MM-DD&to=YYYY-MM-DD` | `view_ishot_calendar`. The end date is exclusive; at most 62 days per request. |
 | `GET /bookings/{id}` | `view_ishot_calendar`. Includes the audit timeline (who did what, when). |
-| `POST /bookings/{id}/actions` `{action, version, start?, deposit_amount?, note?, reason?}` | `confirm` / `complete` / `no_show` need `edit_ishot_bookings`; `request_deposit` / `deposit_received` / `cancel` / `reschedule` need `manage_ishot_bookings` |
+| `POST /bookings/{id}/actions` `{action, version, start?, deposit_amount?, note?, reason?}` | `confirm` / `complete` / `no_show` need `edit_ishot_bookings`; `request_deposit` / `deposit_received` / `cancel` / `reschedule` / `renew_link` need `manage_ishot_bookings` |
 | `POST /blocks` `{start, end, reason}`, `DELETE /blocks/{id}` | `block_ishot_time` |
 
 Staff actions are not bound by client policy (notice period, opening hours). They are still bound by slot exclusivity.
@@ -152,8 +152,9 @@ Error responses:
 - **404**: unknown booking.
 - **409** `ishot_stale`: someone else changed the booking first. Reload and retry with the new `version`.
 - **409** `ishot_slot_taken`: the new time clashes with another booking or block.
-- **422** `ishot_invalid_transition`: for example, completing a booking that was never confirmed.
-- **503** `ishot_busy` (`Retry-After: 2`): any change (confirm, cancel, deposit, complete, no-show, reschedule, block, unblock) whose every retry lost a database deadlock or lock wait, and, for a move, while the new time was still free. Nothing changed; try again.
+- **422** `ishot_invalid_transition`: for example, completing a booking that was never confirmed, or sending a new link for a request whose hold has lapsed.
+- **503** `ishot_busy` (`Retry-After: 2`): any change (confirm, cancel, deposit, complete, no-show, reschedule, new link, block, unblock) whose every retry lost a database deadlock or lock wait, and, for a move, while the new time was still free. Also any route, reading ones included, whose bookings could not be read: an unreadable diary is never sent as an empty one. Nothing changed; try again.
+- **503** `ishot_unconfirmed` (`Retry-After: 2`): the change was saved but could not be read back, or the database failed in a way that leaves it unknown. Load the booking again before retrying.
 
 **Reschedule:** the old slots are released and the new ones claimed in one transaction. On a clash, the rollback leaves the booking exactly where it was.
 
@@ -169,7 +170,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
   - Links already emailed (`/manage-booking/#token=…`) keep working, including the per-email tokens in `ishot_booking_links`.
   - A token in a path or a query opens nothing. `/bookings/{token}` and the redirects from older shapes were removed before launch, because such addresses end up in access logs.
 - **The page's address** (`manage_url`, Bookings → Emails) must be on this site, and https except on a local or development site. A stored address elsewhere is ignored and `/manage-booking/` is used.
-- **Withdrawing links:** "Withdraw links and send a new one" on the booking (`manage_ishot_bookings`) stops every earlier link at once and queues the `link_renewed` email. If that email is switched off, no new link is sent.
+- **Withdrawing links:** "Withdraw links and send a new one" on the booking (`manage_ishot_bookings`) stops every earlier link at once and queues the `link_renewed` email. If that email is switched off, no new link is sent. A request whose hold has lapsed gets none: its links show it as expired.
 
 - **`GET`:** shows the `reference` (`#123`), status, client name, service, times, location, deposit, `hold_expires_at`, `change_deadline`, `can_cancel` and `can_reschedule` (`Rest\ClientBookingPresenter`, shared with My bookings).
   - `deposit` is `{amount, currency, status, instructions}`. `amount` is `null` when the studio entered none (or 0). `instructions` is the gateway's text only while the booking is `pending_deposit`, else `null`.
@@ -198,7 +199,7 @@ Unpaid `requested` and `pending_deposit` bookings hold their slot until `hold_ex
 
 Clean-up gives way to clients and staff: it tries each hold once and waits at most 1 s for each lock. Each hold is one all-or-nothing change, so an interrupted run leaves nothing half-done, and the next run carries on.
 
-**Production scheduler (required):** set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a system cron every minute. Availability is right without it, but the "request lapsed" emails and the statuses staff see depend on it. To check: `wp cron event list` must show `ishot_booking_expire_holds` with a next run less than five minutes away, and `ishot_booking_hold_expiry_failed` should not fire.
+**Production scheduler (required):** set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a system cron every minute. Availability and the statuses people see are right without it (a lapsed hold is shown as expired), but the "request lapsed" emails and the saved statuses depend on it. To check: `wp cron event list` must show `ishot_booking_expire_holds` with a next run less than five minutes away, and `ishot_booking_hold_expiry_failed` should not fire.
 
 Confirming a booking clears its hold.
 

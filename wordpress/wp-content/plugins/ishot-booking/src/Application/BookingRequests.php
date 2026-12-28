@@ -13,6 +13,7 @@ use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\BookingUnconfirmed;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\NewBooking;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Settings;
 
@@ -92,6 +93,7 @@ final class BookingRequests {
 	/**
 	 * @param array{name: string, email: string, phone: string, location: string, notes: string} $client
 	 * @throws CalendarBusy       Nothing was saved; try again.
+	 * @throws ReadFailed         Nothing was saved; try again.
 	 * @throws BookingUnconfirmed See BookingRepository::store().
 	 */
 	public function submit( Service $service, DateTimeImmutable $local_start, array $client, ?string $idempotency_key, DateTimeImmutable $now ): RequestOutcome {
@@ -201,7 +203,8 @@ final class BookingRequests {
 	}
 
 	/**
-	 * Up to $limit free starts nearest the requested one, searching that day and the following days.
+	 * Up to $limit free starts nearest the requested one, searching that day and the following days. Fewer, or none,
+	 * when they cannot be read: they are only suggestions beside "that time is taken".
 	 *
 	 * @param array<string, mixed>|null $moving See startTimes().
 	 * @return DateTimeImmutable[] In chronological order.
@@ -215,7 +218,12 @@ final class BookingRequests {
 				break;
 			}
 			$date = $day->format( 'Y-m-d' );
-			foreach ( $this->startTimes( $service, $date, $now, $moving ) as $time ) {
+			try {
+				$times = $this->startTimes( $service, $date, $now, $moving );
+			} catch ( ReadFailed $e ) {
+				break;
+			}
+			foreach ( $times as $time ) {
 				$found[] = new DateTimeImmutable( "{$date} {$time}", $this->timezone() );
 			}
 		}

@@ -10,6 +10,7 @@ use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Bulk status changes from the All bookings list.
@@ -82,6 +83,8 @@ final class BulkActions {
 				$result['skipped'][ $id ] = 'busy'; // nothing changed; the rest of the run goes on
 			} catch ( StaleBooking | SlotConflict | InvalidArgumentException $e ) {
 				$result['skipped'][ $id ] = 'changed'; // someone acted on it meanwhile
+			} catch ( RuntimeException $e ) {
+				return array( 'error' => 'unconfirmed' ) + $result; // it may be saved or not: the database is in trouble, so stop here
 			}
 		}
 		return $result;

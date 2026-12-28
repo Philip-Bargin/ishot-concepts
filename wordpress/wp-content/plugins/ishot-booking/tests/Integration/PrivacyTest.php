@@ -206,6 +206,28 @@ final class PrivacyTest extends WP_UnitTestCase {
 		$this->assertSame( 1, self::left() );
 	}
 
+	/** Bookings that keep failing slowly, at the start of the list, must not keep the job from ever reaching the others. */
+	public function test_a_retention_job_goes_on_behind_bookings_that_cannot_be_cleared(): void {
+		$ids = $this->manyPast( 3 );
+		add_filter( 'ishot_booking_retention_seconds', '__return_zero' );
+		as_unschedule_all_actions( Retention::HOOK );
+		$db               = DeadlockingWpdb::swapIn();
+		$db->fail_pattern = '/^\s*SELECT .* WHERE id = ' . $ids[0] . ' FOR UPDATE\s*$/is';
+		try {
+			\ActionScheduler::runner()->process_action( as_enqueue_async_action( Retention::HOOK, array(), \IShot\Booking\Notifications\Queue::GROUP ) );
+		} finally {
+			DeadlockingWpdb::restore();
+		}
+		$this->assertSame( 3, self::left(), 'the first one failed' );
+		$next = as_get_scheduled_actions( array( 'hook' => Retention::HOOK, 'status' => 'pending' ), 'ids' );
+		$this->assertCount( 1, $next );
+		\ActionScheduler::runner()->process_action( (int) reset( $next ) );
+		$this->assertNotNull( $this->repo->find( $ids[1] )['anonymised_at'], 'not the failing one again' );
+
+		Retention::unschedule();
+		$this->assertSame( array(), as_get_scheduled_actions( array( 'hook' => Retention::HOOK, 'status' => 'pending' ), 'ids' ) );
+	}
+
 	public function test_retention_of_zero_months_keeps_everything(): void {
 		Settings::update( array( 'retention_months' => 0 ) );
 		$id = $this->pastBooking( '2015-01-01 10:00:00' );

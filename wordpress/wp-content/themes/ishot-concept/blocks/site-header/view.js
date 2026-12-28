@@ -92,11 +92,22 @@ const { state, actions } = store( 'ishot/site-header', {
 			body.style.overflow = 'hidden';
 			const behind = pageBehind( root );
 			behind.forEach( ( el ) => el.setAttribute( 'inert', '' ) );
+			// What is added beside the sheet, or beside one of its ancestors, while it is open (a chat button, a notice).
+			const late = new root.ownerDocument.defaultView.MutationObserver( ( records ) => {
+				for ( const el of records.flatMap( ( { addedNodes } ) => [ ...addedNodes ] ) ) {
+					if ( el.nodeType === 1 && ! el.contains( root ) && el.parentElement?.contains( root ) && el.parentElement !== root && ! el.hasAttribute( 'inert' ) ) {
+						el.setAttribute( 'inert', '' );
+						behind.push( el );
+					}
+				}
+			} );
+			late.observe( body, { childList: true, subtree: true } );
 			root.ownerDocument.addEventListener( 'keydown', onKey );
 			return () => {
 				root.ownerDocument.defaultView.cancelAnimationFrame( frame );
 				root.ownerDocument.removeEventListener( 'keydown', onKey );
 				body.style.overflow = prevOverflow;
+				late.disconnect();
 				behind.forEach( ( el ) => el.removeAttribute( 'inert' ) ); // before focus(): an inert opener takes none
 				if (
 					opener instanceof HTMLElement &&

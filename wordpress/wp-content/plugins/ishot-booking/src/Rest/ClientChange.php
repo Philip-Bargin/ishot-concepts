@@ -6,7 +6,9 @@ use IShot\Booking\Application\ChangeRefused;
 use IShot\Booking\Application\ClientBookings;
 use IShot\Booking\Application\RequestOutcome;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\StaleBooking;
+use RuntimeException;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -124,6 +126,10 @@ final class ClientChange {
 			return new WP_Error( 'ishot_stale', __( 'This booking was just updated. Reload the page and try again.', 'ishot-booking' ), array( 'status' => 409 ) );
 		} catch ( CalendarBusy $e ) {
 			return BusyError::create();
+		} catch ( ReadFailed $e ) {
+			return BusyError::unreadable();
+		} catch ( RuntimeException $e ) {
+			return UnconfirmedError::create(); // any other database failure: COMMIT itself may have been the one
 		}
 	}
 }
