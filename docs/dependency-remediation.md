@@ -87,6 +87,13 @@ The lockfile changed only:
 - **Why 35.0.0:** 36.x and 37.x declare an optional peer `vite ^7 || ^8`, which makes `npm ci` fail (ERESOLVE) against the prototype's vite 5. Revisit when vite is upgraded.
 - **Audit after the addition** (`npm audit`, run 2026-11-22, no fixes applied): **42** advisories (2 low, 27 moderate, 11 high, 2 critical), against the 20 recorded as the 2026-11-20 baseline. `npm audit --omit=optional` reports the same set. The increase comes from the `@wordpress/scripts` dev toolchain (for example `webpack-dev-server`, which is not used: only `wp-scripts build` runs). `npm audit fix` was not run. Re-measure after each remediation stage.
 
+## Update 2026-12-28: measured again, nothing changed
+
+`npm audit`: **56** advisories (2 low, 31 moderate, 18 high, 5 critical), against 42 on 2026-11-22. No dependency was changed.
+- **Critical:** `simple-git` and `@simple-git/argv-parser` (through `@wordpress/env`), `cross-spawn` and `websocket-driver` (through `@wordpress/scripts` and `@wordpress/env`), and `vite` (its development server).
+- **Exposure:** development tools only. Nothing from npm is installed on the WordPress site. With `--omit=dev` two remain (1 moderate, 1 high), in the React prototype.
+- **Next:** stages 2 and 3 above, each on its own branch and with the owner's approval.
+
 ## Compatibility requirements (verified with `npm view`, 2026-11-20)
 
 | Upgrade | Version | Needs | This machine | CI (`node-version: 24`) |

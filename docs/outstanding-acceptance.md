@@ -109,11 +109,13 @@ From Task 2.1c and its reviews. None of these invents business content.
 | # | Severity | Finding | Status |
 |---|---|---|---|
 | R-1 | Important | In Safari, closing a menu that was opened with a click lost the keyboard focus | **Fixed**, seen failing and then passing in WebKit |
-| R-2 | Minor | The newsletter form is hidden on live sites only while it stands in a `section` group. If staff move it out, visitors see a form that sends nothing; other content put in that section disappears with it | **Fixed 2026-12-28**: on a live site the form prints nothing wherever it stands, and a section with other content stays, with its heading |
+| R-2 | Minor | The newsletter form is hidden on live sites only while it stands in a `section` group. If staff move it out, visitors see a form that sends nothing; other content put in that section disappears with it | **Fixed 2026-12-28**: on a live site the form prints nothing wherever it stands, and a section with other content stays, with its heading. The review added columns, a second heading and pictures to what counts as content. Left: if only the form is moved out, or becomes a synced pattern, its heading can stay behind |
 | R-3 | Minor | The map notice says that Google may set cookies, but not that it receives the visitor's IP address; the suggested privacy text does not mention the map | Open, needs the owner's approval of the wording drafted below |
-| R-4 | Minor | If Google's map fails to load after the button is pressed, the link to Google Maps is gone until a reload | **Fixed 2026-12-28**: "Open in Google Maps" stands below the map once it was asked for. A page cannot detect that a frame from another site failed, so the link is always there |
+| R-4 | Minor | If Google's map fails to load after the button is pressed, the link to Google Maps is gone until a reload | **Fixed 2026-12-28**: "Open in Google Maps" stands below the map once it was asked for. A page cannot detect that a frame from another site failed, so the link is always there. **Owner decision open:** the link makes the Contact page 36 px longer than the prototype once the map is shown, so its 6 visual checks fail on position and height until an exception is agreed |
 | R-5 | Minor | The test that the map question is not cut off does not cover 320 px or enlarged text | **Fixed 2026-12-28**. The new tests found a real defect: at 320 px the bottom 20 px of the question, part of the button, was cut off. The frame now grows with its content |
-| R-6 | Minor | The page behind the open menu is not `inert`, as it is behind the photo viewer | **Fixed 2026-12-28**, tested in Chromium, Firefox and WebKit. Still to check in the screen reader round |
+| R-6 | Minor | The page behind the open menu is not `inert`, as it is behind the photo viewer | **Fixed 2026-12-28**, tested in Chromium, Firefox and WebKit. The review found that parts added to the page while the menu is open stayed active; they are inert too now. Still to check in the screen reader round |
+
+R-2, R-4, R-5 and R-6 were approved by an independent specification review and an independent code-quality review on 2026-12-28: `docs/phase-3b-3c-progress.md`, last section.
 
 #### Draft wording for R-3 (2026-12-28, not in the site; needs the owner's approval)
 
@@ -182,7 +184,7 @@ Built, reviewed and tested on the development computer: `docs/phase-3e-verificat
 | E-3 | WordPress's own login tells whether an account exists, and does not limit attempts | Host or security plugin; staging script, S9 |
 | E-4 | Old routes and addresses with the manage token in the path | **Done 2026-12-27**: removed |
 | E-5 | A Contact page saved before Phase 3e shows no form until its block is replaced | At deployment; staging script, S5 |
-| E-6 | A booking that could not be read was answered "not found" | **Done 2026-12-27**: 503 `ishot_busy`, "try again"; after a saved change, `ishot_unconfirmed`. Staff screens and the export file say so too |
+| E-6 | A booking that could not be read was answered "not found" | **Done 2026-12-28.** 503 `ishot_busy`, "try again"; after a saved change, `ishot_unconfirmed`; when nobody knows, `ishot_unknown`. *(Correction: on 2026-12-27 this row said that the staff screens did so too. The calendar, the dashboard, the calendar feed, the staff list, the enquiries and the email sender still took a failed read for "none". The independent review found it; fixed in `ed7c03c`, `2df1ac7` and `7bb972f`.)* |
 | E-7 | `manage_url` accepted another site or plain http | **Done 2026-12-27**: only this site, https outside local sites. A stored address elsewhere is ignored |
 | E-8 | A leaked manage link could not be withdrawn | **Done 2026-12-27**: "Withdraw links and send a new one" on the booking, for managers |
 
@@ -202,3 +204,5 @@ Built, reviewed and tested on the development computer: `docs/phase-3e-verificat
 | E-18 | Studio-edited templates print "there" for `{client_name}` until the request is answered: "Dear there" |
 | E-19 | The comparison with the prototype does not compare the styles of a part whose number differs |
 | E-20 | Not tested automatically: `no-store` on `/book/` for a signed-in client, `DONOTCACHEPAGE`, the daily limit by account |
+| E-21 | Two rare branches have no test: an enquiry or an email whose row disappears just before it is sent. A failed lookup of a repeated request is logged twice |
+| E-22 | The rule that makes the page behind an open window inert is written twice: in the menu and in the photo viewer |

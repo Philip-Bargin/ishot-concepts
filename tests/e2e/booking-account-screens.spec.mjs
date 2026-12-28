@@ -179,7 +179,10 @@ for (const [name, answer, box, text] of [
     await cancelling(page);
     await page.goBack();
     await expect(title(page)).toHaveText('My bookings');
+    // A change is on its way, so the lists load again and the page gives the title the focus, a moment after showing it.
+    await expect(title(page)).toBeFocused();
     const link = rows(page, 'upcoming').nth(1).getByRole('link');
+    await expect(link).toBeVisible();
     await link.focus();
     const before = asked.length;
     give(answer);
@@ -200,7 +203,10 @@ test('the booking under the focus goes from the list: the focus goes to the titl
   const { page } = await opened(browser, baseURL, { upcoming: () => pages(done ? [] : [booking(1)])(1), patch: () => patch });
   await cancelling(page);
   await page.goBack();
-  await rows(page, 'upcoming').getByRole('link').focus();
+  await expect(title(page)).toBeFocused(); // By the page itself; only then can the test move it.
+  const link = rows(page, 'upcoming').getByRole('link');
+  await expect(link).toBeVisible();
+  await link.focus();
   done = true;
   give(json(booking(1, GONE)));
   await expect(page.getByText('No upcoming sessions yet.')).toBeVisible();

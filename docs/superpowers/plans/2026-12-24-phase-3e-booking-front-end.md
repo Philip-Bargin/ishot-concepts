@@ -2,6 +2,8 @@
 
 > **Status: APPROVED by the owner on 2026-12-24,** all 10 tasks, with Q-1 to Q-6 answered as recommended. Work stops after Task 10. Merging PR #1, staging, production and Stage 5 still need their own approval.
 
+> **Progress, 2026-12-28: all 10 tasks are built and reviewed** (`682c42d` to `58feb5d`). The checkboxes below were not ticked while working; the record is `docs/phase-3e-verification.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Clients can book, manage and review sessions, and send enquiries, on the WordPress site, using the existing `ishot-booking` backend.

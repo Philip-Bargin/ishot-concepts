@@ -1127,3 +1127,17 @@ Reference: the prototype at `eafae59` (`Founder.jsx:10-44`, `data.js:40-45` `fou
 - **Harness:** `routes.mjs` has `wpPress`, a control pressed before the WordPress capture. Contact uses it for "Show map", so its gate has no exception. `E2E_BROWSER` picks the e2e engine.
 - **Fixed:** the menu's focus trap in Safari (`site-header/view.js`), RED in Chromium and WebKit, GREEN in all three. Added the theme's `readme.txt` and `screenshot.png` (Theme Check).
 - **Stopped at the Stage 4 owner checkpoint.** Phase 3e, merging PR #1 and any deployment are not authorised.
+
+## Review fixes (2026-12-28)
+
+Phase 3e has its own record: `docs/phase-3e-verification.md`. Open items: `docs/outstanding-acceptance.md`.
+
+- **Built:** R-2, R-4, R-5 and R-6 (`f1bb1eb`); what the independent reviews found (`ed7c03c`, `2df1ac7`); one log line and a README entry (`7bb972f`).
+- **Reviews:** an independent specification review and an independent code-quality and security review both approved `2df1ac7`. `7bb972f` contains only their last Minor suggestions and was not reviewed again.
+- **CI on `7bb972f`:** green. PHP 891 (booking), 533 (blocks) and 392 (theme); script tests 413 and 22.
+- **Chromium e2e on `7bb972f`:** all 397 tests, in groups and not in one run. One is skipped. One failed now and then, see below; everything else passed.
+- **Firefox and WebKit:** only `site-header`, `contact` and `booking-account-screens`. Firefox 90 passed, 1 failed; WebKit 87 passed, 3 failed, 1 skipped. The failures are known (S4-2): a tool that only Chromium has, and Safari's Tab key, which skips links.
+- **axe:** 72 of 72 on Home, Contact, Journal, Book, My bookings and Manage booking.
+- **Comparison with the prototype** (Home, Contact, Journal only): Home and Journal 12 of 12. **Contact 0 of 6:** everything below the map stands 36 px lower. That is the "Open in Google Maps" link of R-4: without it the page has the prototype's height to the pixel, and styles and alignment agree. No exception was added; it needs the owner's agreement.
+- **Unsteady test fixed** (`booking-account-screens`, "back while a cancel is on its way"): the test moved the focus before the page had. While a change is on its way the lists load again and the title takes the focus, as intended; the test now waits for that. Six tests, six times each: 36 of 36. The site's code did not change.
+- **Not authorised:** merging PR #1, staging, production and Stage 5.
