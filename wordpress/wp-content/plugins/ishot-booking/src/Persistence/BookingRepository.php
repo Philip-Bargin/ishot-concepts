@@ -329,7 +329,9 @@ final class BookingRepository {
 		$sql = $this->db->prepare( 'SELECT * FROM ' . Schema::bookings() . ' WHERE id = %d FOR UPDATE', $id ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		if ( false === $this->txn->quietly( fn() => $this->db->query( $sql ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			$this->txn->throwIfTransient(); // a lost row lock is "busy", not a missing booking
-			throw new ReadFailed( 'Could not lock the booking: ' . $this->db->last_error, DbError::errno( $this->db ) );
+			$failure = new ReadFailed( 'Could not lock the booking: ' . $this->db->last_error, DbError::errno( $this->db ) );
+			DbError::log( 'a read failed', $failure );
+			throw $failure;
 		}
 		$row = isset( $this->db->last_result[0] ) ? get_object_vars( $this->db->last_result[0] ) : null;
 		if ( null === $row ) {

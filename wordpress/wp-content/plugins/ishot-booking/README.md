@@ -98,7 +98,9 @@ When the taken times cannot be read, both availability routes answer 503 `ishot_
 - **What each answer promises** (client routes):
   - 200 or 201: saved.
   - 503 `ishot_busy`: this request changed nothing.
-  - 503 `ishot_unconfirmed`: saved, or possibly saved by an earlier request with the same key, but it could not be read.
+  - 503 `ishot_unconfirmed`: on a change, saved but not read back. On a new booking, saved or possibly saved, by this
+    request or an earlier one with the same key: send the same key again.
+  - 503 `ishot_unknown`: a change that may or may not be saved. Load the booking again.
   - Any other 5xx, or no answer: unknown.
 - **All or nothing.** Every write inside a booking change (create, status change, move, block/unblock),
   and its COMMIT, is checked. If any statement fails, the whole change is rolled back and retried

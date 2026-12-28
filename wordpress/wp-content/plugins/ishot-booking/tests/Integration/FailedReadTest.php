@@ -412,9 +412,14 @@ final class FailedReadTest extends TestCase {
 				$this->assertSame( 1, substr_count( $log, 'iShot Booking: a booking change failed' ), $who );
 				$this->assertStringNotContainsString( 'Simulated', $log, 'the message can quote a client\'s data' );
 			}
-			file_put_contents( $file, '' ); // phpcs:ignore
-			self::whileFailing( self::BOOKING, fn() => self::call( 'GET', "/staff/bookings/{$this->id}" ) );
-			$this->assertStringContainsString( 'iShot Booking: a read failed', (string) file_get_contents( $file ) ); // phpcs:ignore
+			foreach ( array(
+				self::BOOKING          => fn() => self::call( 'GET', "/staff/bookings/{$this->id}" ),
+				'/FOR UPDATE\s*$/i'    => fn() => self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $this->token ),
+			) as $read => $work ) {
+				file_put_contents( $file, '' ); // phpcs:ignore
+				self::whileFailing( $read, $work );
+				$this->assertStringContainsString( 'iShot Booking: a read failed', (string) file_get_contents( $file ), $read ); // phpcs:ignore
+			}
 		} finally {
 			ini_set( 'error_log', (string) $previous ); // phpcs:ignore
 			unlink( $file ); // phpcs:ignore
