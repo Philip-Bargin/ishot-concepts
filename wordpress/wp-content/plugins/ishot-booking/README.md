@@ -185,6 +185,7 @@ The 64-character token from `POST /bookings`, or from any client email, is the c
   - a request the studio has not answered, moved 3 times already: **422** `ishot_too_many_changes` (filter `ishot_booking_request_moves_limit`); it can still be cancelled
   - a cancel or reschedule whose every retry lost a database deadlock or lock wait (for a reschedule, while the new time was free): **503** `ishot_busy` with `Retry-After: 2` (nothing changed; try again)
   - a cancel or reschedule that **was saved**, but could not be read back: **503** `ishot_unconfirmed` with `Retry-After: 2`. Load the booking again to see it; never 404, which is only for a booking that was not found before the change
+  - a cancel or reschedule that **may or may not have been saved**, because the database failed: **503** `ishot_unknown` with `Retry-After: 2`. Load the booking again before saying anything about it
   - cancelled or finished bookings: **422** `ishot_not_changeable`
 - **Link lifetime:** the link stops working 30 days after the session.
 - **Free times to move to:** `GET /manage/availability?date=YYYY-MM-DD` and `GET /manage/availability/month?month=YYYY-MM`, by the booking's own length and buffers (`ClientBookings::startTimes()`, `openDays()`). They share the reading allowance of `/availability` (`ishot_booking_read_rate_limit`).
@@ -333,7 +334,7 @@ For signed-in client accounts (`read_own_ishot_bookings`).
 - **`GET /me/bookings/{id}`, `PATCH /me/bookings/{id}`:** open, cancel or reschedule one booking.
   - The same body, rules, cut-off, answers and notifications as `/manage`: both routes run the same code (`Rest\ClientChange`).
   - Only the id in the URL counts. A booking that isn't the caller's, a staff block, an erased booking and an unknown id all give the same 404 `ishot_not_found`.
-  - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503 `ishot_busy`) leaves the booking and its time as they were. 503 `ishot_unconfirmed` means it was saved but could not be read back.
+  - A change that is refused (422), clashes (409 `ishot_slot_taken`), is stale (409 `ishot_stale`) or finds the calendar busy (503 `ishot_busy`) leaves the booking and its time as they were. 503 `ishot_unconfirmed` means it was saved but could not be read back; 503 `ishot_unknown` that nobody knows.
   - Rate limit: 30 requests per 10 minutes per account (not per address: many clients share one mobile-carrier address), separate from the emailed link's (filter `ishot_booking_my_booking_rate_limit`).
 - **`GET /me/bookings/{id}/availability?date=`, `GET /me/bookings/{id}/availability/month?month=`:** where that booking can move to, as `GET /manage/availability` for the emailed link: by its own length and buffers. They share the reading allowance of `/availability`.
 - **Signed in by cookie:** send `X-WP-Nonce`; without it WordPress treats the request as signed out (401).

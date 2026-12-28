@@ -23,10 +23,10 @@
  * so say "not a client account" only for `code` rest_forbidden.
  *
  * `unknown` also includes no answer, a timeout, the caller's own abort, a redirect, any body that is not JSON (an HTML
- * 403 or 503 of a host or proxy), rest_no_route (REST blocked by a plugin: the booking is not gone), and two answers
+ * 403 or 503 of a host or proxy), rest_no_route (REST blocked by a plugin: the booking is not gone), and answers
  * of the plugin itself:
- *   - 503 ishot_unconfirmed: a booking or a change was saved, or may have been. After POST /bookings send the same
- *     key again; after a PATCH load the booking again.
+ *   - 503 ishot_unconfirmed: a booking was saved, or may have been: send the same key again. After a PATCH the change was
+ *     saved: load the booking again. (503 ishot_unknown: that change may or may not be saved.)
  *   - 503 ishot_not_saved (contact): the contract promises only that sending again with the same key is safe. The
  *     message may be stored after all (the reply to COMMIT was lost, or an earlier request with this key stored it
  *     and could not be read), so "nothing was stored" must not be claimed. Show `message`.

@@ -375,18 +375,49 @@ final class FailedReadTest extends TestCase {
 		$this->assertStringNotContainsString( 'Nothing was changed', ActionHandler::message( 'unconfirmed' ) );
 	}
 
-	/** The same for clients: a cancellation or a request whose COMMIT got no answer may be saved. */
+	/**
+	 * The same for clients: a cancellation or a request whose COMMIT got no answer may be saved. For a change the code is not
+	 * ishot_unconfirmed: the pages take that one, on a change, as proof that it was saved.
+	 */
 	public function test_clients_get_an_answer_when_a_change_fails_for_another_reason(): void {
 		$service = wp_insert_post( array( 'post_type' => 'ishot_service', 'post_status' => 'publish', 'post_title' => 'Portrait', 'meta_input' => array( 'bookable' => 1, 'duration_min' => 60 ) ) );
 		$start   = ( new \DateTimeImmutable( '+20 days' ) )->modify( 'next monday' )->format( 'Y-m-d' ) . 'T11:00';
 		$body    = array( 'service' => $service, 'start' => $start, 'name' => 'Bea Test', 'email' => 'bea@example.com', 'consent' => true );
 		try {
-			foreach ( array( fn() => self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $this->token ), static fn() => self::call( 'POST', '/bookings', $body ) ) as $send ) {
+			foreach ( array( 'ishot_unknown' => fn() => self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $this->token ), 'ishot_unconfirmed' => static fn() => self::call( 'POST', '/bookings', $body ) ) as $code => $send ) {
 				$response = self::whileFailing( '/^\s*COMMIT/i', $send );
-				$this->assertSame( array( 503, 'ishot_unconfirmed' ), array( $response->get_status(), $response->get_data()['code'] ?? null ) );
+				$this->assertSame( array( 503, $code ), array( $response->get_status(), $response->get_data()['code'] ?? null ) );
 			}
 		} finally {
 			wp_delete_post( $service, true );
+		}
+	}
+
+	/** The visitor gets a calm answer, so the log is the only place where the studio's host can see that saving is broken. */
+	public function test_a_database_failure_is_logged_without_its_text(): void {
+		$this->actAs( 'ishot_manager' );
+		$file     = (string) tempnam( sys_get_temp_dir(), 'ishot' );
+		$previous = ini_set( 'error_log', $file ); // phpcs:ignore
+		$post     = array( 'booking' => (string) $this->id, 'version' => '1', 'booking_action' => 'cancel', '_wpnonce' => wp_create_nonce( ActionHandler::nonceAction( $this->id ) ) );
+		try {
+			foreach ( array(
+				'client'  => fn() => self::call( 'PATCH', '/manage', array( 'action' => 'cancel' ), $this->token ),
+				'admin'   => static fn() => ActionHandler::process( $post ),
+				'bulk'    => fn() => BulkActions::apply( array( $this->id ), 'cancel', new \DateTimeImmutable( 'now' ) ),
+				'staff'   => fn() => self::call( 'POST', "/staff/bookings/{$this->id}/actions", array( 'action' => 'cancel', 'version' => 1 ) ),
+			) as $who => $work ) {
+				file_put_contents( $file, '' ); // phpcs:ignore
+				self::whileFailing( '/^\s*UPDATE `?\w*ishot_bookings\b/i', $work );
+				$log = (string) file_get_contents( $file ); // phpcs:ignore
+				$this->assertSame( 1, substr_count( $log, 'iShot Booking: a booking change failed' ), $who );
+				$this->assertStringNotContainsString( 'Simulated', $log, 'the message can quote a client\'s data' );
+			}
+			file_put_contents( $file, '' ); // phpcs:ignore
+			self::whileFailing( self::BOOKING, fn() => self::call( 'GET', "/staff/bookings/{$this->id}" ) );
+			$this->assertStringContainsString( 'iShot Booking: a read failed', (string) file_get_contents( $file ) ); // phpcs:ignore
+		} finally {
+			ini_set( 'error_log', (string) $previous ); // phpcs:ignore
+			unlink( $file ); // phpcs:ignore
 		}
 	}
 
@@ -403,7 +434,8 @@ final class FailedReadTest extends TestCase {
 			$db->fail_error = ''; // as a lost connection: no text
 		}
 		$this->assertSame( 0, ( new Dispatcher( $db ) )->sendDue( $now ) );
-		$this->assertSame( 'pending', ( new Outbox() )->forBooking( $this->id )[0]['status'] );
+		$email = ( new Outbox() )->forBooking( $this->id )[0];
+		$this->assertSame( array( 'pending', '0' ), array( $email['status'], $email['attempts'] ), 'nothing was tried, so no attempt is used up' );
 
 		$sent = static fn() => true;
 		add_filter( 'pre_wp_mail', $sent );

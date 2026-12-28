@@ -21,7 +21,9 @@ final class CheckedRead {
 			$db->suppress_errors( $previous );
 		}
 		if ( false === $result ) {
-			throw new ReadFailed( 'Could not read the database: ' . $db->last_error, DbError::errno( $db ) );
+			$failure = new ReadFailed( 'Could not read the database: ' . $db->last_error, DbError::errno( $db ) );
+			DbError::log( 'a read failed', $failure );
+			throw $failure;
 		}
 		return array_map( 'get_object_vars', $db->last_result ?? array() );
 	}

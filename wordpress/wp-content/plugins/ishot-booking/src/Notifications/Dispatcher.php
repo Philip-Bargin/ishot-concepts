@@ -110,6 +110,7 @@ final class Dispatcher {
 			$row = CheckedRead::rows( $this->db, $this->db->prepare( 'SELECT * FROM ' . Schema::notifications() . ' WHERE id = %d', $id ) )[0] ?? null; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( ReadFailed $e ) {
 			$this->retryLater( $id, $now, 1, 'Could not read the email.' );
+			$this->db->query( $this->db->prepare( 'UPDATE ' . Schema::notifications() . " SET attempts = attempts - 1 WHERE id = %d AND status = 'pending' AND attempts > 0", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- nothing was tried
 			return 'retry';
 		}
 		if ( null === $row ) {

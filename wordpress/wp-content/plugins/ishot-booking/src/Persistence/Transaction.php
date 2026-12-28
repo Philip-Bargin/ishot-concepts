@@ -167,7 +167,7 @@ final class Transaction {
 	public function write( callable $statement, string $what ): void {
 		if ( false === $this->quietly( $statement ) ) {
 			$this->throwIfTransient();
-			throw new RuntimeException( "Could not {$what}: " . $this->db->last_error );
+			throw new RuntimeException( "Could not {$what}: " . $this->db->last_error, DbError::errno( $this->db ) );
 		}
 	}
 
@@ -185,7 +185,7 @@ final class Transaction {
 		$result = $this->quietly( $query );
 		if ( '' !== $this->db->last_error ) {
 			$this->throwIfTransient();
-			throw new RuntimeException( "Could not {$what}: " . $this->db->last_error );
+			throw new RuntimeException( "Could not {$what}: " . $this->db->last_error, DbError::errno( $this->db ) );
 		}
 		return $result;
 	}

@@ -42,6 +42,12 @@ final class DbError {
 		return 0 === $why->getCode() ? $kinds : "{$kinds} (code {$why->getCode()})";
 	}
 
+	/** For a failure that is answered calmly and that nobody else would report. */
+	public static function log( string $what, Throwable $why ): void {
+		$cause = self::describe( $why );
+		error_log( "iShot Booking: {$what}. Cause: {$cause}." ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational: people only read "try again".
+	}
+
 	/** MySQL's number for the error of the last statement; 0 when there is none or it is not known. */
 	public static function errno( wpdb $db ): int {
 		try {

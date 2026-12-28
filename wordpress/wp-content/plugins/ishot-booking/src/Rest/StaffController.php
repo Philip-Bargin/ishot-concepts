@@ -7,6 +7,7 @@ use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
 use IShot\Booking\Settings;
@@ -271,6 +272,7 @@ final class StaffController {
 		} catch ( ReadFailed $e ) {
 			return BusyError::unreadable();
 		} catch ( RuntimeException $e ) {
+			DbError::log( 'a booking change failed', $e );
 			return UnconfirmedError::forStaff(); // any other database failure: COMMIT itself may have been the one
 		} catch ( InvalidArgumentException $e ) {
 			return new WP_Error( 'ishot_invalid_transition', $e->getMessage(), array( 'status' => 422 ) );
@@ -306,6 +308,7 @@ final class StaffController {
 		} catch ( ReadFailed $e ) {
 			return BusyError::unreadable();
 		} catch ( RuntimeException $e ) {
+			DbError::log( 'a booking change failed', $e );
 			return UnconfirmedError::forStaff();
 		}
 		return self::saved( $repo, $id, 201 );
@@ -327,6 +330,7 @@ final class StaffController {
 			} catch ( ReadFailed $e ) {
 				return BusyError::unreadable();
 			} catch ( RuntimeException $e ) {
+				DbError::log( 'a booking change failed', $e );
 				return UnconfirmedError::forStaff();
 			}
 		}

@@ -5,6 +5,7 @@ use DateTimeImmutable;
 use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
@@ -84,6 +85,7 @@ final class BulkActions {
 			} catch ( StaleBooking | SlotConflict | InvalidArgumentException $e ) {
 				$result['skipped'][ $id ] = 'changed'; // someone acted on it meanwhile
 			} catch ( RuntimeException $e ) {
+				DbError::log( 'a booking change failed', $e );
 				return array( 'error' => 'unconfirmed' ) + $result; // it may be saved or not: the database is in trouble, so stop here
 			}
 		}

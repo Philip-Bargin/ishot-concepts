@@ -72,6 +72,7 @@ const KINDS = [
   ['limited', 429, 'ishot_rate_limited'],
   ['busy', 503, 'ishot_busy'],
   ['unknown', 503, 'ishot_unconfirmed'],
+  ['unknown', 503, 'ishot_unknown'],   // a client's change that may or may not be saved
   // The database may have stored the message (a lost COMMIT reply; an earlier request with the same key).
   ['unknown', 503, 'ishot_not_saved'],
 ];

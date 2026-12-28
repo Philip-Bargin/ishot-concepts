@@ -111,7 +111,7 @@ final class BookingRepository {
 						throw new IdempotentReplay();
 					}
 					$this->txn->throwIfTransient();
-					throw new RuntimeException( 'Could not save the booking: ' . $this->db->last_error );
+					throw new RuntimeException( 'Could not save the booking: ' . $this->db->last_error, DbError::errno( $this->db ) );
 				}
 				$id = (int) $this->db->insert_id;
 
@@ -366,7 +366,9 @@ final class BookingRepository {
 	 */
 	private function rows( string $prepared ): array {
 		if ( false === $this->txn->quietly( fn() => $this->db->query( $prepared ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			throw new ReadFailed( 'Could not read the bookings: ' . $this->db->last_error, DbError::errno( $this->db ) );
+			$failure = new ReadFailed( 'Could not read the bookings: ' . $this->db->last_error, DbError::errno( $this->db ) );
+			DbError::log( 'a read failed', $failure );
+			throw $failure;
 		}
 		return array_map( 'get_object_vars', $this->db->last_result ?? array() );
 	}
@@ -510,7 +512,7 @@ final class BookingRepository {
 					$deleted = $this->txn->quietly( fn() => $this->db->query( $sql ) );
 					if ( false === $deleted ) {
 						$this->txn->throwIfTransient();
-						throw new RuntimeException( 'Could not release a stale time slot: ' . $this->db->last_error );
+						throw new RuntimeException( 'Could not release a stale time slot: ' . $this->db->last_error, DbError::errno( $this->db ) );
 					}
 					$released += (int) $deleted;
 				}
@@ -720,7 +722,7 @@ final class BookingRepository {
 				throw new SlotConflict( 'That time has just been booked by someone else.' );
 			}
 			$this->txn->throwIfTransient();
-			throw new RuntimeException( 'Could not lock the time slot: ' . $this->db->last_error );
+			throw new RuntimeException( 'Could not lock the time slot: ' . $this->db->last_error, DbError::errno( $this->db ) );
 		}
 	}
 

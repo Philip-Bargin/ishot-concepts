@@ -11,6 +11,7 @@ use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Notifications\Renderer;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\BookingUnconfirmed;
+use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\CalendarBusy;
 use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Settings;
@@ -281,6 +282,7 @@ final class PublicController {
 		} catch ( ReadFailed $e ) {
 			return BusyError::unreadable();
 		} catch ( RuntimeException $e ) {
+			DbError::log( 'a booking change failed', $e );
 			return UnconfirmedError::create(); // BookingUnconfirmed, or any other database failure: COMMIT itself may have been the one
 		}
 

@@ -5,6 +5,7 @@ use IShot\Booking\Application\StaffActions;
 use IShot\Booking\Domain\BookingStatus;
 use IShot\Booking\Persistence\BookingRepository;
 use IShot\Booking\Persistence\CalendarBusy;
+use IShot\Booking\Persistence\DbError;
 use IShot\Booking\Persistence\ReadFailed;
 use IShot\Booking\Persistence\SlotConflict;
 use IShot\Booking\Persistence\StaleBooking;
@@ -98,6 +99,7 @@ final class ActionHandler {
 		} catch ( CalendarBusy | ReadFailed $e ) {
 			return self::result( 'error', 'busy' );
 		} catch ( RuntimeException $e ) {
+			DbError::log( 'a booking change failed', $e );
 			return self::result( 'error', 'unconfirmed' ); // any other database failure: COMMIT itself may have been the one
 		} catch ( InvalidArgumentException $e ) {
 			return self::result( 'error', 'invalid' );
@@ -128,6 +130,7 @@ final class ActionHandler {
 		} catch ( CalendarBusy | ReadFailed $e ) {
 			return self::result( 'error', 'busy' );
 		} catch ( RuntimeException $e ) {
+			DbError::log( 'a booking change failed', $e );
 			return self::result( 'error', 'unconfirmed' );
 		}
 		return self::result( 'success', 'blocked' );
@@ -162,6 +165,7 @@ final class ActionHandler {
 			} catch ( CalendarBusy | ReadFailed $e ) {
 				return self::result( 'error', 'busy' );
 			} catch ( RuntimeException $e ) {
+				DbError::log( 'a booking change failed', $e );
 				return self::result( 'error', 'unconfirmed' );
 			}
 		}

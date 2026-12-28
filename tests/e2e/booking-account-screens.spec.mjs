@@ -171,6 +171,7 @@ for (const [name, answer, box, text] of [
   ['saved, answer missing', wpError(503, 'ishot_unconfirmed'), 'account-saved', 'your change was saved.'],
   ['stale', wpError(409, 'ishot_stale'), 'account-unsaved', 'your change was not saved.'],
   ['lost', { status: 502, body: 'x' }, 'account-unsaved', "we couldn't confirm that your change was saved."],
+  ['not known to the server', { status: 503, contentType: 'application/json', body: '{"code":"ishot_unknown","message":"x","data":{"status":503,"retry_after":2}}' }, 'account-unsaved', "we couldn't confirm that your change was saved."],
 ]) {
   test(`back while a cancel is on its way (${name}): the lists say what became of it, and the focus stays`, async ({ browser, baseURL }) => {
     const { answer: patch, give } = held();
