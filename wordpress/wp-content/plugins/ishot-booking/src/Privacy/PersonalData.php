@@ -18,7 +18,8 @@ use wpdb;
  *
  * Bookings match by the client email they were made with, or by the WordPress account that
  * owns them. Erasing keeps upcoming live bookings (the studio still has to run the session) and
- * reports them as retained; everything else is anonymised (see Anonymiser).
+ * reports them as retained; everything else is anonymised (see Anonymiser). The client's WordPress
+ * account is never deleted: one that exists is reported as retained too.
  */
 final class PersonalData {
 
@@ -139,7 +140,10 @@ final class PersonalData {
 	 *
 	 * - Removed: past, cancelled and expired bookings are anonymised, enquiries are deleted. Each
 	 *   booking is one all-or-nothing change.
-	 * - Retained: live bookings whose session is still ahead, each with the reason.
+	 * - Retained: live bookings whose session is still ahead, each with the reason, and the WordPress
+	 *   account with this address. Without that, WordPress's screen says that everything was erased.
+	 *   Likewise accounts with another address that made one of the bookings (a signed-in client may
+	 *   type any address): anonymising removes the only link to them.
 	 * - Failed: a WP_Error naming the bookings. WordPress marks the request completed as soon as the
 	 *   last eraser says `done`, even with items_retained, so an error is the only answer that keeps
 	 *   the request open. Whatever failed is unchanged, and erasing again picks up from there.
@@ -153,6 +157,8 @@ final class PersonalData {
 		$email     = sanitize_email( $email );
 		$removed   = 0;
 		$enquiries = 0;
+		$user_id   = 0;
+		$linked    = array();
 		$kept      = array();
 		$failed    = array();
 		$done      = true;
@@ -166,6 +172,7 @@ final class PersonalData {
 				$enquiries = ( new Enquiries( $this->db ) )->deleteForEmail( $email );
 				$user_id   = $this->userId( $email );
 				$ids       = $this->erasable( $email, $user_id, $now );
+				$linked    = $this->linkedAccounts( $email, $ids, $user_id );
 			} catch ( RuntimeException $e ) {
 				do_action( 'ishot_booking_erasure_failed', 0, $e );
 				return self::failure( 0, $enquiries, array(), array(), true );
@@ -207,18 +214,34 @@ final class PersonalData {
 			}
 		}
 
+		$messages = array_map(
+			static fn( array $row ): string => sprintf(
+				/* translators: 1: booking number, 2: session date and time */
+				__( 'Booking #%1$d on %2$s was kept because the session has not happened yet. Cancel it first, or erase again after the session.', 'ishot-booking' ),
+				$row['id'],
+				View::when( $row['start_utc'] )
+			),
+			$kept
+		);
+		if ( $done && $user_id > 0 ) {
+			$messages[] = sprintf(
+				/* translators: %d: WordPress user ID */
+				__( 'The WordPress account with this email address (user ID %d) was not deleted and still holds personal data, such as the name and email address. Deleting an account is a separate step, under Users.', 'ishot-booking' ),
+				$user_id
+			);
+		}
+		if ( $done && array() !== $linked ) {
+			$messages[] = sprintf(
+				/* translators: %s: comma-separated WordPress user IDs */
+				__( 'Erased bookings had been made from another WordPress account with a different email address (user ID %s). It was not deleted. Check whether it belongs to the same person: if so, it still holds personal data. Note the number: the link between them is erased.', 'ishot-booking' ),
+				implode( ', ', $linked )
+			);
+		}
+
 		return array(
 			'items_removed'  => $removed + $enquiries > 0,
-			'items_retained' => array() !== $kept,
-			'messages'       => array_map(
-				static fn( array $row ): string => sprintf(
-					/* translators: 1: booking number, 2: session date and time */
-					__( 'Booking #%1$d on %2$s was kept because the session has not happened yet. Cancel it first, or erase again after the session.', 'ishot-booking' ),
-					$row['id'],
-					View::when( $row['start_utc'] )
-				),
-				$kept
-			),
+			'items_retained' => array() !== $messages,
+			'messages'       => $messages,
 			'done'           => $done,
 		);
 	}
@@ -255,6 +278,37 @@ final class PersonalData {
 			fn() => $this->db->get_var( $this->db->prepare( "SELECT ID FROM {$this->db->users} WHERE user_email = %s LIMIT 1", $email ) ),
 			'look up the account'
 		);
+	}
+
+	/**
+	 * Existing accounts, other than the client's own, that these bookings or those of earlier calls were made
+	 * from. An erasure can take several calls, or fail and be run again, and its answer may not reach the
+	 * administrator, so what was found is kept for a week: user IDs only, under a hash of the address.
+	 *
+	 * @param int[] $booking_ids
+	 * @return int[]
+	 */
+	private function linkedAccounts( string $email, array $booking_ids, int $user_id ): array {
+		$key   = self::linkedKey( $email );
+		$known = array_map( 'intval', (array) get_transient( $key ) );
+		$found = array();
+		if ( array() !== $booking_ids ) {
+			$query = 'SELECT DISTINCT client_user_id FROM ' . Schema::bookings() . ' WHERE client_user_id IS NOT NULL AND id IN (' . implode( ',', $booking_ids ) . ')';
+			$found = array_map( 'intval', $this->checked( fn() => $this->db->get_col( $query ), 'find the linked accounts' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers.
+		}
+		$ids = array_diff( array_unique( array_merge( $known, $found ) ), array( 0, $user_id ) );
+		if ( array() === $ids ) {
+			return array();
+		}
+		if ( array() !== array_diff( $ids, $known ) ) {
+			set_transient( $key, array_values( $ids ), WEEK_IN_SECONDS );
+		}
+		$query = "SELECT ID FROM {$this->db->users} WHERE ID IN (" . implode( ',', $ids ) . ') ORDER BY ID';
+		return array_map( 'intval', $this->checked( fn() => $this->db->get_col( $query ), 'look up the linked accounts' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers.
+	}
+
+	private static function linkedKey( string $email ): string {
+		return 'ishot_erasure_linked_' . wp_hash( strtolower( $email ) );
 	}
 
 	/** @return int[] The client's next page of bookings to anonymise. */

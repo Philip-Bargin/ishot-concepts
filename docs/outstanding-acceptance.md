@@ -176,7 +176,7 @@ All were there before these fixes. None can cause a double booking or a false "e
 
 | # | Item | Recommendation |
 |---|---|---|
-| F-1 | **The eraser does not cover client accounts.** WordPress leaves user accounts to the administrator, and a client's account keeps their name and email after an erasure | Owner decision: delete the account by hand as part of an erasure (add to the privacy procedure), or have the eraser say so |
+| F-1 | **The eraser does not cover client accounts.** WordPress leaves user accounts to the administrator, and a client's account keeps their name and email after an erasure | **Done 2026-12-29**, as the owner approved: the eraser reports an account that is still there, the erasure screen warns about it, and the deletion is a step of `docs/privacy-erasure-procedure.md`. Accounts are never deleted automatically |
 | F-2 | The daily retention job cleared at most 200 bookings a day | **Done 2026-12-27**: a run goes on for up to 20 s, and continues a minute later if bookings are left |
 | F-3 | The personal-data export did not check its reads, so a failed read could look like "no data" | **Done 2026-12-27**: the export stops with an error and can be run again |
 | F-4 | Staff could add a note or payment reference to an anonymised booking | **Done 2026-12-27**: every staff action on it is refused, and none is offered |

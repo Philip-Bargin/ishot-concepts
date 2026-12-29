@@ -69,6 +69,7 @@ final class Plugin {
 		// Privacy: Tools → Export/Erase Personal Data, and the daily retention purge.
 		PersonalData::register();
 		Admin\ErasureNotice::register();
+		Admin\AccountNotice::register();
 		add_action( 'action_scheduler_init', array( Retention::class, 'ensureScheduled' ) );
 		add_action( Retention::HOOK, array( Retention::class, 'run' ) );
 
