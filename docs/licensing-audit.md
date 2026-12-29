@@ -1,6 +1,8 @@
 # Copyright and licensing audit
 
-2026-12-24. **A proposal for approval. No licence notice, copyright holder or file header has been changed.** This is a technical audit, not legal advice; the ownership question in section 4 needs the contract, and ideally a lawyer.
+2026-12-24. This is a technical audit, not legal advice; the ownership question in section 4 needs the contract, and ideally a lawyer.
+
+**Update 2026-12-29: the owner conditionally approved L-1, and section 3 is carried out.** The result is `LICENSING.md` at the repository root. No copyright holder was changed. **L-2 and L-3 are still open.** Sections 1 and 2 describe the state before.
 
 ## 1. What the notices say today
 
@@ -19,7 +21,7 @@
 2. **The theme bundles client-owned material inside a GPL package:** two logo files, and `screenshot.png`, which shows a studio photo.
 3. **MIT and GPL overlap.** The theme and plugins are inside the MIT-licensed repository but say GPL. Both can be true only if the root notice says which folders it covers.
 4. **Font licence text is missing.** The theme ships six Oswald and Space Grotesk files. The SIL Open Font License asks for its text and the copyright notice to travel with the fonts; `readme.txt` only names and links it.
-5. **Lucide's notice is correct** in the generated icon file (ISC text included). It is only summarised in `readme.txt`.
+5. **Lucide's notice is correct** in the generated icon file (ISC text included). It is only summarised in `readme.txt`. *(Correction 2026-12-29: the generated file has the copyright and permission lines but not the disclaimer, and `ishot-booking` prints a few of these icons without any notice. The complete text is now in `readme.txt` and in each plugin's `NOTICE.txt`.)*
 6. **Action Scheduler is GPL-3.0-or-later**, installed by Composer into `ishot-booking/vendor` (not committed). GPL-2.0-or-later code may be combined with it, but a plugin ZIP that includes `vendor/` must then be distributed under GPL version 3 or later. Our own files stay GPL-2.0-or-later.
 7. **The design system** (`design-system/`) names its source but no licence or owner.
 
@@ -36,7 +38,7 @@
 
 **Credit and branding:** Philip Bargin Jr. stays the credited developer in `readme.txt` and the repository. "iShot Concept" stays the site's brand, in the footer and as the public name of the theme and plugins.
 
-**Changes to make once approved** (one documentation-only commit):
+**Changes, made on 2026-12-29.** Beyond the list: a scope note below the unchanged MIT text in `LICENSE`, because whoever opens only that file would otherwise read it as covering everything; the licence field in `package.json`; `design-system/` and the copies generated from it are listed as not settled; `wordpress/dev/`, whose files name no licence, is listed as GPL-2.0-or-later like the plugins it loads.
 
 1. Keep the text of `LICENSE`, and add a `LICENSING.md` at the root with the table above. Add a "Licence" section to `README.md` that points to it and says MIT does not cover `wordpress/`, `tools/qa`, the photos, logos or screenshots.
 2. Add the GPL-2.0 text as `LICENSE` in the theme and each plugin, and a copyright line to each plugin's main file.
@@ -50,9 +52,9 @@
 
 | # | Decision | Recommendation |
 |---|---|---|
-| L-1 | Approve the structure in section 3? | Yes |
-| L-2 | Who owns the custom code under the contract? | Unknown. Confirm in writing. The holder stays Philip Bargin Jr. until then |
-| L-3 | Who owns the photographs and logo, and have the people shown agreed to publication? | Confirm in writing with the studio (also open in `docs/content-inventory.md`) |
+| L-1 | Approve the structure in section 3? | **Approved with conditions and carried out 2026-12-29** |
+| L-2 | **Open.** Who owns the custom code under the contract? | Unknown. Confirm in writing. The holder stays Philip Bargin Jr. until then |
+| L-3 | **Open.** Who owns the photographs and logo, and have the people shown agreed to publication? | Confirm in writing with the studio (also open in `docs/content-inventory.md`) |
 | L-4 | Should the repository stay public while it holds the studio's photos? | **Make it private**, at least until L-1 to L-3 are settled. A notice cannot recall copies already made, and removing the files from Git history would rewrite the branch. GitHub Actions minutes are limited on private repositories, so check the plan first |
 | L-5 | Should the theme or plugins ever be published or sold? | If not, nothing more is needed. If so, take the logos out of the theme and set them through the Site Logo |
 

@@ -56,7 +56,7 @@ writeFileSync(resolve(pluginEmail, "theme.json"), JSON.stringify(email, null, 2)
 // ---------------------------------------------------------------------------------------------
 // WordPress theme (wordpress/wp-content/themes/ishot-concept):
 // - assets/css/tokens.css + bundle.css: identical to the app's, so `fo-` markup renders the same.
-// - assets/fonts/: self-hosted latin woff2 subsets copied from @fontsource.
+// - assets/fonts/: self-hosted latin woff2 subsets and their licence texts, copied from @fontsource.
 // - theme.json: theme.base.json (hand-kept) + presets generated from tokens.json.
 const theme = resolve(root, "wordpress/wp-content/themes/ishot-concept");
 mkdirSync(resolve(theme, "assets/css"), { recursive: true });
@@ -96,8 +96,12 @@ for (const file of readdirSync(resolve(root, "public/brand")).filter((f) => f.en
   copyFileSync(resolve(root, "public/brand", file), resolve(theme, "assets/brand", file));
 }
 
-const FONTS = { display: { pkg: "oswald", family: "Oswald", weights: [500, 600, 700] }, text: { pkg: "space-grotesk", family: "Space Grotesk", weights: [400, 500, 700] } };
+const FONTS = { display: { pkg: "oswald", licence: "OFL-Oswald.txt", family: "Oswald", weights: [500, 600, 700] }, text: { pkg: "space-grotesk", licence: "OFL-SpaceGrotesk.txt", family: "Space Grotesk", weights: [400, 500, 700] } };
 mkdirSync(resolve(theme, "assets/fonts"), { recursive: true });
+// The Open Font License asks for its text and the copyright line to travel with the fonts.
+for (const f of Object.values(FONTS)) {
+  writeFileSync(resolve(theme, "assets/fonts", f.licence), readFileSync(resolve(root, `node_modules/@fontsource/${f.pkg}/LICENSE`), "utf8").replace(/\r\n/g, "\n"));
+}
 const latinRange = (pkg, weight) => {
   const css = readFileSync(resolve(root, `node_modules/@fontsource/${pkg}/${weight}.css`), "utf8");
   const block = css.split("/*").find((b) => b.includes(`${pkg}-latin-${weight}-normal */`));

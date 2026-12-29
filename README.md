@@ -78,3 +78,13 @@ src/
 ## Brand
 
 Monrovia, Liberia · 0881405259 · ishotconcept01@gmail.com · [@ishot_concept](https://instagram.com/ishot_concept)
+
+## Licence
+
+This repository has parts under different licences, listed in [LICENSING.md](LICENSING.md):
+
+- the React prototype, its scripts, tests and documentation: MIT ([LICENSE](LICENSE)), © 2026 Philip Bargin Jr.;
+- the code in `wordpress/` and `tools/qa/`: GPL-2.0-or-later, © 2026 Philip Bargin Jr.;
+- photographs, portraits, logos, testimonials and other studio material, and the screenshots that show them: **not licensed**;
+- `design-system/`: not settled;
+- fonts, icons and packages by others: their own licences.

@@ -75,7 +75,7 @@ The Stage 4 changes were reviewed by their author only, not independently. No de
 ## 6. Needs the owner
 
 1. **Meta descriptions.** Recommendation: use an SEO plugin at launch, so each page's text can be edited. The alternative is the prototype's one sentence on every page, built into the theme.
-2. **Copyright line.** The new theme `readme.txt` names Philip Bargin Jr., as the repository's `LICENSE` does. Confirm, or name the studio. The licences also differ: the theme says GPL, the repository MIT.
+2. **Copyright line.** The new theme `readme.txt` names Philip Bargin Jr., as the repository's `LICENSE` does. Confirm, or name the studio. The licences also differ: the theme says GPL, the repository MIT. *(2026-12-29: explained in `LICENSING.md`. The holder is unchanged; who owns the code, L-2, is still open.)*
 3. **Next step.** Recommendation: Phase 3e (booking screens and working forms), with C1 and C2 fixed first, since 3e puts that code in front of clients.
 
 ## 7. Theme Check

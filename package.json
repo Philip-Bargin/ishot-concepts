@@ -2,6 +2,7 @@
   "name": "ishot-concept",
   "private": true,
   "version": "1.0.0",
+  "license": "SEE LICENSE IN LICENSING.md",
   "type": "module",
   "scripts": {
     "sync:ds": "node scripts/sync-design-system.mjs",

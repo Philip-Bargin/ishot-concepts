@@ -101,7 +101,7 @@ From Task 2.1c and its reviews. None of these invents business content.
 | S4-4 | Lighthouse performance 90+ | 56 to 78 on the development computer | Measured on representative staging hosting: median of 5 mobile runs for Home, Portfolio, Article and, after 3e, Book | Open, needs staging |
 | S4-5 | SEO 95+ | 92, no meta descriptions | See the SEO decision below | Open, needs staging |
 | S4-6 | Real devices, screen readers, keyboard, system reduced motion | Not done | `docs/accessibility-signoff.md` filled in, repeated after 3e | Open, needs people |
-| S4-7 | Copyright and licences | Audited, nothing changed: `docs/licensing-audit.md` | The owner decides L-1 to L-5 and the notices are updated | Open, needs the owner |
+| S4-7 | Copyright and licences | L-1 approved and carried out 2026-12-29: `LICENSING.md`, `docs/licensing-audit.md`. The copyright holder is unchanged | The owner decides L-2 to L-5 | **L-2 (ownership of the code) and L-3 (photos, logo, consent) open**, also L-4 and L-5 |
 | S4-8 | Production scheduler | Documented in the booking plugin's README, "Hold expiry" | `DISABLE_WP_CRON` set, a system cron runs `wp cron event run --due-now` every minute, and `wp cron event list` is healthy | Launch checklist |
 
 ### Stage 4 review findings (S4-1, 2026-12-27)

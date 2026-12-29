@@ -8,7 +8,10 @@
  * Requires Plugins:  ishot-booking
  * Author:            iShot Concept
  * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       ishot-blocks
+ *
+ * Copyright (c) 2026 Philip Bargin Jr. License text: LICENSE. Third-party notices: NOTICE.txt.
  *
  * @package IShot\Blocks
  */

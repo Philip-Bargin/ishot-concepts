@@ -19,3 +19,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+Scope of this notice (not part of the MIT License text above)
+
+This licence is for the React prototype's software, its scripts, tests and
+documentation. It does not cover:
+
+- the code in wordpress/ and tools/qa/, which is GPL-2.0-or-later;
+- photographs, portraits, logos, the iShot Concept name, testimonials and other
+  studio material, or screenshots that show them: no licence is given for these;
+- design-system/, whose owner and licence are not settled;
+- third-party fonts, icons and packages, which keep their own licences.
+
+LICENSING.md lists every part of this repository.
