@@ -71,12 +71,12 @@ final class BookingFlow {
 		/* translators: %s: the lowest price, with its currency. */
 		$from = '' === $price ? '' : sprintf( __( 'From %s', 'ishot-booking' ), $price );
 		return array(
-			'id'       => $service->id,
-			'title'    => $title,
-			'short'    => '' === $short ? $title : $short,
-			'about'    => implode( ' · ', array_filter( array( $length, '' === $from ? __( 'Price to be confirmed by the studio', 'ishot-booking' ) : $from, self::plain( (string) get_post_field( 'post_excerpt', $service->id ) ) ) ) ),
-			'price'    => '' === $from ? __( 'To be confirmed by the studio', 'ishot-booking' ) : $from,
-			'deposit'  => '' === $deposit ? __( 'To be confirmed by the studio. Instructions by email.', 'ishot-booking' ) : $deposit,
+			'id'      => $service->id,
+			'title'   => $title,
+			'short'   => '' === $short ? $title : $short,
+			'about'   => implode( ' · ', array_filter( array( $length, '' === $from ? __( 'Price to be confirmed by the studio', 'ishot-booking' ) : $from, self::plain( (string) get_post_field( 'post_excerpt', $service->id ) ) ) ) ),
+			'price'   => '' === $from ? __( 'To be confirmed by the studio', 'ishot-booking' ) : $from,
+			'deposit' => '' === $deposit ? __( 'To be confirmed by the studio. Instructions by email.', 'ishot-booking' ) : $deposit,
 		);
 	}
 
