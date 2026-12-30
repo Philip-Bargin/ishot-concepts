@@ -142,6 +142,45 @@ final class FooterPartTest extends WP_UnitTestCase {
 		$this->assertSame( MarkupNormaliser::normalise( self::prototype() ), MarkupNormaliser::normalise( self::reduce( $html ) ) );
 	}
 
+	/** The site's privacy policy page (Settings, Privacy) with a status. */
+	private static function privacyPage( string $status ): int {
+		$id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Privacy Policy',
+				'post_status' => $status,
+			)
+		);
+		update_option( 'wp_page_for_privacy_policy', $id );
+		return $id;
+	}
+
+	public function test_a_published_privacy_policy_is_linked_last_in_the_studio_column(): void {
+		$id   = self::privacyPage( 'publish' );
+		$html = self::render();
+
+		$link = '<p><a href="' . esc_url( (string) get_permalink( $id ) ) . '">Privacy policy</a></p>';
+		$this->assertSame( 1, substr_count( $html, $link ) );
+		$this->assertMatchesRegularExpression( '#<a href="/portfolio/">Portfolio</a></p>\s*' . preg_quote( $link, '#' ) . '\s*</nav>#', $html );
+	}
+
+	public function test_an_unpublished_or_missing_privacy_policy_is_not_linked(): void {
+		delete_option( 'wp_page_for_privacy_policy' );
+		$none = self::render();
+		$this->assertStringNotContainsString( 'Privacy policy', $none );
+
+		self::privacyPage( 'draft' );
+		$this->assertSame( $none, self::render() );
+	}
+
+	public function test_the_privacy_link_is_not_repeated_when_the_owner_added_one(): void {
+		$url  = esc_url( (string) get_permalink( self::privacyPage( 'publish' ) ) );
+		$part = str_replace( '<p><a href="/portfolio/">Portfolio</a></p>', '<p><a href="' . $url . '">Privacy</a></p>', self::partFile() );
+		$html = do_blocks( $part );
+
+		$this->assertSame( 1, substr_count( $html, 'href="' . $url . '"' ) );
+	}
+
 	public function test_link_columns_carry_the_prototype_ids_labels_and_urls(): void {
 		$html = self::render();
 

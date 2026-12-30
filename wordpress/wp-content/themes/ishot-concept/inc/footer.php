@@ -1,7 +1,8 @@
 <?php
 /**
- * Footer support: the `ishot-concept/site` block-bindings source (the legal line's year). The
- * server-side touches the core Group blocks of parts/footer.html need are in inc/groups.php.
+ * Footer support: the `ishot-concept/site` block-bindings source (the legal line's year) and the
+ * privacy policy link. The other server-side touches the core Group blocks of parts/footer.html need are
+ * in inc/groups.php.
  *
  * @package IShot\Theme
  */
@@ -39,3 +40,24 @@ function ishot_theme_register_site_binding(): void {
 	);
 }
 add_action( 'init', 'ishot_theme_register_site_binding' );
+
+/**
+ * Adds the privacy policy link as the last one of the Studio column, only while the policy (Settings,
+ * Privacy) is published. Here and not in parts/footer.html: a footer saved in the Site Editor gets it
+ * too, and an unpublished policy is never linked. A link the owner put in the column is not repeated.
+ *
+ * @param string               $content Rendered group markup.
+ * @param array<string, mixed> $block   Parsed block (its inner blocks).
+ */
+function ishot_theme_footer_privacy_link( string $content, array $block ): string {
+	if ( 'nav' !== ( $block['attrs']['tagName'] ?? '' ) || 'footer-studio' !== ( $block['innerBlocks'][0]['attrs']['anchor'] ?? '' ) ) {
+		return $content;
+	}
+	$url = esc_url( get_privacy_policy_url() );
+	$end = strripos( $content, '</nav>' );
+	if ( '' === $url || false === $end || str_contains( $content, 'href="' . $url . '"' ) ) {
+		return $content;
+	}
+	return substr_replace( $content, '<p><a href="' . $url . '">' . esc_html__( 'Privacy policy', 'ishot-concept' ) . '</a></p>', $end, 0 );
+}
+add_filter( 'render_block_core/group', 'ishot_theme_footer_privacy_link', 10, 2 );
