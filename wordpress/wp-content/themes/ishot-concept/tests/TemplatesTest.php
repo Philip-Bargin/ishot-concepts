@@ -340,9 +340,9 @@ final class TemplatesTest extends WP_UnitTestCase {
 
 	public function test_theme_css_unwraps_the_action_paragraphs(): void {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
-		$this->assertMatchesRegularExpression( '#\.ish-actions > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}#', $css );
+		$this->assertMatchesRegularExpression( '#\.ish-actions > p:is\(:not\(\[class\]\), \[class="wp-block-paragraph"\]\)\s*\{\s*display: contents;\s*\}#', $css );
 		// Task 2.4a fix round 2: the section heading's single action paragraph sits directly in the heading row.
-		$this->assertMatchesRegularExpression( '#\.fo-heading__row > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}#', $css );
+		$this->assertMatchesRegularExpression( '#\.fo-heading__row > p:is\(:not\(\[class\]\), \[class="wp-block-paragraph"\]\)\s*\{\s*display: contents;\s*\}#', $css );
 		// No high-specificity margin reset in main: it beat the prototype's own margins (Task 1.4 review I3).
 		$this->assertStringNotContainsString( '.ish-app > main', $css );
 	}

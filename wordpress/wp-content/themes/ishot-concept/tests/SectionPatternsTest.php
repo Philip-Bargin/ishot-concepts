@@ -469,11 +469,11 @@ final class SectionPatternsTest extends WP_UnitTestCase {
 
 	public function test_theme_css_lets_the_cta_button_paragraph_generate_no_box(): void {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
-		$this->assertMatchesRegularExpression( '/\.fo-cta > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\.fo-cta > p:is\(:not\(\[class\]\), \[class="wp-block-paragraph"\]\)\s*\{\s*display: contents;\s*\}/', $css );
 	}
 
 	public function test_theme_css_lets_a_lone_button_link_paragraph_in_a_stack_generate_no_box(): void {
 		$css = (string) file_get_contents( get_theme_file_path( 'assets/css/theme.css' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local theme file.
-		$this->assertMatchesRegularExpression( '/\.ish-stack > p:not\(\[class\]\):has\(> a\.fo-btn:only-child\)\s*\{\s*display: contents;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\.ish-stack > p:is\(:not\(\[class\]\), \[class="wp-block-paragraph"\]\):has\(> a\.fo-btn:only-child\)\s*\{\s*display: contents;\s*\}/', $css );
 	}
 }

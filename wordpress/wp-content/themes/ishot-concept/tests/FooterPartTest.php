@@ -325,6 +325,6 @@ final class FooterPartTest extends WP_UnitTestCase {
 
 		// Core prints no flow-layout margins (theme.json blockGap: null), so no reset is needed (Task 1.4 review I3).
 		$this->assertStringNotContainsString( 'is-layout-flow', $css );
-		$this->assertMatchesRegularExpression( '#\.fo-footer__col > p:not\(\[class\]\)\s*\{\s*display: contents;\s*\}#', $css );
+		$this->assertMatchesRegularExpression( '#\.fo-footer__col > p:is\(:not\(\[class\]\), \[class="wp-block-paragraph"\]\)\s*\{\s*display: contents;\s*\}#', $css );
 	}
 }

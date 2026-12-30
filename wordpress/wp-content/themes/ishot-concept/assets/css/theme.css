@@ -109,8 +109,9 @@ body { margin: 0; }
 
 /* Footer part (Footer.jsx from core blocks). Core prints no flow-layout margins (theme.json
    settings.spacing.blockGap: null), so the prototype's grid gaps alone space the columns.
-   The link paragraphs generate no box, so their anchors are the column's grid items, as in the prototype. */
-.fo-footer__col > p:not([class]) { display: contents; }
+   The link paragraphs generate no box, so their anchors are the column's grid items, as in the prototype.
+   Here and below: newer WordPress versions print class="wp-block-paragraph" on a paragraph that 6.7 leaves without one. */
+.fo-footer__col > p:is(:not([class]), [class="wp-block-paragraph"]) { display: contents; }
 
 /* Without studio details the server leaves the Visit column out; the prototype's last-child rule
    (full-width row below 768 px) would then stretch the Book column, so the link columns stay paired. */
@@ -118,12 +119,12 @@ body { margin: 0; }
 
 /* Action rows (404): each button is an editable paragraph holding one link; the paragraph generates
    no box, so the links are the .ish-actions flex items, as in the prototype. */
-.ish-actions > p:not([class]) { display: contents; }
+.ish-actions > p:is(:not([class]), [class="wp-block-paragraph"]) { display: contents; }
 
 /* Section heading action (Task 2.4a fix round 2): the prototype's SectionHeading (ui.jsx:46-61) puts its single action
    link directly in `.fo-heading__row`; the pattern's link paragraph generates no box, so the link is the row's flex item,
    as bundle.css `.fo-heading__row` (flex, space-between, align-items: flex-end) lays it out in the prototype. */
-.fo-heading__row > p:not([class]) { display: contents; }
+.fo-heading__row > p:is(:not([class]), [class="wp-block-paragraph"]) { display: contents; }
 
 /* Visually hidden headings (Task 2.4a fix round 2): bundle.css `.fo-sr` hides text and sets no typography, so the
    prototype's sr-only h2 keeps the inherited text face and the browser's heading size. theme.json's global heading
@@ -133,7 +134,7 @@ body { margin: 0; }
 
 /* CTA band (cta-band pattern): the button paragraph generates no box either, so the link is the .fo-cta grid item, as
    in the prototype's CtaBand (ui.jsx:93), and app.css `.fo-cta .fo-btn { width: 100% }` (below 768 px) fills the column. */
-.fo-cta > p:not([class]) { display: contents; }
+.fo-cta > p:is(:not([class]), [class="wp-block-paragraph"]) { display: contents; }
 
 /* A lone button link in a stack (the statement's "Read our story", Home.jsx:66-68): the paragraph holding only the
    `a.fo-btn` generates no box, so the link is the .ish-stack grid item, as in the prototype, and no paragraph line box
@@ -141,7 +142,7 @@ body { margin: 0; }
    wrapper adds the same line box (inc/BlockStyles.php; that block's link now carries `fo-btn fo-btn--text` too).
    Limit: `:only-child` ignores text nodes, so a paragraph holding text beside its one link (`More: <a class="fo-btn">`)
    also matches, and that text becomes an anonymous grid item of the stack. Keep such a paragraph to the link alone. */
-.ish-stack > p:not([class]):has(> a.fo-btn:only-child) { display: contents; }
+.ish-stack > p:is(:not([class]), [class="wp-block-paragraph"]):has(> a.fo-btn:only-child) { display: contents; }
 
 /* Text button style (inc/BlockStyles.php) matches fo-btn--text (bundle.css), as the outline rule above matches
    fo-btn--outline: the button rules above (min-height, padding, border) and theme.json's button element would
