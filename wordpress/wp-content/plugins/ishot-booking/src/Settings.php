@@ -18,6 +18,8 @@ final class Settings {
 		'lead_time_hours'      => 48,
 		'horizon_days'         => 180,
 		'granularity_minutes'  => 30,
+		// The longest session a client can choose. A service whose own length is longer keeps that length.
+		'max_session_minutes'  => 240,
 		'hold_hours'           => 48,
 		'cancel_cutoff_hours'  => 72,
 		// Months after a session ends before the client's details are anonymised; 0 keeps them.
@@ -95,7 +97,8 @@ final class Settings {
 			(int) $s['lead_time_hours'],
 			(int) $s['horizon_days'],
 			(int) $s['granularity_minutes'],
-			new OpeningHours( $s['weekly_hours'], wp_timezone(), $s['exceptions'] )
+			new OpeningHours( $s['weekly_hours'], wp_timezone(), $s['exceptions'] ),
+			(int) $s['max_session_minutes']
 		);
 	}
 }

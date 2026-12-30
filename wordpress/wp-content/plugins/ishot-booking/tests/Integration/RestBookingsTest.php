@@ -210,12 +210,26 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( array( 60, 30 ), array( $data['min'], $data['step'] ) );
 		$longest = (array) $data['longest'];
 		$this->assertSame( $data['times'], array_keys( $longest ) );
-		$this->assertSame( array( 270, 150, 60 ), array( $longest['09:00'], $longest['15:30'], $longest['17:00'] ) ); // 13:30 and the buffer reach the booking.
+		$this->assertSame( array( 240, 210, 150, 60 ), array( $longest['09:00'], $longest['10:00'], $longest['15:30'], $longest['17:00'] ) ); // 4 hours at most; from 10:00, 13:30 and the buffer reach the booking.
 
 		// What is offered can be booked, and nothing longer.
 		$bea = array( 'email' => 'bea@example.com' );
-		$this->assertSame( 409, $this->book( '09:00', $bea + array( 'duration_min' => 300 ) )->get_status() );
-		$this->assertSame( 201, $this->book( '09:00', $bea + array( 'duration_min' => 270 ) )->get_status() );
+		$this->assertSame( 409, $this->book( '10:00', $bea + array( 'duration_min' => 240 ) )->get_status() );
+		$this->assertSame( 201, $this->book( '10:00', $bea + array( 'duration_min' => 210 ) )->get_status() );
+	}
+
+	public function test_a_session_lasts_four_hours_at_most(): void {
+		$this->assertSame( 240, \IShot\Booking\Settings::int( 'max_session_minutes' ) );
+		$long = $this->book( '09:00', array( 'duration_min' => 270 ) );
+		$this->assertSame( array( 422, 'ishot_invalid_length' ), array( $long->get_status(), $long->get_data()['code'] ) );
+		$this->assertSame( 0, self::bookingCount() );
+		$this->assertSame( 201, $this->book( '09:00', array( 'duration_min' => 240 ) )->get_status() );
+	}
+
+	public function test_a_service_longer_than_the_limit_keeps_its_own_length(): void {
+		$wedding = array( 'service' => $this->makeService( 'Wedding', 480, 0, true ) );
+		$this->assertSame( 422, $this->book( '09:00', $wedding + array( 'duration_min' => 510 ) )->get_status() );
+		$this->assertSame( 201, $this->book( '09:00', $wedding + array( 'duration_min' => 480 ) )->get_status() );
 	}
 
 	public function test_policy_violation_is_rejected_with_422_and_a_reason(): void {

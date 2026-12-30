@@ -262,7 +262,7 @@ final class PublicController {
 			return self::unknownService();
 		}
 		if ( null !== $request['duration_min'] ) {
-			$service = $service->lasting( (int) $request['duration_min'], Settings::int( 'granularity_minutes' ) );
+			$service = $service->lasting( (int) $request['duration_min'], Settings::int( 'granularity_minutes' ), Settings::int( 'max_session_minutes' ) );
 			if ( null === $service ) {
 				return new WP_Error( 'ishot_invalid_length', __( 'That session length cannot be booked. Please choose your times again.', 'ishot-booking' ), array( 'status' => 422 ) );
 			}

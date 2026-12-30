@@ -13,7 +13,8 @@ final class BookingPolicy {
 		public readonly int $lead_time_hours,
 		public readonly int $horizon_days,
 		public readonly int $granularity_minutes,
-		public readonly OpeningHours $hours
+		public readonly OpeningHours $hours,
+		public readonly int $max_session_minutes = PHP_INT_MAX // What a client can choose; check() does not apply it.
 	) {}
 
 	/** The last moment a session may start: the end of the booking window. */

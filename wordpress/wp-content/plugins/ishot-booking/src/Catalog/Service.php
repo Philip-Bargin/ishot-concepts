@@ -17,12 +17,12 @@ final class Service {
 
 	/**
 	 * The same service for a session of the length the client chose. The studio's own length is the shortest there is, and
-	 * a longer one adds whole steps of the calendar.
+	 * a longer one adds whole steps of the calendar, up to the longest session.
 	 *
 	 * @return self|null Null for a length that is not offered. Whether it fits the day is the policy's concern.
 	 */
-	public function lasting( int $minutes, int $step ): ?self {
-		if ( $minutes < $this->duration_min || 0 !== ( $minutes - $this->duration_min ) % $step ) {
+	public function lasting( int $minutes, int $step, int $longest ): ?self {
+		if ( $minutes < $this->duration_min || $minutes > max( $this->duration_min, $longest ) || 0 !== ( $minutes - $this->duration_min ) % $step ) {
 			return null;
 		}
 		return new self( $this->id, $this->title, $minutes, $this->buffer_before_min, $this->buffer_after_min, $this->price_from, $this->deposit_amount, $this->bookable );

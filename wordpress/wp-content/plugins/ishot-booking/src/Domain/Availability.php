@@ -57,7 +57,7 @@ final class Availability {
 	}
 
 	/**
-	 * How long a session can last from each of these starts: until the studio closes or the next booking begins, buffers kept.
+	 * How long a session can last from each of these starts: until the studio closes, the next booking begins (buffers kept) or the policy's longest session is reached.
 	 *
 	 * @param string   $local_date   Studio-local date 'Y-m-d'.
 	 * @param string[] $starts       Starts of startTimes() for the same day, length, buffer and locks.
@@ -80,7 +80,7 @@ final class Availability {
 		foreach ( $starts as $start ) {
 			$length = $shortest_min;
 			$end    = ( new DateTimeImmutable( "{$local_date} {$start}", $this->policy->hours->timezone ) )->add( new DateInterval( "PT{$shortest_min}M" ) );
-			for ( $later = $end->add( $step ); $later <= $close; $later = $later->add( $step ) ) {
+			for ( $later = $end->add( $step ); $later <= $close && $length + $minutes <= $this->policy->max_session_minutes; $later = $later->add( $step ) ) {
 				// Only what the longer session adds: the rest is known to be free.
 				$added = SlotUnits::cover( new TimeRange( $end->add( $buffer ), $later->add( $buffer ) ), $minutes );
 				if ( array() !== array_intersect_key( array_flip( $added ), $locked ) ) {

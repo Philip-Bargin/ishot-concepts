@@ -66,6 +66,18 @@ final class AvailabilityTest extends TestCase {
 		$this->assertSame( array(), $this->availability->longest( '2026-12-08', array(), 60, 0, array() ) );
 	}
 
+	public function test_a_session_is_never_offered_longer_than_the_limit(): void {
+		$hours   = new OpeningHours( array( 1 => array( '09:00', '18:00' ) ), new DateTimeZone( 'Africa/Monrovia' ) );
+		$limited = new Availability( new BookingPolicy( 48, 180, 30, $hours, 240 ) );
+
+		// Four hours at most; less where the studio closes first.
+		$this->assertSame( array( '09:00' => 240, '14:00' => 240, '15:00' => 180 ), $limited->longest( '2026-12-07', array( '09:00', '14:00', '15:00' ), 60, 0, array() ) );
+		// 45 minutes and whole steps of 30 stop at 3 h 45 min: the next step would pass the limit.
+		$this->assertSame( array( '09:00' => 225 ), $limited->longest( '2026-12-07', array( '09:00' ), 45, 0, array() ) );
+		// A service that is itself longer keeps its own length, and no more.
+		$this->assertSame( array( '09:00' => 480 ), $limited->longest( '2026-12-07', array( '09:00' ), 480, 0, array() ) );
+	}
+
 	public function test_closed_day_has_no_starts(): void {
 		$this->assertSame( array(), $this->availability->startTimes( '2026-12-08', 60, 0, 0, array(), self::now() ) );
 	}
