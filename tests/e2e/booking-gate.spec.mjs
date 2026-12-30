@@ -99,6 +99,10 @@ test('one real booking by keyboard alone, from the service to the cancellation',
   await kept('service');
 
   await chooseTime(page, page.locator('main .ish-book'));
+  const finish = page.locator('main .ish-book .fo-slot[data-minutes]').first();
+  await tabTo(page, finish);
+  await page.keyboard.press('Space');
+  await expect(finish).toHaveAttribute('aria-pressed', 'true');
   await use(page, 'Continue');
   await expect(heading).toHaveText('03 · Your details');
   await expect(heading).toBeFocused();

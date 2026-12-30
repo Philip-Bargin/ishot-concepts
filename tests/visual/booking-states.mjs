@@ -7,6 +7,8 @@ const ZONE = 'Times are studio time and say so: a visitor may be in another time
 const OPEN_TIMES = 'Only free times are shown. The site does not tell visitors which times other people have booked.';
 const ACCOUNT = 'The optional "Create an account" box with its help line: the client account of the owner\'s brief (section 7, decision Q-2). The prototype has none.';
 
+const LENGTH = 'Owner decision of 2026-12-30: the client chooses the finish time as well as the start. The prototype\'s sessions have a fixed length.';
+
 const notice = { 'alert: count': NOTICE, 'title-block.height': TITLE };
 const aside = { 'term: count': `${PRICE} One more line, "Price".`, 'summary.height': `${PRICE} One more line, "Price", and a longer deposit line.` };
 const manage = { ...notice, 'term.height': `${ZONE} "Time" is as tall as its two lines.`, 'summary.height': `${ZONE} One more line under the time.` };
@@ -15,9 +17,9 @@ const cancelled = { ...manage, 'h2: count': CANCELLED, 'timeline: count': CANCEL
 
 export const EXPECTED = {
   'book-service': { ...notice, ...aside, 'option.height': `${PRICE} The sentence makes the line under a service longer.` },
-  'book-date': { ...notice, ...aside, 'slot: count': OPEN_TIMES, 'slots.height': OPEN_TIMES, 'help: count': ZONE },
-  'book-details': { ...notice, ...aside, 'field: count': ACCOUNT, 'help: count': ACCOUNT },
-  'book-details-errors': { ...notice, ...aside, 'field: count': ACCOUNT, 'help: count': ACCOUNT },
+  'book-date': { ...notice, ...aside, 'slot: count': OPEN_TIMES, 'help: count': ZONE, 'label: count': LENGTH, 'slots: count': `${LENGTH} A second list, of finish times.`, 'small.width': `${LENGTH} The bar at the bottom shows both times.` },
+  'book-details': { ...notice, ...aside, 'small.width': `${LENGTH} The bar at the bottom shows both times.`, 'field: count': ACCOUNT, 'help: count': ACCOUNT },
+  'book-details-errors': { ...notice, ...aside, 'small.width': `${LENGTH} The bar at the bottom shows both times.`, 'field: count': ACCOUNT, 'help: count': ACCOUNT },
   'book-confirm': { ...notice, 'term: count': `${PRICE} Lines for both.`, 'summary.height': `${PRICE} ${ZONE}` },
   'book-conflict': { ...notice, 'term: count': `${PRICE} Lines for both.`, 'summary.height': `${PRICE} ${ZONE}` },
   'book-done': {

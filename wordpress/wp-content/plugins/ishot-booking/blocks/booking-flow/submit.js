@@ -39,9 +39,9 @@ export const PROBLEMS = [ 'conflict', 'conflictNone', 'conflictOwn', 'conflictOw
 /** Refusals that another time does not change. */
 const CLOSED = [ 'ishot_too_many_open', 'ishot_too_many_today' ];
 
-function bodyOf( { service, date, time, details }, website ) {
+function bodyOf( { service, date, time, minutes, details }, website ) {
 	const { name, email, phone, location, notes, consent, account } = details;
-	return { service, start: `${ date }T${ time }`, name, email, phone, location, notes, consent, create_account: account, website };
+	return { service, start: `${ date }T${ time }`, duration_min: minutes, name, email, phone, location, notes, consent, create_account: account, website };
 }
 
 function done( { reference, status, start, end, hold_expires_at, account, token, replayed }, { sent, own } ) {

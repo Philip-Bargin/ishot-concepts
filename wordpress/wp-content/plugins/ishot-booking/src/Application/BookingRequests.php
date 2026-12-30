@@ -144,6 +144,24 @@ final class BookingRequests {
 	}
 
 	/**
+	 * The free starts of a studio date and how long a session can last from each, from one read of the locks.
+	 *
+	 * @return array{times: string[], min: int, step: int, longest: array<string, int>} Lengths in minutes: from `min`, in steps of `step`, to `longest`.
+	 */
+	public function sessions( Service $service, string $local_date, DateTimeImmutable $now ): array {
+		$this->tidyLapsedHolds( $now );
+		$day    = new DateTimeImmutable( "{$local_date} 00:00", $this->timezone() );
+		$locked = $this->lockedAround( $day, $day, $now, null );
+		$times  = $this->freeStarts( $service, $local_date, $locked, $now, null );
+		return array(
+			'times'   => $times,
+			'min'     => $service->duration_min,
+			'step'    => $this->policy->granularity_minutes,
+			'longest' => $this->availability->longest( $local_date, $times, $service->duration_min, $service->buffer_after_min, $locked ),
+		);
+	}
+
+	/**
 	 * @param string[]                  $locked_units
 	 * @param array<string, mixed>|null $moving
 	 * @return string[]

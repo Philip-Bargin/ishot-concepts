@@ -10,17 +10,17 @@
  * The slot picker and the error lines change their own elements: see blocks/shared/.
  */
 import { store, getContext, getElement } from '@wordpress/interactivity';
-import { dateLong, dateShort, newKey, range, request, settings, time as clock } from '../shared/settings.js';
+import { dateLong, dateShort, duration, newKey, range, request, settings, time as clock } from '../shared/settings.js';
 import { formErrors } from '../shared/errors.js';
 import { announce, moveFocus } from '../shared/focus.js';
 import { attachSlotPicker } from '../shared/slot-picker.js';
 import {
 	CONFIRM, DATE, DETAILS, SERVICE,
-	blockedReason, canContinue, chooseService, chooseSlot, chosenService, detailErrors, nextStep, previousStep, timeRange,
+	blockedReason, canContinue, chooseService, chooseSlot, chosenService, detailErrors, hasSlot, nextStep, previousStep, timeRange,
 } from './state.js';
 import { submitBooking } from './submit.js';
 
-const NO_PROBLEM = { kind: '', title: '', text: '', alternatives: [], retry: false };
+const NO_PROBLEM = { kind: '', title: '', text: '', alternatives: [], retry: false, minutes: 0 };
 
 let root;
 let picker;
@@ -36,6 +36,9 @@ let waitTimer;
 let arrivedAt;
 /** What takes the focus there; null for the heading. */
 let onArrival = null;
+/** When the step last changed, and for how long a second press may still follow the first. */
+let steppedAt = -Infinity;
+const DOUBLE_PRESS = 600;
 
 /**
  * @param {Object}    flow    A new object: the page is looked at again even when the step is the same.
@@ -73,6 +76,7 @@ function show( { kind, step, timeGone, title, fields = [], alternatives = [], wa
 		goTo( { ...state.flow }, () => moveFocus( root.querySelector( '#done-title' ) ) );
 		return;
 	}
+	const { minutes } = state.flow;
 	if ( timeGone ) {
 		// The picker holds the date and time as well: only through it do both change. The date stays.
 		picker.refresh();
@@ -85,7 +89,7 @@ function show( { kind, step, timeGone, title, fields = [], alternatives = [], wa
 		return;
 	}
 	const [ heading, text ] = state.texts.problems[ kind ];
-	state.problem = { kind, title: title || heading, text, alternatives, retry };
+	state.problem = { kind, title: title || heading, text, alternatives, retry, minutes };
 	goTo( { ...state.flow, step }, () => moveFocus( root.querySelector( '#b-problem' ) ) );
 }
 
@@ -174,7 +178,7 @@ const { state } = store( 'ishot/booking-flow', {
 			return timeRange( state.flow ) || state.texts.notChosen;
 		},
 		get duration() {
-			return chosenService( state.flow )?.duration ?? '–';
+			return duration( state.flow.minutes ) || '–';
 		},
 		get price() {
 			return chosenService( state.flow )?.price ?? state.texts.notChosen;
@@ -183,14 +187,13 @@ const { state } = store( 'ishot/booking-flow', {
 			return chosenService( state.flow )?.deposit ?? state.texts.deposit;
 		},
 		get hasTime() {
-			return Boolean( state.flow.time );
+			return hasSlot( state.flow );
 		},
 		get barService() {
 			return chosenService( state.flow )?.short ?? state.texts.noService;
 		},
 		get barDate() {
-			const { date, time } = state.flow;
-			return [ dateShort( date ) || state.texts.pickDate, time ].filter( Boolean ).join( ' · ' );
+			return [ dateShort( state.flow.date ) || state.texts.pickDate, timeRange( state.flow ) ].filter( Boolean ).join( ' · ' );
 		},
 		get title() {
 			return chosenService( state.flow )?.title ?? '';
@@ -305,9 +308,9 @@ const { state } = store( 'ishot/booking-flow', {
 			state.sending = false;
 			show( after.result );
 		},
-		/** One of the free times named with a clash. */
+		/** One of the free times named with a clash: they are for the length that was asked for. */
 		takeAlternative() {
-			picker.setStart( getContext().start );
+			picker.setStart( getContext().start, state.problem.minutes );
 			goTo( { ...state.flow }, () => moveFocus( root.querySelector( '.ish-step-title' ) ) );
 		},
 		pickDate() {
@@ -344,9 +347,9 @@ const { state } = store( 'ishot/booking-flow', {
 			picker = attachSlotPicker( root.querySelector( '#slots' ), {
 				serviceId: state.flow.service,
 				// The only place where the flow's date and time follow the picker's: see show().
-				onChange( date, time, lost ) {
+				onChange( date, time, lost, minutes ) {
 					state.lostOwn = Boolean( lost ) && unconfirmed.has( `${ state.flow.date }T${ state.flow.time }` );
-					state.flow = chooseSlot( state.flow, date, time );
+					state.flow = chooseSlot( state.flow, date, time, minutes );
 					state.lost = lost;
 					if ( time ) {
 						state.problem = NO_PROBLEM;
@@ -355,6 +358,12 @@ const { state } = store( 'ishot/booking-flow', {
 				},
 			} );
 			root.querySelector( '.ish-form' ).addEventListener( 'focusin', ( { target } ) => requestAnimationFrame( () => clear( target ) ) );
+			// The second press of a double one lands on what the new step has put there: a link would leave the form.
+			document.addEventListener( 'click', ( event ) => {
+				if ( event.detail > 1 && performance.now() - steppedAt < DOUBLE_PRESS && event.target.closest( 'a' ) ) {
+					event.preventDefault();
+				}
+			}, true );
 			arrivedAt = state.flow.step;
 			state.ready = true;
 			if ( DATE === arrivedAt ) {
@@ -370,6 +379,7 @@ const { state } = store( 'ishot/booking-flow', {
 			const before = arrivedAt;
 			const arrival = onArrival;
 			arrivedAt = step;
+			steppedAt = performance.now();
 			onArrival = null;
 			arrival?.();
 			// Also when the arrival had nothing to give it to: what had the focus may be hidden now.

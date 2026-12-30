@@ -36,6 +36,9 @@ const TOKEN = 'ab'.repeat(32);
 const SAVED = { reference: '#12', status: 'requested', start: '2026-12-14T09:00:00+00:00', end: '2026-12-14T10:30:00+00:00', hold_expires_at: '2026-12-12T09:00:00+00:00' };
 const CREATED = json({ ...SAVED, token: TOKEN }, 201);
 
+/** GET /availability with sessions of an hour only: then the finish needs no choice. */
+const dayAnswer = (times, date = '2026-12-14') => ({ date, times, min: 60, step: 30, longest: Object.fromEntries(times.map((t) => [t, 60])) });
+
 const heading = (page) => page.locator('main h2.ish-step-title');
 const next = (page) => page.getByRole('button', { name: 'Continue' }).and(page.locator(':visible'));
 const send = (page) => page.getByRole('button', { name: 'Send request' });
@@ -57,7 +60,7 @@ async function toConfirm(page, { replies, email = EMAIL, service = 'E2E submit p
       const params = new URL(route.request().url()).searchParams;
       return route.fulfill(json(params.get('month')
         ? { month: params.get('month'), today: '2026-12-10', first_month: '2026-12', last_month: '2026-12', open: ['2026-12-14', '2026-12-15'] }
-        : { date: params.get('date'), times: ['09:00', '11:00'] }));
+        : dayAnswer(['09:00', '11:00'], params.get('date'))));
     });
     await page.route('**/ishot/v1/bookings', async (route) => {
       posts.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
@@ -71,6 +74,7 @@ async function toConfirm(page, { replies, email = EMAIL, service = 'E2E submit p
   await expect(heading(page)).toBeFocused();
   await pick(page.locator('.ish-cal__day:enabled')).click();
   await page.locator('.fo-slot').first().click();
+  if (!replies) await page.locator('.fo-slot[data-minutes]').first().click(); // The real API offers several finish times.
   await next(page).click();
   await expect(heading(page)).toHaveText('03 · Your details');
   await expect(heading(page)).toBeFocused();
@@ -221,7 +225,7 @@ test('after a lost answer another time is not sent without a warning', async ({ 
   await expect(problem(page)).toBeFocused();
   await expect(warning, 'the alert says it').toBeHidden();
   // Their own request holds the time now.
-  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json({ date: '2026-12-14', times: ['11:00'] })));
+  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json(dayAnswer(['11:00']))));
   await page.evaluate(() => (Date.now = ((now) => () => now() + 61_000)(Date.now)));
   for (const step of ['03 · Your details', '02 · Date & time']) {
     await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -246,7 +250,7 @@ test('after a lost answer another time is not sent without a warning', async ({ 
 test('two lost answers: both are named, and another lost time is not blamed on them', async ({ page }) => {
   await toConfirm(page, { replies: [(route) => route.abort()] });
   let times = ['09:00', '11:00', '13:00'];
-  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json({ date: '2026-12-14', times })));
+  await page.route('**/ishot/v1/availability?**', (route) => route.fulfill(json(dayAnswer(times))));
   const backToDates = async () => {
     for (const step of ['03 · Your details', '02 · Date & time']) {
       await page.getByRole('button', { name: 'Back', exact: true }).click();

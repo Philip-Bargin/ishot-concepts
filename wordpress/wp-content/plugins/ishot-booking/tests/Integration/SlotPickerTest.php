@@ -41,7 +41,9 @@ final class SlotPickerTest extends WP_UnitTestCase {
 		$this->assertStringContainsString(
 			'<div class="ish-stack" hidden><p class="fo-label" id="resched-label"></p>'
 			. '<p class="fo-help" id="resched-zone">Studio time (Africa/Monrovia)</p>'
-			. '<div class="fo-slots" role="group" aria-labelledby="resched-label" aria-describedby="resched-zone"></div></div>',
+			. '<div class="fo-slots" role="group" aria-labelledby="resched-label" aria-describedby="resched-zone"></div>'
+			. '<div class="ish-stack" hidden><p class="fo-label" id="resched-until"></p>'
+			. '<div class="fo-slots" role="group" aria-labelledby="resched-until" aria-describedby="resched-zone"></div></div></div>',
 			$html
 		);
 	}
@@ -57,7 +59,7 @@ final class SlotPickerTest extends WP_UnitTestCase {
 
 	public function test_ids_follow_the_prefix_and_are_escaped(): void {
 		preg_match_all( '/\bid="([^"]*)"/', SlotPicker::markup( 'a"b' ), $m );
-		$this->assertSame( array( 'a&quot;b', 'a&quot;b-keys', 'a&quot;b-label', 'a&quot;b-zone' ), $m[1] );
+		$this->assertSame( array( 'a&quot;b', 'a&quot;b-keys', 'a&quot;b-label', 'a&quot;b-zone', 'a&quot;b-until' ), $m[1] );
 	}
 
 	public function test_it_starts_in_the_studios_month_not_utc(): void {

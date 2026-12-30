@@ -268,10 +268,10 @@ body { margin: 0; }
 }
 
 /* Its bar lies over the bottom of small screens (app.css .ish-bookbar): whatever takes the focus is scrolled clear of it,
-   as app.css does for the header at the top. The room is for six lines: a long title at 320px.
+   as app.css does for the header at the top. The room is for seven lines: a long title and the times at 320px.
    On very low screens, such as at 400% zoom, header and bar would leave no room for the page: there it scrolls along. */
 @media (max-width: 1023px) and (min-height: 481px) {
-	html:has(.ish-bookbar:not([hidden])) { scroll-padding-bottom: var(--space-20); }
+	html:has(.ish-bookbar:not([hidden])) { scroll-padding-bottom: calc(var(--space-20) + var(--space-3)); }
 }
 @media (max-height: 480px) {
 	.ish-bookbar { position: static; }

@@ -120,8 +120,8 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 		}
 		$this->assertSame(
 			array(
-				'Portrait & birthday' => '1 hr · From USD 150.00 · You, beautifully lit.',
-				'Wedding'             => '2 hrs 30 min · Price to be confirmed by the studio',
+				'Portrait & birthday' => 'At least 1 hr · From USD 150.00 · You, beautifully lit.',
+				'Wedding'             => 'At least 2 hrs 30 min · Price to be confirmed by the studio',
 			),
 			$options
 		);
@@ -207,9 +207,9 @@ final class BookingFlowBlockTest extends WP_UnitTestCase {
 		$this->assertSame( 'true', $x->query( self::OPTION . '[span="Wedding"]' )->item( 0 )->getAttribute( 'aria-pressed' ) );
 		$this->assertSame( 'step', $x->query( '//ol/li[2]' )->item( 0 )->getAttribute( 'aria-current' ) );
 		$this->assertSame( 'is-done', $x->query( '//ol/li[1]' )->item( 0 )->getAttribute( 'class' ) );
-		$this->assertSame( array( 'Wedding', '8 hrs' ), array( self::rows( $x, self::ASIDE )['Service'], self::rows( $x, self::ASIDE )['Duration'] ) );
+		$this->assertSame( array( 'Wedding', '–' ), array( self::rows( $x, self::ASIDE )['Service'], self::rows( $x, self::ASIDE )['Duration'] ) );
 		$this->assertFalse( self::shown( $x, '//div[contains(@class,"fo-alert")][contains(., "booked online")]' ) );
-		$this->assertSame( 'Choose a date and a start time to continue.', self::text( $x, '//p[@id="step-hint"]' ) );
+		$this->assertSame( 'Choose a date, a start time and a finish time to continue.', self::text( $x, '//p[@id="step-hint"]' ) );
 	}
 
 	/** R-2-16. */

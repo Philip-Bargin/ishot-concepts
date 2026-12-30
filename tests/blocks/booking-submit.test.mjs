@@ -9,10 +9,11 @@ const TOKEN = 'ab'.repeat(32);
 const SAVED = { reference: '#12', status: 'requested', start: '2026-12-14T09:00:00+00:00', end: '2026-12-14T10:30:00+00:00', hold_expires_at: '2026-12-12T09:00:00+00:00' };
 const flow = (changes = {}, details = {}) => ({
   step: CONFIRM,
-  services: [{ id: 4, title: 'Portrait', short: 'Portrait', minutes: 90 }],
+  services: [{ id: 4, title: 'Portrait', short: 'Portrait' }],
   service: 4,
   date: '2026-12-14',
   time: '09:00',
+  minutes: 90,
   details: { name: 'Ada', email: 'ada@example.com', phone: '', location: '', notes: '', consent: true, account: false, ...details },
   ...changes,
 });
@@ -47,7 +48,7 @@ test('it sends the request once, as the API wants it', async () => {
     method: 'POST',
     nonce: 'n1',
     headers: { 'Idempotency-Key': 'key-1' },
-    body: { service: 4, start: '2026-12-14T09:00', name: 'Ada', email: 'ada@example.com', phone: '0880', location: 'Sinkor', notes: 'Red dress', consent: true, create_account: true, website: 'x' },
+    body: { service: 4, start: '2026-12-14T09:00', duration_min: 90, name: 'Ada', email: 'ada@example.com', phone: '0880', location: 'Sinkor', notes: 'Red dress', consent: true, create_account: true, website: 'x' },
   }]);
 });
 
@@ -152,10 +153,10 @@ test('same_key_on_retry: whatever the answer was, while nothing changes', async 
   assert.deepEqual(new Set(keys), new Set(['key-1']));
 });
 
-test('new_key_after_a_change: of the service, the time or any detail', async () => {
+test('new_key_after_a_change: of the service, the time, the length or any detail', async () => {
   const changes = [
-    flow({ time: '10:00' }), flow({ date: '2026-12-15' }),
-    flow({ service: 5, services: [{ id: 5, title: 'Wedding', short: 'Wedding', minutes: 90 }] }),
+    flow({ time: '10:00' }), flow({ minutes: 120 }), flow({ date: '2026-12-15' }),
+    flow({ service: 5, services: [{ id: 5, title: 'Wedding', short: 'Wedding' }] }),
     ...[{ name: 'Bea' }, { email: 'bea@example.com' }, { phone: '1' }, { location: 'x' }, { notes: 'x' }, { account: true }].map((d) => flow({}, d)),
   ];
   for (const changed of changes) {

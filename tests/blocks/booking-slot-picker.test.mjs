@@ -488,3 +488,60 @@ test('ask: free times come from another place than the service; restart() begins
   await tick();
   assert.deepEqual(picker.state.times, ['10:00']);
 });
+
+/** A picker on 14 December with these lengths: from an hour, in half hours, to `longest`. */
+async function withLengths(longest) {
+  const picker = await opened();
+  picker.chooseDate('2026-12-14');
+  await asked.shift().answer({ date: '2026-12-14', times: Object.keys(longest), min: 60, step: 30, longest });
+  return picker;
+}
+
+test('the client chooses the finish: from the shortest session to the longest that fits', async () => {
+  const picker = await withLengths({ '09:00': 180, '10:00': 120 });
+  picker.chooseMinutes(60);
+  assert.equal(picker.state.minutes, 0, 'not before a start');
+  picker.chooseTime('09:00');
+  assert.equal(picker.state.minutes, 0, 'nothing is chosen for them');
+  for (const wrong of [30, 75, 210]) {
+    picker.chooseMinutes(wrong);
+    assert.equal(picker.state.minutes, 0, String(wrong));
+  }
+  picker.chooseMinutes(150);
+  assert.deepEqual([picker.state.time, picker.state.minutes], ['09:00', 150]);
+  picker.chooseTime('09:00');
+  assert.equal(picker.state.minutes, 150, 'the same start again changes nothing');
+  picker.chooseTime('10:00');
+  assert.equal(picker.state.minutes, 0, 'another start, another finish');
+});
+
+test('the only finish there is needs no choice', async () => {
+  const picker = await withLengths({ '09:00': 60 });
+  picker.chooseTime('09:00');
+  assert.equal(picker.state.minutes, 60);
+});
+
+test('another day or service clears the finish', async () => {
+  for (const change of [(p) => p.chooseDate('2026-12-15'), (p) => p.setService(6), (p) => p.refresh()]) {
+    const picker = await withLengths({ '09:00': 180 });
+    picker.chooseTime('09:00');
+    picker.chooseMinutes(120);
+    change(picker);
+    assert.deepEqual([picker.state.time, picker.state.minutes], ['', 0]);
+    asked = [];
+  }
+});
+
+test('a start that is free but no longer for as long is lost; a named free time keeps its length', async () => {
+  for (const [until, expected] of [[120, ['11:00', 120, '']], [90, ['', 0, 'time']]]) {
+    const picker = await opened();
+    picker.setStart('2026-12-14T11:00:00+00:00', 120);
+    assert.deepEqual([picker.state.time, picker.state.minutes], ['11:00', 120]);
+    picker.open();
+    await asked.shift().answer(DECEMBER);
+    await asked.shift().answer({ date: '2026-12-14', times: ['11:00'], min: 60, step: 30, longest: { '11:00': until } });
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual([picker.state.time, picker.state.minutes, picker.state.lost], expected);
+    asked = [];
+  }
+});

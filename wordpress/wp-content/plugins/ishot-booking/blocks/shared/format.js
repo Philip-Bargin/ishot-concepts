@@ -106,6 +106,18 @@ export function range( start, end ) {
 }
 
 /**
+ * @param {string} start   'HH:MM'.
+ * @param {number} minutes
+ * @return {string} 'HH:MM', that much later.
+ */
+export function later( start, minutes ) {
+	const [ hours, rest ] = start.split( ':' ).map( Number );
+	const end = hours * 60 + rest + minutes;
+	const pad = ( number ) => String( number ).padStart( 2, '0' );
+	return `${ pad( Math.floor( end / 60 ) % 24 ) }:${ pad( end % 60 ) }`;
+}
+
+/**
  * @param {number|null} min Minutes.
  * @return {string} '45 min', '1 hr', '2 hrs 30 min'.
  */

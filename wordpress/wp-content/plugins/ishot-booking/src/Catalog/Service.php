@@ -7,13 +7,26 @@ final class Service {
 	public function __construct(
 		public readonly int $id,
 		public readonly string $title,
-		public readonly int $duration_min,
+		public readonly int $duration_min, // The shortest session: the client chooses the length.
 		public readonly int $buffer_before_min,
 		public readonly int $buffer_after_min,
 		public readonly float $price_from,
 		public readonly float $deposit_amount,
 		public readonly bool $bookable
 	) {}
+
+	/**
+	 * The same service for a session of the length the client chose. The studio's own length is the shortest there is, and
+	 * a longer one adds whole steps of the calendar.
+	 *
+	 * @return self|null Null for a length that is not offered. Whether it fits the day is the policy's concern.
+	 */
+	public function lasting( int $minutes, int $step ): ?self {
+		if ( $minutes < $this->duration_min || 0 !== ( $minutes - $this->duration_min ) % $step ) {
+			return null;
+		}
+		return new self( $this->id, $this->title, $minutes, $this->buffer_before_min, $this->buffer_after_min, $this->price_from, $this->deposit_amount, $this->bookable );
+	}
 
 	/**
 	 * An amount of money as clients see it: empty or zero means the studio has not entered one,

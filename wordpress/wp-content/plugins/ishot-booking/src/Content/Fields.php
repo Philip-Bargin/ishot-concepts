@@ -57,7 +57,7 @@ final class Fields {
 					),
 					'help'    => __( 'One item per line.', 'ishot-booking' ),
 				),
-				'duration_min'      => self::integer( __( 'Session length (minutes)', 'ishot-booking' ), 60, 1, 1440 ),
+				'duration_min'      => self::integer( __( 'Shortest session (minutes)', 'ishot-booking' ), 60, 1, 1440, __( 'Clients choose their own start and finish times. This is the least they can book.', 'ishot-booking' ) ),
 				'buffer_before_min' => self::integer( __( 'Buffer before (minutes)', 'ishot-booking' ), 0, 0, 480, __( 'Preparation or travel time kept free before the session.', 'ishot-booking' ) ),
 				'buffer_after_min'  => self::integer( __( 'Buffer after (minutes)', 'ishot-booking' ), 0, 0, 480 ),
 				'price_from'        => self::money( __( 'From price', 'ishot-booking' ) ),

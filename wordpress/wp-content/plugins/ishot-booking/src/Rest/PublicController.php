@@ -103,6 +103,12 @@ final class PublicController {
 						'pattern'     => Format::DATETIME_PATTERN,
 						'required'    => true,
 					),
+					'duration_min'   => array(
+						'description' => 'The length the client chose, in minutes. Without it, the shortest session.',
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'maximum'     => 1440,
+					),
 					'name'           => array(
 						'type'              => 'string',
 						'minLength'         => 1,
@@ -213,12 +219,9 @@ final class PublicController {
 			return new WP_Error( 'rest_invalid_param', __( 'Invalid date.', 'ishot-booking' ), array( 'status' => 400 ) );
 		}
 
-		$response = new WP_REST_Response(
-			array(
-				'date'  => $date,
-				'times' => BookingRequests::fromSettings()->startTimes( $service, $date, self::now() ),
-			)
-		);
+		$sessions            = BookingRequests::fromSettings()->sessions( $service, $date, self::now() );
+		$sessions['longest'] = (object) $sessions['longest']; // Also an object in JSON when there is none.
+		$response            = new WP_REST_Response( array( 'date' => $date ) + $sessions );
 		$response->header( 'Cache-Control', 'no-store' );
 		return $response;
 	}
@@ -257,6 +260,12 @@ final class PublicController {
 		$service = ServiceCatalog::bookable( (int) $request['service'] );
 		if ( null === $service ) {
 			return self::unknownService();
+		}
+		if ( null !== $request['duration_min'] ) {
+			$service = $service->lasting( (int) $request['duration_min'], Settings::int( 'granularity_minutes' ) );
+			if ( null === $service ) {
+				return new WP_Error( 'ishot_invalid_length', __( 'That session length cannot be booked. Please choose your times again.', 'ishot-booking' ), array( 'status' => 422 ) );
+			}
 		}
 
 		try {

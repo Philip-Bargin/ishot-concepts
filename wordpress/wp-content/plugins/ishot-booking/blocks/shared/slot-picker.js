@@ -5,12 +5,15 @@
  *   slotPicker()        what is shown and asked, without a page
  *   attachSlotPicker()  the same, drawn into the markup of Frontend\SlotPicker::markup()
  *
- * Open days, free times and the first and last month are the API's answers: no booking rule here. They are advisory;
+ * Where the client chooses the length (the booking flow), a finish time follows the start time. A booking that moves
+ * keeps its length: that API's answer has no lengths, and no finish times are shown.
+ *
+ * Open days, free times, lengths and the first and last month are the API's answers: no booking rule here. They are advisory;
  * the server checks again when the booking is sent. All dates are the studio's, as text, never the visitor's.
  *
  * The page is changed directly on the elements: no directive reads this state, so nothing re-renders over it.
  */
-import { dateLong, dateShort, monthName, request, time as clock } from './settings.js';
+import { dateLong, dateShort, duration, later, monthName, request, time as clock } from './settings.js';
 import { monthCells, moveDay } from './calendar.js';
 import { announce, moveFocus } from './focus.js';
 
@@ -52,6 +55,17 @@ function target( from, key, open ) {
 }
 
 /**
+ * The lengths that can be chosen for the chosen start.
+ *
+ * @param {SlotState} state
+ * @return {number[]} Minutes.
+ */
+function lengthsOf( { time, lengths } ) {
+	const longest = lengths?.longest[ time ] ?? 0;
+	return longest ? Array.from( { length: Math.floor( ( longest - lengths.min ) / lengths.step ) + 1 }, ( all, i ) => lengths.min + i * lengths.step ) : [];
+}
+
+/**
  * @typedef {Object} SlotState
  * @property {string}   month  'YYYY-MM', the month shown.
  * @property {string}   first  The first and last month there is; '' until the first answer.
@@ -62,6 +76,9 @@ function target( from, key, open ) {
  * @property {string}   date   The chosen day; '' for none. Kept when its times fail to load, cleared when it has closed.
  * @property {string[]} times  Its free times, 'HH:MM'.
  * @property {string}   time   The chosen time; '' for none.
+ * @property {?{min: number, step: number, longest: Object<string, number>}} lengths How long a session can be, in
+ *                             minutes, by start time; null when the length is not the client's choice.
+ * @property {number}   minutes The chosen length; 0 for none.
  * @property {''|'date'|'time'} lost What the last change took away because it is no longer free: the date (with its
  *                             time) or the time alone. '' when the person changed the choice.
  * @property {'idle'|'loading'|'ready'|'empty'|'error'} status Of the times. `idle`: no day chosen, or not asked yet.
@@ -87,7 +104,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 	const read = ask ?? ( ( path, query, options ) => request( `${ path }?service=${ serviceId }&${ query }`, options ) );
 	const state = {
 		month, first: '', last: '', open: [], cursor: '', monthStatus: 'idle', monthMessage: '', monthSlow: false, monthRetry: false,
-		date: '', times: [], time: '', lost: '', status: 'idle', message: '', slow: false, retry: false,
+		date: '', times: [], time: '', lengths: null, minutes: 0, lost: '', status: 'idle', message: '', slow: false, retry: false,
 	};
 	/** 'YYYY-MM' => { at, answer (a promise), data (once it is there) } of the current service. */
 	const months = new Map();
@@ -181,7 +198,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 		const chosen = monthOf( state.date );
 		const closed = state.date && ( chosen < first || chosen > last || ( chosen === state.month && ! open.includes( state.date ) ) );
 		set( {
-			...( closed ? { ...noTimes(), date: '', time: '', lost: 'date' } : {} ),
+			...( closed ? { ...noTimes(), date: '', time: '', minutes: 0, lost: 'date' } : {} ),
 			first,
 			last,
 			open,
@@ -225,11 +242,17 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			return;
 		}
 		const times = data.times.filter( ( free ) => state.date !== own.date || free !== own.time );
+		const lengths = data.longest ? { min: data.min, step: data.step, longest: data.longest } : null;
+		const { time, minutes } = state;
+		// A start that is still free may have less time after it than before.
+		const kept = times.includes( time ) && ( ! minutes || lengthsOf( { time, lengths } ).includes( minutes ) );
 		set( {
 			status: times.length ? 'ready' : 'empty',
 			times,
-			time: times.includes( state.time ) ? state.time : '',
-			lost: state.time && ! times.includes( state.time ) ? 'time' : '',
+			lengths,
+			time: kept ? time : '',
+			minutes: kept ? minutes : 0,
+			lost: time && ! kept ? 'time' : '',
 			message: '',
 			slow: false,
 			retry: false,
@@ -239,7 +262,7 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 	/** Forgets every answer. Nothing is asked before open(). */
 	function reset() {
 		months.clear();
-		set( { ...noDays(), ...noTimes(), time: '' } );
+		set( { ...noDays(), ...noTimes(), time: '', minutes: 0 } );
 	}
 
 	return {
@@ -280,16 +303,16 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			Object.assign( own, ownStart( iso ) );
 			opening = true;
 			months.clear();
-			set( { ...noDays(), ...noTimes(), month, cursor: '', date: '', time: '' } );
+			set( { ...noDays(), ...noTimes(), month, cursor: '', date: '', time: '', minutes: 0 } );
 		},
 
-		/** Takes one of the API's `alternatives` as the choice. Then open(), when the picker is in view. */
-		setStart( iso ) {
+		/** Takes one of the API's `alternatives`, with the length it is for, as the choice. Then open(), when the picker is in view. */
+		setStart( iso, minutes = 0 ) {
 			const date = iso.slice( 0, 10 );
 			const month = monthOf( date );
 			// The server has just named this time: days kept from before may not have it yet.
 			months.delete( month );
-			set( { ...noDays(), ...noTimes(), month, cursor: date, date, time: clock( iso ) } );
+			set( { ...noDays(), ...noTimes(), month, cursor: date, date, time: clock( iso ), minutes } );
 		},
 
 		/** @param {number} step 1 or -1. */
@@ -305,13 +328,21 @@ export function slotPicker( { serviceId = 0, exclude = '', month, onChange = () 
 			if ( ! state.open.includes( date ) || ( date === state.date && [ 'loading', 'ready' ].includes( state.status ) ) ) {
 				return;
 			}
-			Object.assign( state, { date, cursor: date, time: '' } );
+			Object.assign( state, { date, cursor: date, time: '', minutes: 0 } );
 			loadTimes();
 		},
 
 		chooseTime( time ) {
-			if ( state.times.includes( time ) ) {
-				set( { time } );
+			if ( state.times.includes( time ) && time !== state.time ) {
+				const [ only, more ] = lengthsOf( { ...state, time } );
+				set( { time, minutes: more ? 0 : only ?? 0 } );
+			}
+		},
+
+		/** The finish time, as the length of the session. */
+		chooseMinutes( minutes ) {
+			if ( lengthsOf( state ).includes( minutes ) ) {
+				set( { minutes } );
 			}
 		},
 
@@ -367,8 +398,8 @@ function button( css, attributes, ...content ) {
  * @param {number} [options.serviceId]
  * @param {string} [options.exclude]   See slotPicker().
  * @param {Function} [options.ask]     See slotPicker().
- * @param {function(string, string, string): void} [options.onChange] With the chosen date and time whenever one changes; '' for
- *                                     none. The third is SlotState.lost: tell the person what the picker cleared itself.
+ * @param {function(string, string, string, number): void} [options.onChange] With the chosen date and time whenever one
+ *                                     changes; '' for none. The last is SlotState.minutes. The third is SlotState.lost: tell the person what the picker cleared itself.
  *                                     It runs from native listeners and after requests, outside the Interactivity API's
  *                                     scope: wrap it in withScope() if it uses getContext() or getElement().
  * @return {ReturnType<typeof slotPicker>} The picker.
@@ -379,12 +410,14 @@ export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = ()
 	const [ previous, title, next ] = calendar.firstElementChild.children;
 	const grid = calendar.children[ 1 ];
 	const weekdays = [ ...grid.children ];
-	const [ label, , slots ] = times.children;
+	const [ label, , slots, finish ] = times.children;
+	const [ finishLabel, finishes ] = finish.children;
 
 	/** The state as last drawn, and which month and times the buttons are of. */
 	let drawn = {};
 	let days = '';
 	let offered = '';
+	let offeredUntil = '';
 	const heard = {};
 
 	const picker = slotPicker( { serviceId, exclude, ask, month: root.dataset.month, onChange: draw } );
@@ -493,6 +526,7 @@ export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = ()
 			}
 		}
 		times.hidden = ! ready;
+		drawFinishes( state, ready );
 
 		const failed = 'error' === status;
 		const text = failed ? state.message || texts.error : '';
@@ -502,6 +536,31 @@ export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = ()
 		const written = drawAlert( timesAlert, failed, retry, text );
 		const again = drawn.retry && ! written ? text : '';
 		say( 'times', [ date, status, slow ].join(), ( read ? '' : heading || empty ) || loading || again );
+	}
+
+	/** The finish times of the chosen start, each with the length it makes. */
+	function drawFinishes( state, ready ) {
+		const { date, time, minutes } = state;
+		const lengths = ready ? lengthsOf( state ) : [];
+		finish.hidden = ! lengths.length;
+		if ( ! lengths.length ) {
+			return;
+		}
+		const key = [ date, time, ...lengths ].join();
+		if ( offeredUntil !== key ) {
+			offeredUntil = key;
+			finishLabel.textContent = texts.until.replace( '%s', () => time );
+			finishes.replaceChildren( ...lengths.map( ( length ) => {
+				const note = document.createElement( 'span' );
+				note.className = 'ish-slot__note';
+				note.textContent = duration( length );
+				return button( 'fo-slot', { 'data-minutes': length }, later( time, length ), ' ', note );
+			} ) );
+		}
+		for ( const slot of finishes.children ) {
+			slot.setAttribute( 'aria-pressed', String( Number( slot.dataset.minutes ) === minutes ) );
+		}
+		say( 'finish', [ date, time ].join(), minutes ? '' : finishLabel.textContent );
 	}
 
 	/** Whatever had the focus may be gone now, or disabled: it goes to the nearest thing that took its place. */
@@ -529,10 +588,10 @@ export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = ()
 		drawCalendar( state, wasInGrid || monthAlert.contains( before ) );
 		drawTimes( state, timesAlert.contains( before ) );
 		placeFocus( before, wasInGrid );
-		const changed = drawn.date !== state.date || drawn.time !== state.time;
+		const changed = drawn.date !== state.date || drawn.time !== state.time || drawn.minutes !== state.minutes;
 		drawn = { ...state };
 		if ( changed ) {
-			onChange( state.date, state.time, state.lost );
+			onChange( state.date, state.time, state.lost, state.minutes );
 		}
 	}
 
@@ -547,6 +606,8 @@ export function attachSlotPicker( root, { serviceId, exclude, ask, onChange = ()
 			picker.chooseDate( pressed.dataset.date );
 		} else if ( pressed.dataset.time ) {
 			picker.chooseTime( pressed.dataset.time );
+		} else if ( pressed.dataset.minutes ) {
+			picker.chooseMinutes( Number( pressed.dataset.minutes ) );
 		} else if ( monthAlert.contains( pressed ) && ! picker.state.monthRetry ) {
 			picker.retryMonth();
 		} else if ( timesAlert.contains( pressed ) && ! picker.state.retry ) {

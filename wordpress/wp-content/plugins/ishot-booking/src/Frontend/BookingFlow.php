@@ -59,14 +59,15 @@ final class BookingFlow {
 	/**
 	 * What the page shows of a service, as plain texts.
 	 *
-	 * @return array{id: int, title: string, short: string, about: string, minutes: int, duration: string, price: string, deposit: string}
+	 * @return array{id: int, title: string, short: string, about: string, price: string, deposit: string}
 	 */
 	private static function service( Service $service ): array {
 		$price   = self::amount( $service->price_from );
 		$deposit = self::amount( $service->deposit_amount );
 		$title   = self::plain( $service->title );
 		$short   = self::plain( (string) get_post_meta( $service->id, 'short_title', true ) );
-		$length  = self::duration( $service->duration_min );
+		/* translators: %s: the shortest session a client can book, such as 1 hr. */
+		$length = sprintf( __( 'At least %s', 'ishot-booking' ), self::duration( $service->duration_min ) );
 		/* translators: %s: the lowest price, with its currency. */
 		$from = '' === $price ? '' : sprintf( __( 'From %s', 'ishot-booking' ), $price );
 		return array(
@@ -74,8 +75,6 @@ final class BookingFlow {
 			'title'    => $title,
 			'short'    => '' === $short ? $title : $short,
 			'about'    => implode( ' · ', array_filter( array( $length, '' === $from ? __( 'Price to be confirmed by the studio', 'ishot-booking' ) : $from, self::plain( (string) get_post_field( 'post_excerpt', $service->id ) ) ) ) ),
-			'minutes'  => $service->duration_min,
-			'duration' => $length,
 			'price'    => '' === $from ? __( 'To be confirmed by the studio', 'ishot-booking' ) : $from,
 			'deposit'  => '' === $deposit ? __( 'To be confirmed by the studio. Instructions by email.', 'ishot-booking' ) : $deposit,
 		);
@@ -121,7 +120,7 @@ final class BookingFlow {
 		$step  = null === $chosen ? 0 : 1;
 		$texts = array(
 			'steps'     => self::stepNames(),
-			'hints'     => array( __( 'Choose a service to continue.', 'ishot-booking' ), __( 'Choose a date and a start time to continue.', 'ishot-booking' ), '', '' ),
+			'hints'     => array( __( 'Choose a service to continue.', 'ishot-booking' ), __( 'Choose a date, a start time and a finish time to continue.', 'ishot-booking' ), '', '' ),
 			'notChosen' => __( 'Not chosen', 'ishot-booking' ),
 			'noService' => __( 'No service yet', 'ishot-booking' ),
 			'pickDate'  => __( 'Pick a date', 'ishot-booking' ),
@@ -161,6 +160,7 @@ final class BookingFlow {
 				'service'  => $id,
 				'date'     => '',
 				'time'     => '',
+				'minutes'  => 0,
 				'details'  => array_fill_keys( array( 'name', 'email', 'phone', 'location', 'notes' ), '' ) + array(
 					'consent' => false,
 					'account' => false,
@@ -182,7 +182,7 @@ final class BookingFlow {
 			'service'       => $chosen['short'] ?? $texts['notChosen'],
 			'date'          => $texts['notChosen'],
 			'time'          => $texts['notChosen'],
-			'duration'      => $chosen['duration'] ?? '–',
+			'duration'      => '–',
 			'price'         => $chosen['price'] ?? $texts['notChosen'],
 			'deposit'       => $chosen['deposit'] ?? $texts['deposit'],
 			'hasTime'       => false,

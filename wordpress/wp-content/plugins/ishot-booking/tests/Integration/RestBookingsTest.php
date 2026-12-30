@@ -169,6 +169,55 @@ final class RestBookingsTest extends TestCase {
 		$this->assertSame( 1, self::bookingCount() );
 	}
 
+	public function test_the_client_chooses_how_long_the_session_is(): void {
+		$saved = $this->book( '10:00', array( 'duration_min' => 180 ) );
+		$this->assertSame( 201, $saved->get_status() );
+		$this->assertSame( array( "{$this->monday}T10:00:00+00:00", "{$this->monday}T13:00:00+00:00" ), array( $saved->get_data()['start'], $saved->get_data()['end'] ) );
+
+		// The whole of it is held, and 30 minutes after it.
+		$bea = array( 'email' => 'bea@example.com' );
+		$this->assertSame( 409, $this->book( '12:30', $bea )->get_status() );
+		$this->assertSame( 409, $this->book( '13:00', $bea )->get_status() );
+		$this->assertSame( 409, $this->book( '09:00', $bea + array( 'duration_min' => 120 ) )->get_status() );
+		$this->assertSame( 201, $this->book( '13:30', $bea )->get_status() );
+	}
+
+	public function test_the_alternatives_are_for_the_length_that_was_asked_for(): void {
+		$this->assertSame( 201, $this->book( '12:00' )->get_status() ); // Held to 13:30.
+		$response = $this->book( '11:30', array( 'email' => 'bea@example.com', 'duration_min' => 240 ) );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( "{$this->monday}T13:30:00+00:00", $response->get_data()['data']['alternatives'][0] );
+		$this->assertSame( "{$this->monday}T14:00:00+00:00", $response->get_data()['data']['alternatives'][1] );
+		$this->assertStringStartsNotWith( $this->monday, $response->get_data()['data']['alternatives'][2] );
+	}
+
+	public function test_a_length_that_is_not_offered_is_refused(): void {
+		foreach ( array( 30, 75 ) as $minutes ) {
+			$response = $this->book( '10:00', array( 'duration_min' => $minutes ) );
+			$this->assertSame( array( 422, 'ishot_invalid_length' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		}
+		$late = $this->book( '16:00', array( 'duration_min' => 180 ) );
+		$this->assertSame( array( 422, 'ishot_outside_hours' ), array( $late->get_status(), $late->get_data()['code'] ) );
+		foreach ( array( 0, -60, 1441, 'long' ) as $minutes ) {
+			$this->assertSame( 400, $this->book( '10:00', array( 'duration_min' => $minutes ) )->get_status() );
+		}
+		$this->assertSame( 0, self::bookingCount() );
+	}
+
+	public function test_availability_says_how_long_a_session_can_be(): void {
+		$this->assertSame( 201, $this->book( '14:00' )->get_status() );
+		$data = self::request( 'GET', '/availability', array( 'service' => $this->service, 'date' => $this->monday ) )->get_data();
+		$this->assertSame( array( 60, 30 ), array( $data['min'], $data['step'] ) );
+		$longest = (array) $data['longest'];
+		$this->assertSame( $data['times'], array_keys( $longest ) );
+		$this->assertSame( array( 270, 150, 60 ), array( $longest['09:00'], $longest['15:30'], $longest['17:00'] ) ); // 13:30 and the buffer reach the booking.
+
+		// What is offered can be booked, and nothing longer.
+		$bea = array( 'email' => 'bea@example.com' );
+		$this->assertSame( 409, $this->book( '09:00', $bea + array( 'duration_min' => 300 ) )->get_status() );
+		$this->assertSame( 201, $this->book( '09:00', $bea + array( 'duration_min' => 270 ) )->get_status() );
+	}
+
 	public function test_policy_violation_is_rejected_with_422_and_a_reason(): void {
 		$tomorrow = ( new DateTimeImmutable( 'tomorrow', new DateTimeZone( 'Africa/Monrovia' ) ) )->format( 'Y-m-d' );
 		$response = $this->book( '10:00', array( 'start' => "{$tomorrow}T10:00" ) );
@@ -312,6 +361,7 @@ final class RestBookingsTest extends TestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array(), $response->get_data()['times'] );
+		$this->assertSame( '{}', wp_json_encode( $response->get_data()['longest'] ) );
 	}
 
 	public function test_services_lists_only_bookable_services_with_their_durations(): void {

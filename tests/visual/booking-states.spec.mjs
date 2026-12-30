@@ -87,9 +87,16 @@ async function answer(page, { booking, conflict = false, times = 's1' } = {}) {
     return route.fulfill({ response, body: (await response.text()).replace(/data-month="[^"]*"/g, 'data-month="2026-11"') });
   });
   const calendar = (route) => {
-    const params = new URL(route.request().url()).searchParams;
+    const url = new URL(route.request().url());
+    const params = url.searchParams;
     const month = params.get('month');
-    if (!month) return route.fulfill(json({ date: params.get('date'), times: atFixedTime(() => slotsFor(params.get('date'), byId[times].durationMin)).filter((s) => !s.booked).map((s) => s.time) }));
+    if (!month) {
+      const free = atFixedTime(() => slotsFor(params.get('date'), byId[times].durationMin)).filter((s) => !s.booked).map((s) => s.time);
+      // The prototype's sessions have a fixed length: with only that one on offer, choosing the start chooses it too.
+      const min = byId[times].durationMin;
+      const lengths = url.pathname.endsWith('/ishot/v1/availability') ? { min, step: 30, longest: Object.fromEntries(free.map((t) => [t, min])) } : {};
+      return route.fulfill(json({ date: params.get('date'), times: free, ...lengths }));
+    }
     const [y, m] = month.split('-').map(Number);
     const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => toISO(new Date(y, m - 1, i + 1)));
     return route.fulfill(json({ month, today: '2026-11-23', first_month: '2026-11', last_month: '2027-05', open: atFixedTime(() => days.filter(isDayOpen)) }));
@@ -217,13 +224,16 @@ for (const [name, state] of Object.entries(STATES)) {
   test(name, async ({ browser }) => {
     test.setTimeout(240_000);
     const seen = {}; // Kind of difference => where, and what exactly.
-    for (const width of Object.keys(VIEWPORTS).map(Number)) {
-      for (const theme of THEMES) {
-        const at = `${name}-${width}-${theme}`;
-        const { kinds, detail } = differences(await shoot(browser, 'prototype', state, width, theme, at), await shoot(browser, 'wp', state, width, theme, at));
-        for (const kind of kinds) (seen[kind] ??= []).push(`${width} ${theme}: ${detail.filter((line) => line.replace(/\[\d+\]/, '').startsWith(kind.replace(' count', ''))).join('; ')}`);
-      }
-    }
+    // Every width and theme has its own browser contexts and mocked answers, so they run side by side.
+    const views = Object.keys(VIEWPORTS).map(Number).flatMap((width) => THEMES.map((theme) => ({ width, theme })));
+    const found = await Promise.all(views.map(async ({ width, theme }) => {
+      const at = `${name}-${width}-${theme}`;
+      return differences(await shoot(browser, 'prototype', state, width, theme, at), await shoot(browser, 'wp', state, width, theme, at));
+    }));
+    found.forEach(({ kinds, detail }, i) => {
+      const { width, theme } = views[i];
+      for (const kind of kinds) (seen[kind] ??= []).push(`${width} ${theme}: ${detail.filter((line) => line.replace(/\[\d+\]/, '').startsWith(kind.replace(' count', ''))).join('; ')}`);
+    });
     const agreed = EXPECTED[name] ?? {};
     expect(Object.fromEntries(Object.entries(seen).filter(([kind]) => !Object.hasOwn(agreed, kind))), 'differences without a reason').toEqual({});
     expect(Object.keys(agreed).filter((kind) => !Object.hasOwn(seen, kind)), 'reasons for a difference that is gone').toEqual([]);

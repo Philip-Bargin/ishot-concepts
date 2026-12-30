@@ -55,4 +55,42 @@ final class Availability {
 		}
 		return $starts;
 	}
+
+	/**
+	 * How long a session can last from each of these starts: until the studio closes or the next booking begins, buffers kept.
+	 *
+	 * @param string   $local_date   Studio-local date 'Y-m-d'.
+	 * @param string[] $starts       Starts of startTimes() for the same day, length, buffer and locks.
+	 * @param int      $shortest_min The length they were found for.
+	 * @param int      $buffer_after Minutes blocked after the session.
+	 * @param string[] $locked_units Unit starts already locked (UTC 'Y-m-d H:i:s').
+	 * @return array<string, int> Minutes by start: the shortest length plus whole steps of the calendar.
+	 */
+	public function longest( string $local_date, array $starts, int $shortest_min, int $buffer_after, array $locked_units ): array {
+		$window = $this->policy->hours->windowFor( $local_date );
+		if ( null === $window ) {
+			return array();
+		}
+		$locked  = array_flip( $locked_units );
+		$minutes = $this->policy->granularity_minutes;
+		$step    = new DateInterval( "PT{$minutes}M" );
+		$buffer  = new DateInterval( "PT{$buffer_after}M" );
+		$close   = new DateTimeImmutable( "{$local_date} {$window[1]}", $this->policy->hours->timezone );
+		$longest = array();
+		foreach ( $starts as $start ) {
+			$length = $shortest_min;
+			$end    = ( new DateTimeImmutable( "{$local_date} {$start}", $this->policy->hours->timezone ) )->add( new DateInterval( "PT{$shortest_min}M" ) );
+			for ( $later = $end->add( $step ); $later <= $close; $later = $later->add( $step ) ) {
+				// Only what the longer session adds: the rest is known to be free.
+				$added = SlotUnits::cover( new TimeRange( $end->add( $buffer ), $later->add( $buffer ) ), $minutes );
+				if ( array() !== array_intersect_key( array_flip( $added ), $locked ) ) {
+					break;
+				}
+				$end     = $later;
+				$length += $minutes;
+			}
+			$longest[ $start ] = $length;
+		}
+		return $longest;
+	}
 }

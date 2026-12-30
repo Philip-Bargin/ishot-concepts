@@ -51,6 +51,21 @@ final class AvailabilityTest extends TestCase {
 		$this->assertSame( array( '10:30', '11:00' ), $starts );
 	}
 
+	public function test_a_session_can_last_until_closing_or_the_next_booking(): void {
+		$starts = array( '09:00', '09:30', '10:00', '10:30', '11:00' );
+		$this->assertSame( array( '09:00' => 180, '09:30' => 150, '10:00' => 120, '10:30' => 90, '11:00' => 60 ), $this->availability->longest( '2026-12-07', $starts, 60, 0, array() ) );
+
+		// 11:00 is held: 09:00 can run to it, or to 10:30 when half an hour must stay free after the session.
+		$held = array( '2026-12-07 11:00:00' );
+		$this->assertSame( array( '09:00' => 120 ), $this->availability->longest( '2026-12-07', array( '09:00' ), 60, 0, $held ) );
+		$this->assertSame( array( '09:00' => 90 ), $this->availability->longest( '2026-12-07', array( '09:00' ), 60, 30, $held ) );
+		// A pack-up buffer may run past closing, as for the starts.
+		$this->assertSame( array( '09:00' => 180 ), $this->availability->longest( '2026-12-07', array( '09:00' ), 60, 30, array() ) );
+		// 45 minutes and whole steps of 30: 11:45 is the last finish.
+		$this->assertSame( array( '09:00' => 165 ), $this->availability->longest( '2026-12-07', array( '09:00' ), 45, 0, array() ) );
+		$this->assertSame( array(), $this->availability->longest( '2026-12-08', array(), 60, 0, array() ) );
+	}
+
 	public function test_closed_day_has_no_starts(): void {
 		$this->assertSame( array(), $this->availability->startTimes( '2026-12-08', 60, 0, 0, array(), self::now() ) );
 	}

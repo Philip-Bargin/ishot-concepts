@@ -32,7 +32,8 @@ test.afterAll(({ baseURL }) => onDevSite(`${clearMarked(MINE)} return $cleared;`
 const DAYS = { '2026-12': ['14', '15', '18', '21', '31'], '2027-01': ['11', '29'], '2027-02': [] };
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const monthAnswer = (month, days = DAYS[month]) => json({ month, today: '2026-12-10', first_month: '2026-12', last_month: '2027-02', open: days.map((d) => `${month}-${d}`) });
-const timesAnswer = (date, times = ['09:00', '10:00', '11:00', '13:00']) => json({ date, times });
+/** Sessions of an hour and a half only, so that the finish needs no choice; or up to `longest` minutes. */
+const timesAnswer = (date, times = ['09:00', '10:00', '11:00', '13:00'], longest = 90) => json({ date, times, min: 90, step: 30, longest: Object.fromEntries(times.map((t) => [t, longest])) });
 
 /** Opens /book/ with fixed days and times; `api` can be changed while the test runs. `real` asks the site itself. */
 async function open(page, { query = '', api = {}, theme = 'light', real = false } = {}) {
@@ -59,7 +60,8 @@ const arrived = (page) => expect(heading(page)).toBeFocused();
 const next = (page) => page.getByRole('button', { name: 'Continue' }).and(page.locator(':visible'));
 const back = (page) => page.getByRole('button', { name: 'Back', exact: true });
 const day = (page, name) => page.getByRole('button', { name });
-const time = (page, name) => page.locator('.fo-slot', { hasText: name });
+const time = (page, name) => page.locator('.fo-slot[data-time]', { hasText: name });
+const finish = (page) => page.locator('.fo-slot[data-minutes]');
 const DEC14 = 'Monday 14 December 2026';
 const DEC15 = 'Tuesday 15 December 2026';
 const aside = (page, term) => page.locator('.ish-book__aside dt', { hasText: term }).locator('xpath=following-sibling::dd[1]');
@@ -110,6 +112,8 @@ test('main path with the site\'s own API: from a service to Confirm', async ({ p
   await page.locator('.ish-cal__day:enabled').first().click();
   await page.locator('.fo-slot').first().click();
   const start = await page.locator('.fo-slot').first().textContent();
+  await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+  await finish(page).nth(1).click();
   await next(page).click();
   await expect(heading(page)).toBeFocused();
   await expect(heading(page)).toHaveText('03 · Your details');
@@ -124,6 +128,34 @@ test('main path with the site\'s own API: from a service to Confirm', async ({ p
   await expect(next(page)).toHaveCount(0);
   expect(asked.filter(([method]) => 'GET' !== method), 'nothing is sent').toEqual([]);
   expect(asked.filter(([, url]) => /ada(\W|%20|_)*test|ada(@|%40)|example\.com/i.test(url))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('main path: the client chooses from when to when', async ({ page }) => {
+  const errors = problems(page);
+  await open(page, { api: { times: (date) => timesAnswer(date, ['09:00', '10:00'], 180) } });
+  await option(page, 'E2E portrait').click();
+  await next(page).click();
+  await day(page, DEC14).click();
+  await expect(finish(page)).toHaveCount(0);
+  await time(page, '09:00').click();
+  await expect(page.getByRole('group', { name: 'Finish time, starting at 09:00' })).toBeVisible();
+  await expect(finish(page)).toHaveText(['10:30 1 hr 30 min', '11:00 2 hrs', '11:30 2 hrs 30 min', '12:00 3 hrs']);
+  await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(aside(page, 'Time')).toHaveText('09:00');
+  await finish(page).nth(1).click();
+  await expect(finish(page).nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(aside(page, 'Time')).toHaveText('09:00–11:00');
+  await expect(aside(page, 'Duration')).toHaveText('2 hrs');
+  await time(page, '10:00').click();
+  await expect(aside(page, 'Duration')).toHaveText('–');
+  await expect(finish(page).first()).toHaveText('11:30 1 hr 30 min');
+  await finish(page).last().click();
+  await next(page).click();
+  await arrived(page);
+  await fill(page);
+  await next(page).click();
+  await expect(review(page, 'When')).toContainText('Monday 14 December 2026, 10:00–13:00');
   expect(errors).toEqual([]);
 });
 
@@ -193,7 +225,7 @@ for (const [device, width, height] of [['phone', 375, 667], ['tablet', 768, 1024
     await expect(page.locator('.ish-stepnav__continue')).toBeHidden();
     await expect(bar.locator('p')).toHaveText('No service yetPick a date');
     await choose(page);
-    await expect(bar.locator('p')).toHaveText('E2E shortMon 14 Dec · 09:00');
+    await expect(bar.locator('p')).toHaveText('E2E shortMon 14 Dec · 09:00–10:30');
     await next(page).click();
     await expect(heading(page)).toHaveText('03 · Your details');
     await arrived(page);
@@ -235,7 +267,7 @@ test('Continue without a choice stays and says why', async ({ page }) => {
   await expect(next(page)).not.toHaveAttribute('aria-disabled');
   await expect(page.locator('#step-hint')).toBeHidden();
   await next(page).click();
-  await expect(next(page)).toHaveAccessibleDescription('Choose a date and a start time to continue.');
+  await expect(next(page)).toHaveAccessibleDescription('Choose a date, a start time and a finish time to continue.');
   await day(page, DEC14).click();
   await time(page, '09:00').click();
   await day(page, DEC15).click();
@@ -250,7 +282,7 @@ test('the summary at the side follows, with prices only where the studio entered
   await expect(page.locator('.ish-book__aside .fo-badge')).toBeVisible();
   await back(page).click();
   await option(page, 'E2E wedding').click();
-  for (const [term, text] of [['Service', 'E2E wedding'], ['Date', 'Mon 14 Dec'], ['Time', 'Not chosen'], ['Duration', '8 hrs'], ['Price', 'To be confirmed by the studio'], ['Deposit', 'To be confirmed by the studio. Instructions by email.']]) await expect(aside(page, term)).toHaveText(text);
+  for (const [term, text] of [['Service', 'E2E wedding'], ['Date', 'Mon 14 Dec'], ['Time', 'Not chosen'], ['Duration', '–'], ['Price', 'To be confirmed by the studio'], ['Deposit', 'To be confirmed by the studio. Instructions by email.']]) await expect(aside(page, term)).toHaveText(text);
   await expect(option(page, 'E2E wedding')).toContainText('8 hrs · Price to be confirmed by the studio · A test service.');
   await expect(page.locator('.ish-book__aside .fo-badge')).toBeHidden();
   expect(await page.locator('main').innerText()).not.toMatch(/USD 0/);
